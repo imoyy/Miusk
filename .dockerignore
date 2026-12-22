@@ -8,6 +8,15 @@ build
 out
 logs
 volumes
+apps
+packages
+node_modules
+package.json
+bun.lock
+.tanstack
+.nitro
+.output
+.vinxi
 *.db
 *.db-wal
 *.db-shm

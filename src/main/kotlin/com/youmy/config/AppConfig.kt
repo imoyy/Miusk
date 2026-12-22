@@ -6,6 +6,8 @@ data class AppConfig(
     val paths: PathsConfig,
     val cors: CorsConfig,
     val openApi: OpenApiConfig,
+    val database: DatabaseConfig,
+    val auth: AuthConfig,
 ) {
     companion object {
         fun from(config: ApplicationConfig): AppConfig = AppConfig(
@@ -38,6 +40,37 @@ data class AppConfig(
                 description = config.propertyOrNull("miusk.openApi.description")?.getString()
                     ?: "OpenSubsonic-compatible self-hosted music streaming & management API",
             ),
+            database = DatabaseConfig(
+                url = config.propertyOrNull("miusk.database.url")?.getString()?.trim().orEmpty(),
+                maxPoolSize = (config.propertyOrNull("miusk.database.maxPoolSize")
+                    ?.getString()
+                    ?.toIntOrNull()
+                    ?: 4)
+                    .coerceAtLeast(1),
+            ),
+            auth = AuthConfig(
+                jwtSecret = config.propertyOrNull("miusk.auth.jwtSecret")?.getString()?.trim().orEmpty(),
+                jwtIssuer = config.propertyOrNull("miusk.auth.jwtIssuer")?.getString()?.trim()
+                    ?.takeIf { it.isNotEmpty() } ?: "miusk",
+                jwtAudience = config.propertyOrNull("miusk.auth.jwtAudience")?.getString()?.trim()
+                    ?.takeIf { it.isNotEmpty() } ?: "miusk-api",
+                jwtRealm = config.propertyOrNull("miusk.auth.jwtRealm")?.getString()?.trim()
+                    ?.takeIf { it.isNotEmpty() } ?: "Miusk",
+                accessTokenTtlSeconds = (config.propertyOrNull("miusk.auth.accessTokenTtlSeconds")
+                    ?.getString()
+                    ?.toLongOrNull()
+                    ?: 86400L)
+                    .coerceAtLeast(60L),
+                allowRegistration = config.propertyOrNull("miusk.auth.allowRegistration")
+                    ?.getString()
+                    ?.toBooleanStrictOrNull()
+                    ?: true,
+                bcryptCost = (config.propertyOrNull("miusk.auth.bcryptCost")
+                    ?.getString()
+                    ?.toIntOrNull()
+                    ?: 12)
+                    .coerceIn(4, 15),
+            ),
         )
     }
 }
@@ -59,4 +92,19 @@ data class OpenApiConfig(
     val title: String,
     val version: String,
     val description: String,
+)
+
+data class DatabaseConfig(
+    val url: String,
+    val maxPoolSize: Int,
+)
+
+data class AuthConfig(
+    val jwtSecret: String,
+    val jwtIssuer: String,
+    val jwtAudience: String,
+    val jwtRealm: String,
+    val accessTokenTtlSeconds: Long,
+    val allowRegistration: Boolean,
+    val bcryptCost: Int,
 )

@@ -1,6 +1,7 @@
 package com.youmy.plugins
 
 import com.youmy.common.ApiErrorResponse
+import com.youmy.common.ApiException
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
@@ -41,6 +42,17 @@ fun Application.configureStatusPages() {
                 message = ApiErrorResponse(
                     code = "NOT_FOUND",
                     message = cause.message ?: "Resource not found",
+                    requestId = call.callId,
+                ),
+            )
+        }
+
+        exception<ApiException> { call, cause ->
+            call.respond(
+                status = cause.status,
+                message = ApiErrorResponse(
+                    code = cause.code,
+                    message = cause.message,
                     requestId = call.callId,
                 ),
             )

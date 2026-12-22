@@ -1,5 +1,7 @@
 package com.youmy.plugins
 
+import com.youmy.auth.AuthService
+import com.youmy.auth.configureAuthRoutes
 import com.youmy.common.HealthResponse
 import com.youmy.config.AppConfig
 import io.ktor.http.HttpStatusCode
@@ -9,7 +11,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 
-fun Application.configureRouting(config: AppConfig) {
+fun Application.configureRouting(config: AppConfig, authService: AuthService) {
     routing {
         /**
          * Root endpoint returning a plain service identifier.
@@ -31,5 +33,7 @@ fun Application.configureRouting(config: AppConfig) {
                 ),
             )
         }
+
+        configureAuthRoutes(authService)
     }
 }
