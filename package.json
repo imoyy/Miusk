@@ -1,0 +1,14 @@
+{
+  "name": "miusk",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "bun --filter @miusk/web dev",
+    "build:web": "bun --filter @miusk/web build",
+    "typecheck:web": "bun --filter @miusk/web typecheck",
+    "test:web": "bun --filter @miusk/web test"
+  }
+}

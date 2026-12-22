@@ -2,10 +2,13 @@
 # Local / Custom
 # ------------------------------------------------------------------------------
 .ignore/
+volumes/
 *.tmp
 *.bak
 *.log
 logs/
+.agents/*
+.claude/*
 
 # ------------------------------------------------------------------------------
 # OS Files
@@ -87,6 +90,10 @@ dist-ssr/
 **/.vite/
 .turbo/
 .cache/
+.tanstack/
+.nitro/
+.output/
+.vinxi/
 .parcel-cache/
 .eslintcache
 .stylelintcache
