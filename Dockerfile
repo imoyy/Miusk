@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+
+FROM eclipse-temurin:21-jdk AS builder
+
+WORKDIR /workspace
+
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
+COPY gradle ./gradle
+
+RUN sed -i 's/\r$//' gradlew && chmod +x gradlew
+
+COPY src ./src
+
+RUN ./gradlew buildFatJar --no-daemon
+
+FROM eclipse-temurin:21-jre-noble AS runtime
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system miusk \
+    && useradd --system --gid miusk --no-create-home miusk \
+    && mkdir -p /app /music /data /plugins /cache \
+    && chown -R miusk:miusk /app /music /data /plugins /cache
+
+WORKDIR /app
+
+COPY --from=builder --chown=miusk:miusk /workspace/build/libs/miusk.jar /app/miusk.jar
+
+ENV PORT=8080 \
+    MIUSK_HOST=0.0.0.0 \
+    MIUSK_MUSIC_DIR=/music \
+    MIUSK_DATA_DIR=/data \
+    MIUSK_PLUGINS_DIR=/plugins \
+    MIUSK_CACHE_DIR=/cache \
+    MIUSK_CORS_ALLOWED_HOSTS=* \
+    MIUSK_CORS_ALLOW_CREDENTIALS=false \
+    MIUSK_OPENAPI_ENABLED=true \
+    LOG_LEVEL=INFO \
+    JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+
+VOLUME ["/music", "/data", "/plugins", "/cache"]
+
+EXPOSE 8080
+
+USER miusk
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:${PORT}/health || exit 1
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/miusk.jar"]

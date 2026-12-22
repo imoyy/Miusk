@@ -1,0 +1,32 @@
+services:
+  miusk:
+    build: .
+    image: miusk:latest
+    container_name: miusk
+    restart: unless-stopped
+    ports:
+      - "${MIUSK_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      MIUSK_HOST: "0.0.0.0"
+      MIUSK_MUSIC_DIR: "/music"
+      MIUSK_DATA_DIR: "/data"
+      MIUSK_PLUGINS_DIR: "/plugins"
+      MIUSK_CACHE_DIR: "/cache"
+      MIUSK_CORS_ALLOWED_HOSTS: "${MIUSK_CORS_ALLOWED_HOSTS:-*}"
+      MIUSK_CORS_ALLOW_CREDENTIALS: "${MIUSK_CORS_ALLOW_CREDENTIALS:-false}"
+      MIUSK_OPENAPI_ENABLED: "${MIUSK_OPENAPI_ENABLED:-true}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      TZ: "${TZ:-Asia/Shanghai}"
+      JAVA_OPTS: "${JAVA_OPTS:--XX:MaxRAMPercentage=75.0 -XX:+UseG1GC}"
+    volumes:
+      - "${HOST_MUSIC_DIR:-./volumes/music}:/music:ro"
+      - "${HOST_DATA_DIR:-./volumes/data}:/data"
+      - "${HOST_PLUGINS_DIR:-./volumes/plugins}:/plugins"
+      - "${HOST_CACHE_DIR:-./volumes/cache}:/cache"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3

@@ -1,0 +1,35 @@
+package com.youmy.plugins
+
+import com.youmy.common.HealthResponse
+import com.youmy.config.AppConfig
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
+
+fun Application.configureRouting(config: AppConfig) {
+    routing {
+        /**
+         * Root endpoint returning a plain service identifier.
+         */
+        get("/") {
+            call.respondText("Miusk Server", status = HttpStatusCode.OK)
+        }
+
+        /**
+         * Health check endpoint for Docker and load balancer probes.
+         */
+        get("/health") {
+            call.respond(
+                status = HttpStatusCode.OK,
+                message = HealthResponse(
+                    status = "UP",
+                    service = "miusk",
+                    version = config.openApi.version,
+                ),
+            )
+        }
+    }
+}

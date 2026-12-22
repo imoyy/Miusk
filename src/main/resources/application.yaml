@@ -1,0 +1,22 @@
+ktor:
+  deployment:
+    host: "$MIUSK_HOST:0.0.0.0"
+    port: "$PORT:8080"
+  application:
+    modules:
+      - com.youmy.ApplicationKt.module
+
+miusk:
+  paths:
+    musicDir: "$MIUSK_MUSIC_DIR:./volumes/music"
+    dataDir: "$MIUSK_DATA_DIR:./volumes/data"
+    pluginsDir: "$MIUSK_PLUGINS_DIR:./volumes/plugins"
+    cacheDir: "$MIUSK_CACHE_DIR:./volumes/cache"
+  cors:
+    allowedHosts: "$MIUSK_CORS_ALLOWED_HOSTS:*"
+    allowCredentials: "$MIUSK_CORS_ALLOW_CREDENTIALS:false"
+  openApi:
+    enabled: "$MIUSK_OPENAPI_ENABLED:true"
+    title: "Miusk API"
+    version: "1.0.0-SNAPSHOT"
+    description: "OpenSubsonic compatible music streaming & management API"
