@@ -8,8 +8,30 @@ data class AppConfig(
     val openApi: OpenApiConfig,
     val database: DatabaseConfig,
     val auth: AuthConfig,
+    val library: LibraryConfig,
 ) {
     companion object {
+        private val DEFAULT_ARTIST_SEPARATORS = listOf(
+            ";",
+            "；",
+            " / ",
+            "／",
+            "、",
+            " feat. ",
+            " ft. ",
+            " featuring ",
+        )
+
+        private val DEFAULT_ARTIST_SPLIT_WHITELIST = listOf(
+            "AC/DC",
+            "Simon & Garfunkel",
+            "Earth, Wind & Fire",
+            "Tyler, The Creator",
+            "Guns N' Roses",
+            "B'z",
+            "24/7",
+        )
+
         fun from(config: ApplicationConfig): AppConfig = AppConfig(
             paths = PathsConfig(
                 musicDir = config.propertyOrNull("miusk.paths.musicDir")?.getString() ?: "./volumes/music",
@@ -94,6 +116,36 @@ data class AppConfig(
                     ?: 60L)
                     .coerceAtLeast(1L),
             ),
+            library = LibraryConfig(
+                scanConcurrency = (config.propertyOrNull("miusk.library.scanConcurrency")
+                    ?.getString()
+                    ?.toIntOrNull()
+                    ?: 4)
+                    .coerceIn(1, 32),
+                scanBatchSize = (config.propertyOrNull("miusk.library.scanBatchSize")
+                    ?.getString()
+                    ?.toIntOrNull()
+                    ?: 150)
+                    .coerceIn(10, 1000),
+                missingGraceHours = (config.propertyOrNull("miusk.library.missingGraceHours")
+                    ?.getString()
+                    ?.toIntOrNull()
+                    ?: 24)
+                    .coerceIn(0, 8760),
+                artistSeparators = config.propertyOrNull("miusk.library.artistSeparators")
+                    ?.getString()
+                    ?.split("||")
+                    ?.filter { it.isNotEmpty() }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: DEFAULT_ARTIST_SEPARATORS,
+                artistSplitWhitelist = config.propertyOrNull("miusk.library.artistSplitWhitelist")
+                    ?.getString()
+                    ?.split("||")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: DEFAULT_ARTIST_SPLIT_WHITELIST,
+            ),
         )
     }
 }
@@ -135,4 +187,12 @@ data class AuthConfig(
     val rateLimitEnabled: Boolean,
     val rateLimitMaxRequests: Int,
     val rateLimitWindowSeconds: Long,
+)
+
+data class LibraryConfig(
+    val scanConcurrency: Int,
+    val scanBatchSize: Int,
+    val missingGraceHours: Int,
+    val artistSeparators: List<String>,
+    val artistSplitWhitelist: List<String>,
 )

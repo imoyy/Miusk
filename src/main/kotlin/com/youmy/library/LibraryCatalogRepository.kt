@@ -1,0 +1,754 @@
+package com.youmy.library
+
+import com.youmy.db.DatabaseManager
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
+import org.jetbrains.exposed.v1.jdbc.batchInsert
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
+import java.util.UUID
+
+interface LibraryCatalogRepository {
+    suspend fun loadTrackSnapshots(libraryId: String): Map<String, TrackSnapshot>
+    suspend fun upsertTrackBatch(libraryId: String, batch: List<NormalizedTrackInput>): UpsertTrackBatchResult
+    suspend fun relocateTrack(trackId: String, newRelativePath: String, newDirectoryPath: String, fileSize: Long, fileMtimeMs: Long)
+    suspend fun clearMissingFlag(trackIds: List<String>, nowMs: Long = System.currentTimeMillis())
+    suspend fun markTracksMissing(trackIds: List<String>, nowMs: Long = System.currentTimeMillis())
+    suspend fun purgeExpiredMissingTracks(libraryId: String, cutoffMs: Long): List<String>
+    suspend fun refreshAggregates()
+
+    suspend fun getTrackById(id: String): TrackRecord?
+    suspend fun listTracks(libraryId: String? = null, albumId: String? = null, includeMissing: Boolean = false, limit: Int = 100, offset: Long = 0L): List<TrackRecord>
+    suspend fun listAlbums(limit: Int = 100, offset: Long = 0L): List<AlbumRecord>
+    suspend fun listArtists(limit: Int = 100, offset: Long = 0L): List<ArtistRecord>
+    suspend fun listGenres(): List<GenreRecord>
+    suspend fun getLyricsByTrackId(trackId: String): List<LyricsRecord>
+    suspend fun getArtworkById(id: String): ArtworkRecord?
+}
+
+class ExposedLibraryCatalogRepository(
+    private val db: DatabaseManager,
+) : LibraryCatalogRepository {
+    override suspend fun loadTrackSnapshots(libraryId: String): Map<String, TrackSnapshot> = db.dbRead {
+        TracksTable
+            .selectAll()
+            .where { TracksTable.libraryId eq libraryId }
+            .associate { row ->
+                val rel = row[TracksTable.relativePath]
+                rel to TrackSnapshot(
+                    id = row[TracksTable.id],
+                    relativePath = rel,
+                    fileSize = row[TracksTable.fileSize],
+                    fileMtimeMs = row[TracksTable.fileMtimeMs],
+                    fileQuickHash = row[TracksTable.fileQuickHash],
+                    missingSince = row[TracksTable.missingSince],
+                )
+            }
+    }
+
+    override suspend fun upsertTrackBatch(
+        libraryId: String,
+        batch: List<NormalizedTrackInput>,
+    ): UpsertTrackBatchResult {
+        if (batch.isEmpty()) return UpsertTrackBatchResult(emptyList(), emptyList(), emptyList())
+        val now = System.currentTimeMillis()
+        val addedIds = mutableListOf<String>()
+        val updatedIds = mutableListOf<String>()
+        val searchDocs = linkedMapOf<String, SearchDocument>()
+
+        db.dbWrite {
+            val artistCache = mutableMapOf<String, String>()
+            val albumCache = mutableMapOf<String, String>()
+            val genreCache = mutableMapOf<String, String>()
+
+            // Preload existing artists/albums/genres referenced by this batch to minimize SQL round-trips.
+            val allArtistKeys = batch.flatMap { input ->
+                input.trackArtists.map { it.normalizedName } + input.albumArtists.map { it.normalizedName }
+            }.distinct()
+            if (allArtistKeys.isNotEmpty()) {
+                ArtistsTable.selectAll()
+                    .where { ArtistsTable.normalizedName inList allArtistKeys }
+                    .forEach { artistCache[it[ArtistsTable.normalizedName]] = it[ArtistsTable.id] }
+            }
+
+            val allAlbumKeys = batch.mapNotNull { it.albumGroupKey }.distinct()
+            if (allAlbumKeys.isNotEmpty()) {
+                AlbumsTable.selectAll()
+                    .where { AlbumsTable.groupKey inList allAlbumKeys }
+                    .forEach { albumCache[it[AlbumsTable.groupKey]] = it[AlbumsTable.id] }
+            }
+
+            val allGenreKeys = batch.flatMap { input -> input.genres.map { it.second } }.distinct()
+            if (allGenreKeys.isNotEmpty()) {
+                GenresTable.selectAll()
+                    .where { GenresTable.normalizedName inList allGenreKeys }
+                    .forEach { genreCache[it[GenresTable.normalizedName]] = it[GenresTable.id] }
+            }
+
+            for (item in batch) {
+                val trackArtistIds = item.trackArtists.map { credit ->
+                    val id = getOrCreateArtist(artistCache, credit, now)
+                    credit to id
+                }
+                val albumArtistIds = item.albumArtists.map { credit ->
+                    val id = getOrCreateArtist(artistCache, credit, now)
+                    credit to id
+                }
+
+                val albumId = if (item.albumGroupKey != null && !item.albumTitle.isNullOrBlank()) {
+                    val primaryArtistId = albumArtistIds.firstOrNull()?.second ?: trackArtistIds.firstOrNull()?.second
+                    val displayAlbumArtist = item.displayAlbumArtist?.takeIf { it.isNotBlank() }
+                        ?: if (item.isCompilation) "Various Artists" else item.displayArtist
+                    val id = getOrCreateAlbum(
+                        cache = albumCache,
+                        groupKey = item.albumGroupKey,
+                        title = item.albumTitle,
+                        sortTitle = item.albumSortTitle ?: item.albumTitle,
+                        displayArtist = displayAlbumArtist,
+                        primaryArtistId = primaryArtistId,
+                        item = item,
+                        now = now,
+                    )
+
+                    if (albumArtistIds.isNotEmpty()) {
+                        AlbumArtistsTable.deleteWhere { AlbumArtistsTable.albumId eq id }
+                        AlbumArtistsTable.batchInsert(albumArtistIds, shouldReturnGeneratedValues = false) { (credit, artistId) ->
+                            this[AlbumArtistsTable.albumId] = id
+                            this[AlbumArtistsTable.artistId] = artistId
+                            this[AlbumArtistsTable.role] = credit.role.name
+                            this[AlbumArtistsTable.position] = credit.position
+                        }
+                    }
+
+                    searchDocs["ALBUM:$id"] = SearchDocument(
+                        entityType = SearchEntityType.ALBUM,
+                        entityId = id,
+                        title = item.albumTitle,
+                        subtitle = displayAlbumArtist,
+                        searchText = listOfNotNull(item.albumTitle, item.albumSortTitle, displayAlbumArtist).joinToString(" "),
+                    )
+                    id
+                } else {
+                    null
+                }
+
+                val genreIds = item.genres.map { (name, norm) ->
+                    genreCache.getOrPut(norm) {
+                        val existing = GenresTable.selectAll()
+                            .where { GenresTable.normalizedName eq norm }
+                            .firstOrNull()
+                            ?.get(GenresTable.id)
+                        if (existing != null) {
+                            existing
+                        } else {
+                            val newId = UUID.randomUUID().toString()
+                            GenresTable.insert {
+                                it[id] = newId
+                                it[GenresTable.name] = name
+                                it[normalizedName] = norm
+                            }
+                            newId
+                        }
+                    }
+                }.distinct()
+
+                if (albumId != null && genreIds.isNotEmpty()) {
+                    val existingAlbumGenres = AlbumGenresTable.selectAll()
+                        .where { AlbumGenresTable.albumId eq albumId }
+                        .map { it[AlbumGenresTable.genreId] }
+                        .toSet()
+                    val newAlbumGenres = genreIds.filterNot { it in existingAlbumGenres }
+                    if (newAlbumGenres.isNotEmpty()) {
+                        AlbumGenresTable.batchInsert(newAlbumGenres, shouldReturnGeneratedValues = false) { gid ->
+                            this[AlbumGenresTable.albumId] = albumId
+                            this[AlbumGenresTable.genreId] = gid
+                        }
+                    }
+                }
+
+                val existingRowId = item.existingTrackId
+                    ?: TracksTable.selectAll()
+                        .where { (TracksTable.libraryId eq libraryId) and (TracksTable.relativePath eq item.relativePath) }
+                        .firstOrNull()
+                        ?.get(TracksTable.id)
+
+                val trackId: String
+                if (existingRowId != null) {
+                    trackId = existingRowId
+                    TracksTable.update({ TracksTable.id eq trackId }) {
+                        applyTrackColumns(it, libraryId, item, albumId, now, isInsert = false)
+                    }
+                    updatedIds += trackId
+                } else {
+                    trackId = UUID.randomUUID().toString()
+                    TracksTable.insert {
+                        it[id] = trackId
+                        applyTrackColumns(it, libraryId, item, albumId, now, isInsert = true)
+                    }
+                    addedIds += trackId
+                }
+
+                TrackArtistsTable.deleteWhere { TrackArtistsTable.trackId eq trackId }
+                if (trackArtistIds.isNotEmpty()) {
+                    TrackArtistsTable.batchInsert(trackArtistIds, shouldReturnGeneratedValues = false) { (credit, artistId) ->
+                        this[TrackArtistsTable.trackId] = trackId
+                        this[TrackArtistsTable.artistId] = artistId
+                        this[TrackArtistsTable.role] = credit.role.name
+                        this[TrackArtistsTable.subRole] = credit.subRole
+                        this[TrackArtistsTable.position] = credit.position
+                    }
+                }
+
+                TrackGenresTable.deleteWhere { TrackGenresTable.trackId eq trackId }
+                if (genreIds.isNotEmpty()) {
+                    TrackGenresTable.batchInsert(genreIds, shouldReturnGeneratedValues = false) { gid ->
+                        this[TrackGenresTable.trackId] = trackId
+                        this[TrackGenresTable.genreId] = gid
+                    }
+                }
+
+                LyricsTable.deleteWhere { LyricsTable.trackId eq trackId }
+                if (item.lyrics.isNotEmpty()) {
+                    LyricsTable.batchInsert(item.lyrics, shouldReturnGeneratedValues = false) { lyr ->
+                        this[LyricsTable.id] = UUID.randomUUID().toString()
+                        this[LyricsTable.trackId] = trackId
+                        this[LyricsTable.lang] = lyr.lang
+                        this[LyricsTable.format] = lyr.format
+                        this[LyricsTable.isSynced] = lyr.isSynced
+                        this[LyricsTable.content] = lyr.content
+                        this[LyricsTable.sourceType] = lyr.sourceType.name
+                        this[LyricsTable.providerId] = lyr.providerId
+                        this[LyricsTable.isPrimary] = lyr.isPrimary
+                        this[LyricsTable.updatedAt] = now
+                    }
+                }
+
+                if (!item.musicbrainzRecordingId.isNullOrBlank()) {
+                    upsertExternalLink(
+                        entityType = ExternalEntityType.TRACK,
+                        entityId = trackId,
+                        providerId = "musicbrainz",
+                        externalId = item.musicbrainzRecordingId,
+                        now = now,
+                    )
+                }
+                if (albumId != null && !item.musicbrainzReleaseId.isNullOrBlank()) {
+                    upsertExternalLink(
+                        entityType = ExternalEntityType.ALBUM,
+                        entityId = albumId,
+                        providerId = "musicbrainz",
+                        externalId = item.musicbrainzReleaseId,
+                        now = now,
+                    )
+                }
+
+                for ((credit, artistId) in trackArtistIds + albumArtistIds) {
+                    searchDocs["ARTIST:$artistId"] = SearchDocument(
+                        entityType = SearchEntityType.ARTIST,
+                        entityId = artistId,
+                        title = credit.name,
+                        subtitle = "",
+                        searchText = listOf(credit.name, credit.sortName).distinct().joinToString(" "),
+                    )
+                }
+
+                searchDocs["TRACK:$trackId"] = SearchDocument(
+                    entityType = SearchEntityType.TRACK,
+                    entityId = trackId,
+                    title = item.title,
+                    subtitle = item.displayArtist,
+                    searchText = listOfNotNull(
+                        item.title,
+                        item.sortTitle,
+                        item.displayArtist,
+                        item.displayAlbumArtist,
+                        item.albumTitle,
+                    ).distinct().joinToString(" "),
+                )
+            }
+        }
+
+        return UpsertTrackBatchResult(
+            addedTrackIds = addedIds,
+            updatedTrackIds = updatedIds,
+            searchDocs = searchDocs.values.toList(),
+        )
+    }
+
+    override suspend fun relocateTrack(
+        trackId: String,
+        newRelativePath: String,
+        newDirectoryPath: String,
+        fileSize: Long,
+        fileMtimeMs: Long,
+    ) {
+        val now = System.currentTimeMillis()
+        db.dbWrite {
+            TracksTable.update({ TracksTable.id eq trackId }) {
+                it[relativePath] = newRelativePath
+                it[directoryPath] = newDirectoryPath
+                it[TracksTable.fileSize] = fileSize
+                it[TracksTable.fileMtimeMs] = fileMtimeMs
+                it[missingSince] = null
+                it[updatedAt] = now
+            }
+        }
+    }
+
+    override suspend fun clearMissingFlag(trackIds: List<String>, nowMs: Long) {
+        if (trackIds.isEmpty()) return
+        db.dbWrite {
+            trackIds.chunked(500).forEach { chunk ->
+                TracksTable.update({ TracksTable.id inList chunk }) {
+                    it[missingSince] = null
+                    it[updatedAt] = nowMs
+                }
+            }
+        }
+    }
+
+    override suspend fun markTracksMissing(trackIds: List<String>, nowMs: Long) {
+        if (trackIds.isEmpty()) return
+        db.dbWrite {
+            trackIds.chunked(500).forEach { chunk ->
+                TracksTable.update({ (TracksTable.id inList chunk) and TracksTable.missingSince.isNull() }) {
+                    it[missingSince] = nowMs
+                    it[updatedAt] = nowMs
+                }
+            }
+        }
+    }
+
+    override suspend fun purgeExpiredMissingTracks(libraryId: String, cutoffMs: Long): List<String> = db.dbWrite {
+        val expiredIds = TracksTable.selectAll()
+            .where {
+                (TracksTable.libraryId eq libraryId) and
+                    TracksTable.missingSince.isNotNull() and
+                    (TracksTable.missingSince lessEq cutoffMs)
+            }
+            .map { it[TracksTable.id] }
+
+        if (expiredIds.isEmpty()) return@dbWrite emptyList()
+        expiredIds.chunked(500).forEach { chunk ->
+            TrackArtistsTable.deleteWhere { TrackArtistsTable.trackId inList chunk }
+            TrackGenresTable.deleteWhere { TrackGenresTable.trackId inList chunk }
+            LyricsTable.deleteWhere { LyricsTable.trackId inList chunk }
+            TrackFingerprintsTable.deleteWhere { TrackFingerprintsTable.trackId inList chunk }
+            ExternalMetadataLinksTable.deleteWhere {
+                (ExternalMetadataLinksTable.entityType eq ExternalEntityType.TRACK.name) and
+                    (ExternalMetadataLinksTable.entityId inList chunk)
+            }
+            TracksTable.deleteWhere { TracksTable.id inList chunk }
+        }
+        expiredIds
+    }
+
+    override suspend fun refreshAggregates() {
+        db.dbWrite {
+            exec(
+                """
+                UPDATE albums SET
+                    track_count = (SELECT COUNT(*) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL),
+                    total_duration_ms = COALESCE((SELECT SUM(t.duration_ms) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL), 0),
+                    disc_total = COALESCE((SELECT MAX(COALESCE(t.disc_total, t.disc_number)) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL), 1)
+                """.trimIndent(),
+            )
+            exec(
+                """
+                UPDATE artists SET
+                    track_count = (
+                        SELECT COUNT(DISTINCT ta.track_id)
+                        FROM track_artists ta
+                        JOIN tracks t ON t.id = ta.track_id
+                        WHERE ta.artist_id = artists.id AND t.missing_since IS NULL
+                    ),
+                    album_count = (
+                        SELECT COUNT(DISTINCT aa.album_id)
+                        FROM album_artists aa
+                        JOIN albums a ON a.id = aa.album_id
+                        WHERE aa.artist_id = artists.id AND a.track_count > 0
+                    )
+                """.trimIndent(),
+            )
+            exec(
+                """
+                UPDATE genres SET
+                    track_count = (
+                        SELECT COUNT(DISTINCT tg.track_id)
+                        FROM track_genres tg
+                        JOIN tracks t ON t.id = tg.track_id
+                        WHERE tg.genre_id = genres.id AND t.missing_since IS NULL
+                    ),
+                    album_count = (
+                        SELECT COUNT(DISTINCT ag.album_id)
+                        FROM album_genres ag
+                        JOIN albums a ON a.id = ag.album_id
+                        WHERE ag.genre_id = genres.id AND a.track_count > 0
+                    )
+                """.trimIndent(),
+            )
+        }
+    }
+
+    override suspend fun getTrackById(id: String): TrackRecord? = db.dbRead {
+        TracksTable.selectAll().where { TracksTable.id eq id }.firstOrNull()?.toTrack()
+    }
+
+    override suspend fun listTracks(
+        libraryId: String?,
+        albumId: String?,
+        includeMissing: Boolean,
+        limit: Int,
+        offset: Long,
+    ): List<TrackRecord> = db.dbRead {
+        val conditions = mutableListOf<org.jetbrains.exposed.v1.core.Op<Boolean>>()
+        if (libraryId != null) conditions += (TracksTable.libraryId eq libraryId)
+        if (albumId != null) conditions += (TracksTable.albumId eq albumId)
+        if (!includeMissing) conditions += TracksTable.missingSince.isNull()
+
+        val query = if (conditions.isEmpty()) {
+            TracksTable.selectAll()
+        } else {
+            val combined = conditions.reduce { acc, op -> acc and op }
+            TracksTable.selectAll().where { combined }
+        }
+        query
+            .orderBy(TracksTable.discNumber to SortOrder.ASC, TracksTable.trackNumber to SortOrder.ASC, TracksTable.title to SortOrder.ASC)
+            .limit(limit.coerceIn(1, 500))
+            .offset(offset.coerceAtLeast(0L))
+            .map { it.toTrack() }
+    }
+
+    override suspend fun listAlbums(limit: Int, offset: Long): List<AlbumRecord> = db.dbRead {
+        AlbumsTable.selectAll()
+            .orderBy(AlbumsTable.sortTitle, SortOrder.ASC)
+            .limit(limit.coerceIn(1, 500))
+            .offset(offset.coerceAtLeast(0L))
+            .map { it.toAlbum() }
+    }
+
+    override suspend fun listArtists(limit: Int, offset: Long): List<ArtistRecord> = db.dbRead {
+        ArtistsTable.selectAll()
+            .orderBy(ArtistsTable.sortName, SortOrder.ASC)
+            .limit(limit.coerceIn(1, 500))
+            .offset(offset.coerceAtLeast(0L))
+            .map { it.toArtist() }
+    }
+
+    override suspend fun listGenres(): List<GenreRecord> = db.dbRead {
+        GenresTable.selectAll()
+            .orderBy(GenresTable.name, SortOrder.ASC)
+            .map {
+                GenreRecord(
+                    id = it[GenresTable.id],
+                    name = it[GenresTable.name],
+                    normalizedName = it[GenresTable.normalizedName],
+                    trackCount = it[GenresTable.trackCount],
+                    albumCount = it[GenresTable.albumCount],
+                )
+            }
+    }
+
+    override suspend fun getLyricsByTrackId(trackId: String): List<LyricsRecord> = db.dbRead {
+        LyricsTable.selectAll()
+            .where { LyricsTable.trackId eq trackId }
+            .orderBy(LyricsTable.isPrimary, SortOrder.DESC)
+            .map {
+                LyricsRecord(
+                    id = it[LyricsTable.id],
+                    trackId = it[LyricsTable.trackId],
+                    lang = it[LyricsTable.lang],
+                    format = it[LyricsTable.format],
+                    isSynced = it[LyricsTable.isSynced],
+                    content = it[LyricsTable.content],
+                    sourceType = runCatching { LyricsSourceType.valueOf(it[LyricsTable.sourceType]) }
+                        .getOrDefault(LyricsSourceType.EMBEDDED),
+                    providerId = it[LyricsTable.providerId],
+                    isPrimary = it[LyricsTable.isPrimary],
+                    updatedAt = it[LyricsTable.updatedAt],
+                )
+            }
+    }
+
+    override suspend fun getArtworkById(id: String): ArtworkRecord? = db.dbRead {
+        ArtworksTable.selectAll()
+            .where { ArtworksTable.id eq id }
+            .firstOrNull()
+            ?.let {
+                ArtworkRecord(
+                    id = it[ArtworksTable.id],
+                    contentHash = it[ArtworksTable.contentHash],
+                    mimeType = it[ArtworksTable.mimeType],
+                    width = it[ArtworksTable.width],
+                    height = it[ArtworksTable.height],
+                    fileSize = it[ArtworksTable.fileSize],
+                    storagePath = it[ArtworksTable.storagePath],
+                    sourceType = runCatching { ArtworkSourceType.valueOf(it[ArtworksTable.sourceType]) }
+                        .getOrDefault(ArtworkSourceType.EMBEDDED),
+                    createdAt = it[ArtworksTable.createdAt],
+                )
+            }
+    }
+
+    private fun JdbcTransaction.getOrCreateArtist(
+        cache: MutableMap<String, String>,
+        credit: NormalizedCreditInput,
+        now: Long,
+    ): String = cache.getOrPut(credit.normalizedName) {
+        val existing = ArtistsTable.selectAll()
+            .where { ArtistsTable.normalizedName eq credit.normalizedName }
+            .firstOrNull()
+            ?.get(ArtistsTable.id)
+        if (existing != null) {
+            existing
+        } else {
+            val newId = UUID.randomUUID().toString()
+            ArtistsTable.insert {
+                it[id] = newId
+                it[name] = credit.name
+                it[normalizedName] = credit.normalizedName
+                it[sortName] = credit.sortName
+                it[createdAt] = now
+                it[updatedAt] = now
+            }
+            newId
+        }
+    }
+
+    private fun JdbcTransaction.getOrCreateAlbum(
+        cache: MutableMap<String, String>,
+        groupKey: String,
+        title: String,
+        sortTitle: String,
+        displayArtist: String,
+        primaryArtistId: String?,
+        item: NormalizedTrackInput,
+        now: Long,
+    ): String {
+        val existingId = cache[groupKey]
+        if (existingId != null) {
+            AlbumsTable.update({ AlbumsTable.id eq existingId }) {
+                if (item.artworkId != null) it[artworkId] = item.artworkId
+                if (item.year != null) it[year] = item.year
+                if (!item.releaseDate.isNullOrBlank()) it[releaseDate] = item.releaseDate
+                if (!item.musicbrainzReleaseId.isNullOrBlank()) it[musicbrainzReleaseId] = item.musicbrainzReleaseId
+                if (!item.musicbrainzReleaseGroupId.isNullOrBlank()) it[musicbrainzReleaseGroupId] = item.musicbrainzReleaseGroupId
+                it[updatedAt] = now
+            }
+            return existingId
+        }
+        val newId = UUID.randomUUID().toString()
+        AlbumsTable.insert {
+            it[id] = newId
+            it[AlbumsTable.title] = title
+            it[AlbumsTable.sortTitle] = sortTitle
+            it[AlbumsTable.groupKey] = groupKey
+            it[AlbumsTable.displayArtist] = displayArtist
+            it[AlbumsTable.primaryArtistId] = primaryArtistId
+            it[year] = item.year
+            it[releaseDate] = item.releaseDate
+            it[originalYear] = item.originalYear
+            it[originalDate] = item.originalDate
+            it[isCompilation] = item.isCompilation
+            it[discTotal] = item.discTotal ?: item.discNumber
+            it[artworkId] = item.artworkId
+            it[musicbrainzReleaseId] = item.musicbrainzReleaseId
+            it[musicbrainzReleaseGroupId] = item.musicbrainzReleaseGroupId
+            it[createdAt] = now
+            it[updatedAt] = now
+        }
+        cache[groupKey] = newId
+        return newId
+    }
+
+    private fun JdbcTransaction.upsertExternalLink(
+        entityType: ExternalEntityType,
+        entityId: String,
+        providerId: String,
+        externalId: String,
+        now: Long,
+    ) {
+        val existing = ExternalMetadataLinksTable.selectAll()
+            .where {
+                (ExternalMetadataLinksTable.entityType eq entityType.name) and
+                    (ExternalMetadataLinksTable.entityId eq entityId) and
+                    (ExternalMetadataLinksTable.providerId eq providerId)
+            }
+            .firstOrNull()
+            ?.get(ExternalMetadataLinksTable.id)
+
+        if (existing != null) {
+            ExternalMetadataLinksTable.update({ ExternalMetadataLinksTable.id eq existing }) {
+                it[ExternalMetadataLinksTable.externalId] = externalId
+                it[updatedAt] = now
+            }
+        } else {
+            ExternalMetadataLinksTable.insert {
+                it[id] = UUID.randomUUID().toString()
+                it[ExternalMetadataLinksTable.entityType] = entityType.name
+                it[ExternalMetadataLinksTable.entityId] = entityId
+                it[ExternalMetadataLinksTable.providerId] = providerId
+                it[ExternalMetadataLinksTable.externalId] = externalId
+                it[updatedAt] = now
+            }
+        }
+    }
+
+    private fun applyTrackColumns(
+        stmt: org.jetbrains.exposed.v1.core.statements.UpdateBuilder<*>,
+        libraryId: String,
+        item: NormalizedTrackInput,
+        albumId: String?,
+        now: Long,
+        isInsert: Boolean,
+    ) {
+        stmt[TracksTable.libraryId] = libraryId
+        stmt[TracksTable.relativePath] = item.relativePath
+        stmt[TracksTable.directoryPath] = item.directoryPath
+        stmt[TracksTable.mediaType] = item.mediaType.name
+        stmt[TracksTable.storageType] = item.storageType.name
+        stmt[TracksTable.externalItemId] = item.externalItemId
+        stmt[TracksTable.fileSize] = item.fileSize
+        stmt[TracksTable.fileMtimeMs] = item.fileMtimeMs
+        stmt[TracksTable.fileQuickHash] = item.fileQuickHash
+        stmt[TracksTable.missingSince] = null
+        stmt[TracksTable.title] = item.title
+        stmt[TracksTable.sortTitle] = item.sortTitle
+        stmt[TracksTable.albumId] = albumId
+        stmt[TracksTable.displayArtist] = item.displayArtist
+        stmt[TracksTable.displayAlbumArtist] = item.displayAlbumArtist
+        stmt[TracksTable.trackNumber] = item.trackNumber
+        stmt[TracksTable.trackTotal] = item.trackTotal
+        stmt[TracksTable.discNumber] = item.discNumber
+        stmt[TracksTable.discTotal] = item.discTotal
+        stmt[TracksTable.discSubtitle] = item.discSubtitle
+        stmt[TracksTable.year] = item.year
+        stmt[TracksTable.releaseDate] = item.releaseDate
+        stmt[TracksTable.originalYear] = item.originalYear
+        stmt[TracksTable.bpm] = item.bpm
+        stmt[TracksTable.comment] = item.comment
+        stmt[TracksTable.grouping] = item.grouping
+        stmt[TracksTable.musicbrainzRecordingId] = item.musicbrainzRecordingId
+        stmt[TracksTable.musicbrainzTrackId] = item.musicbrainzTrackId
+        stmt[TracksTable.durationMs] = item.durationMs
+        stmt[TracksTable.bitrateKbps] = item.bitrateKbps
+        stmt[TracksTable.sampleRate] = item.sampleRate
+        stmt[TracksTable.bitDepth] = item.bitDepth
+        stmt[TracksTable.channels] = item.channels
+        stmt[TracksTable.containerFormat] = item.containerFormat
+        stmt[TracksTable.codec] = item.codec
+        stmt[TracksTable.mimeType] = item.mimeType
+        stmt[TracksTable.isLossless] = item.isLossless
+        stmt[TracksTable.rgTrackGain] = item.rgTrackGain
+        stmt[TracksTable.rgTrackPeak] = item.rgTrackPeak
+        stmt[TracksTable.rgAlbumGain] = item.rgAlbumGain
+        stmt[TracksTable.rgAlbumPeak] = item.rgAlbumPeak
+        stmt[TracksTable.artworkId] = item.artworkId
+        stmt[TracksTable.hasEmbeddedCover] = item.hasEmbeddedCover
+        stmt[TracksTable.hasLyrics] = item.lyrics.isNotEmpty()
+        stmt[TracksTable.metadataSource] = item.metadataSource.name
+        stmt[TracksTable.writebackStatus] = item.writebackStatus.name
+        if (isInsert) stmt[TracksTable.createdAt] = now
+        stmt[TracksTable.updatedAt] = now
+    }
+
+    private fun ResultRow.toTrack(): TrackRecord = TrackRecord(
+        id = this[TracksTable.id],
+        libraryId = this[TracksTable.libraryId],
+        relativePath = this[TracksTable.relativePath],
+        directoryPath = this[TracksTable.directoryPath],
+        mediaType = runCatching { MediaType.valueOf(this[TracksTable.mediaType]) }.getOrDefault(MediaType.MUSIC),
+        storageType = runCatching { StorageType.valueOf(this[TracksTable.storageType]) }.getOrDefault(StorageType.LOCAL),
+        externalItemId = this[TracksTable.externalItemId],
+        fileSize = this[TracksTable.fileSize],
+        fileMtimeMs = this[TracksTable.fileMtimeMs],
+        fileQuickHash = this[TracksTable.fileQuickHash],
+        missingSince = this[TracksTable.missingSince],
+        title = this[TracksTable.title],
+        sortTitle = this[TracksTable.sortTitle],
+        albumId = this[TracksTable.albumId],
+        displayArtist = this[TracksTable.displayArtist],
+        displayAlbumArtist = this[TracksTable.displayAlbumArtist],
+        trackNumber = this[TracksTable.trackNumber],
+        trackTotal = this[TracksTable.trackTotal],
+        discNumber = this[TracksTable.discNumber],
+        discTotal = this[TracksTable.discTotal],
+        discSubtitle = this[TracksTable.discSubtitle],
+        year = this[TracksTable.year],
+        releaseDate = this[TracksTable.releaseDate],
+        originalYear = this[TracksTable.originalYear],
+        bpm = this[TracksTable.bpm],
+        comment = this[TracksTable.comment],
+        grouping = this[TracksTable.grouping],
+        musicbrainzRecordingId = this[TracksTable.musicbrainzRecordingId],
+        musicbrainzTrackId = this[TracksTable.musicbrainzTrackId],
+        durationMs = this[TracksTable.durationMs],
+        bitrateKbps = this[TracksTable.bitrateKbps],
+        sampleRate = this[TracksTable.sampleRate],
+        bitDepth = this[TracksTable.bitDepth],
+        channels = this[TracksTable.channels],
+        containerFormat = this[TracksTable.containerFormat],
+        codec = this[TracksTable.codec],
+        mimeType = this[TracksTable.mimeType],
+        isLossless = this[TracksTable.isLossless],
+        rgTrackGain = this[TracksTable.rgTrackGain],
+        rgTrackPeak = this[TracksTable.rgTrackPeak],
+        rgAlbumGain = this[TracksTable.rgAlbumGain],
+        rgAlbumPeak = this[TracksTable.rgAlbumPeak],
+        artworkId = this[TracksTable.artworkId],
+        hasEmbeddedCover = this[TracksTable.hasEmbeddedCover],
+        hasLyrics = this[TracksTable.hasLyrics],
+        metadataSource = runCatching { MetadataSource.valueOf(this[TracksTable.metadataSource]) }
+            .getOrDefault(MetadataSource.FILE_TAG),
+        writebackStatus = runCatching { WritebackStatus.valueOf(this[TracksTable.writebackStatus]) }
+            .getOrDefault(WritebackStatus.SYNCED),
+        lastWrittenAt = this[TracksTable.lastWrittenAt],
+        createdAt = this[TracksTable.createdAt],
+        updatedAt = this[TracksTable.updatedAt],
+    )
+
+    private fun ResultRow.toAlbum(): AlbumRecord = AlbumRecord(
+        id = this[AlbumsTable.id],
+        title = this[AlbumsTable.title],
+        sortTitle = this[AlbumsTable.sortTitle],
+        groupKey = this[AlbumsTable.groupKey],
+        displayArtist = this[AlbumsTable.displayArtist],
+        primaryArtistId = this[AlbumsTable.primaryArtistId],
+        year = this[AlbumsTable.year],
+        releaseDate = this[AlbumsTable.releaseDate],
+        originalYear = this[AlbumsTable.originalYear],
+        originalDate = this[AlbumsTable.originalDate],
+        isCompilation = this[AlbumsTable.isCompilation],
+        discTotal = this[AlbumsTable.discTotal],
+        trackCount = this[AlbumsTable.trackCount],
+        totalDurationMs = this[AlbumsTable.totalDurationMs],
+        artworkId = this[AlbumsTable.artworkId],
+        musicbrainzReleaseId = this[AlbumsTable.musicbrainzReleaseId],
+        musicbrainzReleaseGroupId = this[AlbumsTable.musicbrainzReleaseGroupId],
+        createdAt = this[AlbumsTable.createdAt],
+        updatedAt = this[AlbumsTable.updatedAt],
+    )
+
+    private fun ResultRow.toArtist(): ArtistRecord = ArtistRecord(
+        id = this[ArtistsTable.id],
+        name = this[ArtistsTable.name],
+        normalizedName = this[ArtistsTable.normalizedName],
+        sortName = this[ArtistsTable.sortName],
+        artworkId = this[ArtistsTable.artworkId],
+        biography = this[ArtistsTable.biography],
+        musicbrainzId = this[ArtistsTable.musicbrainzId],
+        albumCount = this[ArtistsTable.albumCount],
+        trackCount = this[ArtistsTable.trackCount],
+        createdAt = this[ArtistsTable.createdAt],
+        updatedAt = this[ArtistsTable.updatedAt],
+    )
+}

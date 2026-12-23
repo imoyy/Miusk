@@ -21,6 +21,7 @@ import java.nio.file.Path
 class DatabaseManager(
     val database: Database,
     private val dataSource: HikariDataSource,
+    val isSqlite: Boolean,
 ) : AutoCloseable {
     private val writeMutex = Mutex()
 
@@ -84,7 +85,7 @@ object DatabaseFactory {
             logger.info("Initialized JDBC database (maxPoolSize={})", hikariConfig.maximumPoolSize)
         }
 
-        return DatabaseManager(database = database, dataSource = dataSource)
+        return DatabaseManager(database = database, dataSource = dataSource, isSqlite = isSqlite)
     }
 
     private fun resolveJdbcUrl(config: AppConfig): String {

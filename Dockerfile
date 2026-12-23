@@ -10,6 +10,7 @@ COPY gradle ./gradle
 RUN sed -i 's/\r$//' gradlew && chmod +x gradlew
 
 COPY src ./src
+COPY miusk-tagger ./miusk-tagger
 
 RUN ./gradlew buildFatJar --no-daemon
 
@@ -50,6 +51,11 @@ ENV PORT=8080 \
     MIUSK_AUTH_RATE_LIMIT_ENABLED=true \
     MIUSK_AUTH_RATE_LIMIT_MAX=20 \
     MIUSK_AUTH_RATE_LIMIT_WINDOW_SECONDS=60 \
+    MIUSK_SCAN_CONCURRENCY=4 \
+    MIUSK_SCAN_BATCH_SIZE=150 \
+    MIUSK_SCAN_MISSING_GRACE_HOURS=24 \
+    MIUSK_ARTIST_SEPARATORS=";||；|| / ||／||、|| feat. || ft. || featuring " \
+    MIUSK_ARTIST_SPLIT_WHITELIST="AC/DC||Simon & Garfunkel||Earth, Wind & Fire||Tyler, The Creator||Guns N' Roses||B'z||24/7" \
     LOG_LEVEL=INFO \
     JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
 

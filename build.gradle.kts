@@ -27,6 +27,7 @@ ktor {
 }
 
 dependencies {
+    implementation(project(":miusk-tagger"))
     implementation(ktorLibs.server.config.yaml)
     implementation(ktorLibs.server.core)
     implementation(ktorLibs.server.cors)

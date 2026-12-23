@@ -19,3 +19,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Miusk"
 
+include(":miusk-tagger")
+

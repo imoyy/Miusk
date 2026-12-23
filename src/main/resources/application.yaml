@@ -36,3 +36,9 @@ miusk:
     rateLimitEnabled: "$MIUSK_AUTH_RATE_LIMIT_ENABLED:true"
     rateLimitMaxRequests: "$MIUSK_AUTH_RATE_LIMIT_MAX:20"
     rateLimitWindowSeconds: "$MIUSK_AUTH_RATE_LIMIT_WINDOW_SECONDS:60"
+  library:
+    scanConcurrency: "$MIUSK_SCAN_CONCURRENCY:4"
+    scanBatchSize: "$MIUSK_SCAN_BATCH_SIZE:150"
+    missingGraceHours: "$MIUSK_SCAN_MISSING_GRACE_HOURS:24"
+    artistSeparators: "$MIUSK_ARTIST_SEPARATORS:;||；|| / ||／||、|| feat. || ft. || featuring "
+    artistSplitWhitelist: "$MIUSK_ARTIST_SPLIT_WHITELIST:AC/DC||Simon & Garfunkel||Earth, Wind & Fire||Tyler, The Creator||Guns N' Roses||B'z||24/7"

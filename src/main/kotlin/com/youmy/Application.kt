@@ -14,6 +14,17 @@ import com.youmy.auth.UserSessionsTable
 import com.youmy.auth.UsersTable
 import com.youmy.config.AppConfig
 import com.youmy.db.DatabaseFactory
+import com.youmy.library.AllLibraryTables
+import com.youmy.library.ArtworkStore
+import com.youmy.library.ExposedLibraryCatalogRepository
+import com.youmy.library.ExposedLibraryRepository
+import com.youmy.library.ExposedLibrarySettingsRepository
+import com.youmy.library.ExposedScanJobRepository
+import com.youmy.library.SqlLikeSearchIndex
+import com.youmy.library.SqliteFts5SearchIndex
+import com.youmy.library.scanner.AudioFileLockManager
+import com.youmy.library.scanner.LibraryScannerEngine
+import com.youmy.library.scanner.ScanEventBus
 import com.youmy.plugins.configureHttp
 import com.youmy.plugins.configureMonitoring
 import com.youmy.plugins.configureOpenApi
@@ -24,6 +35,7 @@ import com.youmy.plugins.configureSerialization
 import com.youmy.plugins.configureStatusPages
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
+import kotlinx.coroutines.runBlocking
 
 fun main(args: Array<String>) {
     io.ktor.server.netty.EngineMain.main(args)
@@ -37,8 +49,38 @@ fun Application.module() {
         UserSessionsTable,
         UserApiKeysTable,
         AuthAuditLogsTable,
+        *AllLibraryTables,
     )
+
+    val libraryRepository = ExposedLibraryRepository(databaseManager)
+    val librarySettingsRepository = ExposedLibrarySettingsRepository(databaseManager, appConfig.library)
+    val libraryCatalogRepository = ExposedLibraryCatalogRepository(databaseManager)
+    val scanJobRepository = ExposedScanJobRepository(databaseManager)
+    val artworkStore = ArtworkStore(databaseManager, appConfig.paths.cacheDir)
+    val searchIndex = if (databaseManager.isSqlite) {
+        SqliteFts5SearchIndex(databaseManager)
+    } else {
+        SqlLikeSearchIndex(databaseManager)
+    }
+    val fileLockManager = AudioFileLockManager()
+    val scanEventBus = ScanEventBus()
+    val scannerEngine = LibraryScannerEngine(
+        libraryConfig = appConfig.library,
+        libraryRepository = libraryRepository,
+        settingsRepository = librarySettingsRepository,
+        catalogRepository = libraryCatalogRepository,
+        scanJobRepository = scanJobRepository,
+        artworkStore = artworkStore,
+        searchIndex = searchIndex,
+        fileLockManager = fileLockManager,
+        eventBus = scanEventBus,
+    )
+    runBlocking {
+        searchIndex.initSchema()
+        libraryRepository.ensureDefaultLocalLibrary(appConfig.paths.musicDir)
+    }
     monitor.subscribe(ApplicationStopped) {
+        scannerEngine.close()
         databaseManager.close()
     }
 
