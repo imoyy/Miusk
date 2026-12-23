@@ -59,26 +59,29 @@ apps/web/
     ├── router.tsx               # TanStack Router + SSR Query 集成
     ├── styles.css               # Tailwind v4 + @coss/style 语义变量 + 字体导入
     ├── routeTree.gen.ts         # 自动生成的路由树（勿手改）
-    ├── components/ui/           # @coss/ui 原语组件（已安装 55+ 原语，含 sidebar/command/empty/toast 等）
-    ├── hooks/                   # @coss 相关 hooks（含 use-media-query 等）
-    ├── lib/                     # utils 等工具函数
+    ├── components/
+    │   ├── ui/                  # @coss/ui 原语组件
+    │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / page-header / auth-stage 等）
+    │   └── settings/            # 设置页分区组件（profile / password / sessions / subsonic）
+    ├── hooks/                   # @coss 相关 hooks
+    ├── lib/                     # utils / format / theme 等工具
     ├── integrations/            # TanStack Query 集成
     ├── server/
     │   ├── ktor-client.ts       # Ktor REST 请求封装与 KtorApiError
     │   ├── session.ts           # 双 HttpOnly Cookie（miusk_token / miusk_refresh_token）
     │   └── auth.functions.ts    # createServerFn 认证/用户/会话/Subsonic/审计 RPC
     └── routes/
-        ├── __root.tsx           # 根文档壳（body.relative + .isolate）
-        ├── index.tsx            # 入口分流（已登录 /dashboard，未初始化 /register，否则 /login）
-        ├── login.tsx            # 登录页（支持站内安全 redirect）
-        ├── register.tsx         # 注册 / 首次管理员初始化页（含确认密码）
+        ├── __root.tsx           # 根文档壳（body.relative + .isolate + ThemeProvider + ToastProvider）
+        ├── index.tsx            # 入口分流
+        ├── login.tsx            # 登录页
+        ├── register.tsx         # 注册 / 首次管理员初始化页
         ├── forbidden.tsx        # 403 无权访问页
-        ├── _authenticated.tsx   # 登录态布局路由 Guard 与应用壳（当前为临时顶部导航，待重构为侧边栏壳）
+        ├── _authenticated.tsx   # 登录态布局路由 Guard 与侧边栏应用壳
         └── _authenticated/
             ├── dashboard.tsx    # 账户与系统概览
-            ├── settings.tsx     # 个人资料 / 改密 / 设备会话 / OpenSubsonic 密码与 API Key
-            ├── admin.users.tsx  # 管理员用户 CRUD（RBAC Guard）
-            └── admin.audit.tsx  # 管理员审计日志（RBAC Guard）
+            ├── settings.tsx     # 个人资料 / 改密 / 设备会话 / Subsonic 凭据
+            ├── admin.users.tsx  # 管理员用户 CRUD
+            └── admin.audit.tsx  # 管理员审计日志
 ```
 
 ## TanStack Start 与服务端对接约定
@@ -92,7 +95,10 @@ apps/web/
    - `shouldUseSecureCookie()` 优先读取 `MIUSK_COOKIE_SECURE`（`true` / `false`），默认按 `X-Forwarded-Proto` 或请求协议自动判定，**不要写死 `NODE_ENV === 'production'`**，否则自托管局域网 HTTP 部署会导致 Cookie 被浏览器拒收。
    - 所有受保护 Server Function 统一走 `authenticatedKtorFetch`，遇 401 时自动调用 Ktor `/api/v1/auth/refresh` 轮换双 Cookie 并重试一次；失败则清空 Cookie。
    - 后端地址通过 `MIUSK_API_URL` 配置（默认 `http://127.0.0.1:8080`）。
-3. **TypeScript 严格规则**：
+3. **模块组织与流式边界**：
+   - 新增曲库、扫描、刮削、歌单、插件、播放器等业务模块优先按域聚拢在 `src/features/<domain>/`，`routes/` 保持薄壳。
+   - SSE 扫描/同步进度流与 HTTP Range 音频直出不要塞进 `createServerFn`，应通过 TanStack Start raw API route 或同源反向代理对接 Ktor。
+4. **TypeScript 严格规则**：
    - `tsconfig.json` 开启了 `verbatimModuleSyntax: true`、`noUnusedLocals: true`、`noUnusedParameters: true`；纯类型导入必须使用 `import type`。
    - 新增或修改错误码展示时，优先复用 `@miusk/shared` 的 `formatAuthError` / `formatAuditEventType` 及 RBAC 辅助函数（`hasRole`、`hasPermission`）。
 
@@ -115,14 +121,8 @@ apps/web/
   - 装饰性图标加 `aria-hidden="true"`，不使用数字 `size` prop。
   - 业务代码中新增侧边/边缘抽屉一律使用 `Drawer`，不要引入已废弃的 `Sheet`。
 
-## 当前已知临时 UI 缺陷（重构时优先清理）
+## 当前待清理项
 
-后续实现或重构相关文件时，应顺带修复以下已核实的临时实现问题：
-
-1. **全局误用等宽字体**：`src/styles.css` 末尾 `html { @apply font-sans font-mono; }` 导致全站（含中文与标题）被等宽字体覆盖，必须移除 `font-mono` 并补充清晰的中文字体回退栈。
-2. **顶部平铺导航不可扩展**：`src/routes/_authenticated.tsx` 将 `概览`、`安全与凭据`、`用户管理`、`审计日志` 挤在单行 Header，混淆个人设置与系统管理层级。
-3. **`sidebar.tsx` 局域网 HTTP 隐患**：`src/components/ui/sidebar.tsx` 直接调用 `await cookieStore.set(...)`，在非 HTTPS 局域网 HTTP 环境（如 `http://192.168.x.x:3000`）下 `cookieStore` 不存在会报错；正式启用侧边栏时须改为安全检测（不可用时降级 `document.cookie` / `localStorage`），且内部依赖旧 `Sheet` 的移动端抽屉可评估替换为 `Drawer`。
-4. **开发调试痕迹与文案泄露**：`__root.tsx` 无条件渲染 `<TanStackDevtools>`（应按 `import.meta.env.DEV` 控制）；页面正文混入 `Ktor /api/v1/auth/me`、`JWT + Refresh Token`、`HTTP 403`、`路由守卫`、`u + t + s / u + p`、`ADMIN` / `USERS_MANAGE` 等内部实现术语。
-5. **设置页反馈串扰与结构臃肿**：`src/routes/_authenticated/settings.tsx`（787 行）内复制 API Key 错误地写入 `subsonicFeedback`；表单输入框无最大宽度限制，在宽屏上被拉得过长；`Tabs` 未同步 URL 查询参数，刷新会丢失所在分区。
-6. **主题系统未接线**：`styles.css` 已定义 `.dark` 变量，但缺少主题初始化脚本与切换入口。
-7. **审计/用户表格缺少工具栏与层次**：`admin.audit.tsx` 缺少页眉标题与筛选；`admin.users.tsx` 与 `admin.audit.tsx` 缺少搜索、空状态组件（`Empty`）、分页/刷新与 `tabular-nums` 时间对齐。
+1. **`__root.tsx` 无条件渲染 Devtools**：`<TanStackDevtools>` 应按 `import.meta.env.DEV` 控制。
+2. **`sidebar.tsx` 局域网 HTTP 隐患**：`src/components/ui/sidebar.tsx` 如直接调用 `cookieStore.set(...)`，在非 HTTPS 局域网 HTTP 环境下会报错，需保留降级处理。
+3. **模板残留与依赖归类**：`hooks/use-composer-editor.ts` 与 `lib/composer-*.ts` 为脚手架残留；`package.json` 中 `@tanstack/*devtools*` 应放在 `devDependencies`。

@@ -42,7 +42,23 @@ src/
 │   │   │   ├── ApiModels.kt               # ApiErrorResponse / HealthResponse
 │   │   │   └── ApiExceptions.kt           # Validation / Unauthorized / Forbidden / Conflict / NotFoundApiException
 │   │   ├── db/
-│   │   │   └── DatabaseFactory.kt         # Exposed 1.x + HikariCP + SQLite WAL + Mutex 写串行化
+│   │   │   └── DatabaseFactory.kt         # Exposed 1.x + HikariCP + SQLite WAL + Mutex 写串行化 + isSqlite
+│   │   ├── library/
+│   │   │   ├── LibraryTables.kt           # 16 张曲库/资产/声纹/外部映射/扫描表与 AllLibraryTables
+│   │   │   ├── LibraryModels.kt           # 领域模型、ArtistSplitConfig、扫描事件与检索契约
+│   │   │   ├── LibrarySettingsRepository.kt # 动态设置仓储
+│   │   │   ├── LibraryRepository.kt       # music_libraries CRUD 与默认本地库幂等初始化
+│   │   │   ├── ArtworkStore.kt            # SHA-256 内容寻址封面去重与原子落盘
+│   │   │   ├── LibrarySearchIndex.kt      # SQLite FTS5 trigram 检索与短词 LIKE 回退
+│   │   │   ├── ScanJobRepository.kt       # scan_jobs 与 scan_issues 仓储
+│   │   │   ├── LibraryCatalogRepository.kt # 批量入库、移动追踪、缺失宽限清理与统计聚合
+│   │   │   └── scanner/
+│   │   │       ├── AudioFileLockManager.kt # 256 分片路径级读写锁
+│   │   │       ├── ArtistNameSplitter.kt  # 白名单保护、动态分隔符拆分与专辑归并键
+│   │   │       ├── LibrarySourceScanner.kt # 数据源扫描 SPI
+│   │   │       ├── LocalFsLibraryScanner.kt # 本地遍历与旁车封面/LRC 发现
+│   │   │       ├── ScanEventBus.kt        # SharedFlow/StateFlow 实时扫描进度总线
+│   │   │       └── LibraryScannerEngine.kt # 5 阶段增量扫描流水线
 │   │   ├── auth/
 │   │   │   ├── AuthModels.kt              # Permission / UserRole / Principal / DTO
 │   │   │   ├── UsersTable.kt              # users 表（含 token_version / last_login_at / subsonic_credential_enc）
@@ -81,16 +97,18 @@ src/
 ## `Application.module()` 装配顺序
 
 1. `AppConfig.from(environment.config)`
-2. `DatabaseFactory.init(appConfig, UsersTable, UserSessionsTable, UserApiKeysTable, AuthAuditLogsTable)`，并订阅 `ApplicationStopped` 关闭连接池
-3. 初始化 `ExposedUserRepository`、`ExposedSessionRepository`、`ExposedApiKeyRepository`、`ExposedAuditLogRepository`、`BCryptPasswordHasher`、`JwtService`、`SubsonicCrypto`、`AuthService`
-4. `configureSerialization()`
-5. `configureMonitoring()`
-6. `configureStatusPages()`
-7. `configureHttp(appConfig)`
-8. `configureRateLimiting(appConfig)`
-9. `configureSecurity(config, jwtService, userRepository, sessionRepository, apiKeyRepository, subsonicCrypto)`（**必须在 `configureRouting` 之前**）
-10. `configureRouting(appConfig, authService)`
-11. `configureOpenApi(appConfig)`（**必须在所有业务路由注册之后**，确保 `routingRoot.descendants()` 收集完整路由）
+2. `DatabaseFactory.init(appConfig, UsersTable, UserSessionsTable, UserApiKeysTable, AuthAuditLogsTable, *AllLibraryTables)`
+3. 初始化曲库仓储、`ArtworkStore`、`SqliteFts5SearchIndex` / `SqlLikeSearchIndex`、`AudioFileLockManager`、`ScanEventBus`、`LibraryScannerEngine`，执行 `searchIndex.initSchema()` 与 `ensureDefaultLocalLibrary(appConfig.paths.musicDir)`（不自动触发启动扫描）
+4. 订阅 `ApplicationStopped`，依次关闭 `scannerEngine` 与 `databaseManager`
+5. 初始化 `ExposedUserRepository`、`ExposedSessionRepository`、`ExposedApiKeyRepository`、`ExposedAuditLogRepository`、`BCryptPasswordHasher`、`JwtService`、`SubsonicCrypto`、`AuthService`
+6. `configureSerialization()`
+7. `configureMonitoring()`
+8. `configureStatusPages()`
+9. `configureHttp(appConfig)`
+10. `configureRateLimiting(appConfig)`
+11. `configureSecurity(config, jwtService, userRepository, sessionRepository, apiKeyRepository, subsonicCrypto)`（**必须在 `configureRouting` 之前**）
+12. `configureRouting(appConfig, authService)`
+13. `configureOpenApi(appConfig)`（**必须在所有业务路由注册之后**，确保 `routingRoot.descendants()` 收集完整路由）
 
 ## 关键工程约定与避坑指南
 
@@ -118,6 +136,11 @@ src/
    - `CallLogging` 已过滤 `/health`，日志格式携带 `%X{call-id:-no-id}`。
 6. **测试隔离**：
    - 新增集成测试一律使用 `TestAppHelper.kt` 的 `withTempDataDir` + `testMiuskApplication`，避免在仓库根目录生成 `volumes/` 脏数据；测试默认关闭限流，仅在限流专项用例中显式开启。
-7. **Fat JAR 与 Docker**：
+7. **音频标签引擎与 Fat JAR / Docker**：
+   - 主工程通过 `implementation(project(":miusk-tagger"))` 引入零外部运行时依赖的纯 Kotlin 标签库 `miusk-tagger/`。
    - `ktor.fatJar.archiveFileName` 固定为 `miusk.jar`（`build/libs/miusk.jar`）。
-   - `Dockerfile` 基于 `eclipse-temurin:21-jre-noble` 并以非 root 用户 `miusk` 运行，预留 `/music`、`/data`、`/plugins`、`/cache` 挂载点。
+   - `Dockerfile` 须同步 `COPY miusk-tagger ./miusk-tagger`；运行镜像基于 `eclipse-temurin:21-jre-noble`，以非 root 用户 `miusk` 运行，预留 `/music`、`/data`、`/plugins`、`/cache` 挂载点。
+8. **音乐库与扫描约定**：
+   - `DatabaseManager.dbWrite` 对扫描批次采用微批提交，避免单一大事务长期持锁。
+   - SQLite FTS5 `trigram` 检索要求查询至少 3 个字符，1–2 字短词自动回退 `LIKE`。
+   - 音频文件读取与未来写回统一经过 `AudioFileLockManager` 分片读写锁。

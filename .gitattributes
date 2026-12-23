@@ -61,6 +61,9 @@ gradle/wrapper/**  linguist-generated=true
 package-lock.json  linguist-generated=true
 pnpm-lock.yaml     linguist-generated=true
 yarn.lock          linguist-generated=true
+bun.lock           linguist-generated=true
+apps/web/src/components/ui/** linguist-vendored=true
+apps/web/src/routeTree.gen.ts linguist-generated=true
 *.lock             text eol=lf
 
 # ------------------------------------------------------------------------------
