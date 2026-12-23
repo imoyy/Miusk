@@ -1,0 +1,123 @@
+# Miusk Backend — Agent Guide (`src/`)
+
+## 适用范围
+
+本指南适用于 Ktor 后端源码与测试（`src/main`、`src/test`）以及根目录 Gradle / Docker 构建配置（`build.gradle.kts`、`settings.gradle.kts`、`gradle/libs.versions.toml`、`Dockerfile`、`docker-compose.yml`）。仓库全局约定见根目录 `AGENTS.md`。
+
+## 环境与常用命令（Windows PowerShell 5.1）
+
+- 命令串联使用 `;`，不要使用 `&&` 或假定 POSIX 工具可用。
+- Shell 未预设 `JAVA_HOME` 时，执行 Gradle 前需手动指定 JDK 21：
+
+```powershell
+$env:JAVA_HOME = "C:\Users\Moyy\.jdks\jbr-21.0.13.1"
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+
+.\gradlew.bat test --no-daemon         # 运行全量测试
+.\gradlew.bat buildFatJar --no-daemon  # 构建 Fat JAR: build/libs/miusk.jar
+.\gradlew.bat run                      # 本地启动服务（默认 0.0.0.0:8080）
+```
+
+- 如接入 IntelliJ IDEA / JetBrains MCP，可直接通过 `EngineMain` 运行配置启动 Ktor（或用 `Miusk FullStack` 复合配置同时拉起前后端）。
+- 本机未安装 `docker` CLI，容器打包校验统一使用 `.\gradlew.bat buildFatJar`。
+
+## 依赖管理与技术栈
+
+- **Gradle** `9.9.4` / **JVM Toolchain** `21` / **Kotlin** `2.4.20`（`kotlin-jvm` + `kotlin-serialization`）
+- **Ktor** `3.6.3`（通过 `settings.gradle.kts` 的 `ktorLibs` 版本目录 `io.ktor:ktor-version-catalog:3.6.3` 引入）
+- **数据库**：Exposed `1.6.2`（`org.jetbrains.exposed.v1.*`）、`sqlite-jdbc` `3.55.0.0`、`HikariCP` `7.1.0`
+- **认证 / 限流 / 密码**：`ktor-server-auth`、`ktor-server-auth-jwt`、`ktor-server-rate-limit`、`at.favre.lib:bcrypt` `0.10.2`
+- **日志**：Logback `1.6.3`
+- 严禁在 `build.gradle.kts` 中硬编码版本号，统一走 `gradle/libs.versions.toml` 与 `ktorLibs`。
+
+## 包结构
+
+```text
+src/
+├── main/
+│   ├── kotlin/com/youmy/
+│   │   ├── Application.kt                 # EngineMain 入口与 Application.module()
+│   │   ├── config/AppConfig.kt            # 结构化配置加载（paths / cors / openApi / database / auth）
+│   │   ├── common/
+│   │   │   ├── ApiModels.kt               # ApiErrorResponse / HealthResponse
+│   │   │   └── ApiExceptions.kt           # Validation / Unauthorized / Forbidden / Conflict / NotFoundApiException
+│   │   ├── db/
+│   │   │   └── DatabaseFactory.kt         # Exposed 1.x + HikariCP + SQLite WAL + Mutex 写串行化
+│   │   ├── auth/
+│   │   │   ├── AuthModels.kt              # Permission / UserRole / Principal / DTO
+│   │   │   ├── UsersTable.kt              # users 表（含 token_version / last_login_at / subsonic_credential_enc）
+│   │   │   ├── AuthTables.kt              # user_sessions / user_api_keys / auth_audit_logs 表
+│   │   │   ├── TokenCrypto.kt             # SHA-256 / MD5 / 常量时间比对 / AES-256-GCM (SubsonicCrypto)
+│   │   │   ├── UserRepository.kt          # 用户 CRUD 与最后一位活跃管理员保护
+│   │   │   ├── SessionRepository.kt       # Refresh Token 会话轮换与吊销
+│   │   │   ├── ApiKeyRepository.kt        # OpenSubsonic API Key 仓储
+│   │   │   ├── AuditLogRepository.kt      # 认证与管理审计日志仓储
+│   │   │   ├── PasswordHasher.kt          # BCrypt 密码哈希
+│   │   │   ├── JwtService.kt              # JWT 签发与校验（含 sid / ver）
+│   │   │   ├── AuthService.kt             # 注册/登录/刷新/登出/资料/改密/会话/管理员 CRUD/Subsonic 凭据
+│   │   │   ├── RouteGuard.kt              # MiuskRouteGuard 与 DSL
+│   │   │   ├── SubsonicAuthProvider.kt    # OpenSubsonic 鉴权（apiKey / u+t+s / u+p）
+│   │   │   ├── AuthRoutes.kt              # /api/v1/auth/* 与 /api/v1/admin/*
+│   │   │   └── SubsonicRoutes.kt          # /rest/ping(.view) 与 /rest/getOpenSubsonicExtensions(.view)
+│   │   └── plugins/
+│   │       ├── Serialization.kt           # ContentNegotiation + kotlinx-json
+│   │       ├── Monitoring.kt              # CallId（X-Request-Id + MDC）+ CallLogging（过滤 /health）
+│   │       ├── StatusPages.kt             # 统一 JSON 错误响应（含 404 NOT_FOUND / 429 RATE_LIMITED）
+│   │       ├── Http.kt                    # CORS、DefaultHeaders、PartialContent（HTTP Range）
+│   │       ├── RateLimiting.kt            # Ktor RateLimit（AUTH_PUBLIC_RATE_LIMIT）
+│   │       ├── Security.kt                # auth-jwt 与 auth-subsonic 双轨配置
+│   │       ├── Routing.kt                 # GET /、GET /health 与业务路由装配
+│   │       └── OpenApi.kt                 # GET /openapi（3.1 JSON）与 /swagger（Swagger UI 5+）
+│   └── resources/
+│       ├── application.yaml               # Ktor 与 miusk 配置（"$ENV_VAR:default"）
+│       └── logback.xml                    # 日志含 %X{call-id:-no-id}，支持 LOG_LEVEL
+└── test/kotlin/com/youmy/
+    ├── TestAppHelper.kt                   # 临时 dataDir 隔离、测试密钥、默认关闭限流
+    ├── ServerTest.kt                      # 基础插件、健康检查、404、OpenAPI/Swagger
+    ├── AuthTest.kt                        # 注册/登录、首位 ADMIN、并发竞争、WAL、JWT 密钥持久化
+    └── AuthLifecycleAndSubsonicTest.kt    # 管理员 CRUD、最后管理员保护、改密/刷新/登出/会话、限流、审计、Subsonic 双轨、旧表迁移
+```
+
+## `Application.module()` 装配顺序
+
+1. `AppConfig.from(environment.config)`
+2. `DatabaseFactory.init(appConfig, UsersTable, UserSessionsTable, UserApiKeysTable, AuthAuditLogsTable)`，并订阅 `ApplicationStopped` 关闭连接池
+3. 初始化 `ExposedUserRepository`、`ExposedSessionRepository`、`ExposedApiKeyRepository`、`ExposedAuditLogRepository`、`BCryptPasswordHasher`、`JwtService`、`SubsonicCrypto`、`AuthService`
+4. `configureSerialization()`
+5. `configureMonitoring()`
+6. `configureStatusPages()`
+7. `configureHttp(appConfig)`
+8. `configureRateLimiting(appConfig)`
+9. `configureSecurity(config, jwtService, userRepository, sessionRepository, apiKeyRepository, subsonicCrypto)`（**必须在 `configureRouting` 之前**）
+10. `configureRouting(appConfig, authService)`
+11. `configureOpenApi(appConfig)`（**必须在所有业务路由注册之后**，确保 `routingRoot.descendants()` 收集完整路由）
+
+## 关键工程约定与避坑指南
+
+1. **Exposed 1.6.2 与 SQLite WAL**：
+   - 必须使用 `org.jetbrains.exposed.v1.*` 包路径（不要混用旧版 `org.jetbrains.exposed.sql.*`）。
+   - SQLite 使用 `SQLiteConfig` 配置 `WAL`、外键、`busy_timeout=5000`、`NORMAL` 同步级别（不要用分号拼接多条 PRAGMA 到 `connectionInitSql`）。
+   - 写操作统一通过 `DatabaseManager.dbWrite`（内部 `Mutex` 串行化），读操作通过 `dbRead`。
+   - 当前启动时使用 `SchemaUtils.createMissingTablesAndColumns(*tables)` 兼容旧库；**向已有表新增列必须带 `.default(...)` 或 `.nullable()`**。
+2. **双轨鉴权与路由 Guard 隔离**：
+   - `auth-jwt` 签发 `UserPrincipal(userId, username, role, permissions, sessionId)`，每次请求校验 `user.isActive`、`ver == user.tokenVersion`、`sid` 对应会话存在且未吊销/未过期。
+   - `auth-subsonic` 签发独立的 `SubsonicPrincipal`，仅校验 AES-256-GCM 加密的独立应用密码或 SHA-256 哈希的 API Key，**绝不可用于访问 `/api/v1/*` 管理接口**。
+   - 主登录密码（BCrypt）不得直接用于 Subsonic `u+t+s` / `u+p` 认证。
+   - 受保护路由使用 `RouteGuard.kt` DSL：`requireAuth`、`requireRoles`、`requirePermissions`、`guardRoles`、`guardPermissions`；管理员修改/删除用户必须保留“最后一位活跃管理员保护”与“禁止自删”。
+   - 公开认证接口（`/register`、`/login`、`/refresh`）包裹在 `rateLimit(AUTH_PUBLIC_RATE_LIMIT)` 中。
+   - 契约变更（DTO、枚举、错误码）须同步更新 `packages/shared/src/auth.ts`。
+3. **OpenAPI / Swagger UI**：
+   - 仅使用 Ktor 3.6 原生 OpenAPI 编译器插件 + `ktor-server-routing-openapi` + `ktor-server-swagger`。
+   - **不要引入 `ktor-server-openapi`**（会触发旧版 `swagger-codegen` 向工作目录写 `docs/` 并使 Fat JAR 膨胀约 20 MB）。
+   - 内部路由可通过 `/** @ignore */` 排除出文档。
+4. **配置项 5 处同步**：
+   - 新增环境变量时，必须同步更新：`src/main/resources/application.yaml`、`src/main/kotlin/com/youmy/config/AppConfig.kt`、`.env.example`、`Dockerfile`、`docker-compose.yml`。
+5. **CORS / 错误响应 / 日志**：
+   - 异常与未匹配路由（404 / 429）统一经 `StatusPages` 返回 `ApiErrorResponse(code, message, requestId)`。
+   - `CORS` 仅在显式配置白名单域名时开启 `allowCredentials`；包含 `*` 时使用 `anyHost()`。
+   - `CallLogging` 已过滤 `/health`，日志格式携带 `%X{call-id:-no-id}`。
+6. **测试隔离**：
+   - 新增集成测试一律使用 `TestAppHelper.kt` 的 `withTempDataDir` + `testMiuskApplication`，避免在仓库根目录生成 `volumes/` 脏数据；测试默认关闭限流，仅在限流专项用例中显式开启。
+7. **Fat JAR 与 Docker**：
+   - `ktor.fatJar.archiveFileName` 固定为 `miusk.jar`（`build/libs/miusk.jar`）。
+   - `Dockerfile` 基于 `eclipse-temurin:21-jre-noble` 并以非 root 用户 `miusk` 运行，预留 `/music`、`/data`、`/plugins`、`/cache` 挂载点。
