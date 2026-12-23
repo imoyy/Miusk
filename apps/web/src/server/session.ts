@@ -1,23 +1,65 @@
-import { deleteCookie, getCookie, setCookie } from '@tanstack/react-start/server'
+import {
+  deleteCookie,
+  getCookie,
+  getRequestHeader,
+  getRequestProtocol,
+  setCookie,
+} from '@tanstack/react-start/server'
 
 export const AUTH_COOKIE_NAME = 'miusk_token'
+export const REFRESH_COOKIE_NAME = 'miusk_refresh_token'
+
+export function shouldUseSecureCookie(): boolean {
+  const override = process.env.MIUSK_COOKIE_SECURE?.trim().toLowerCase()
+  if (override === 'true' || override === '1') return true
+  if (override === 'false' || override === '0') return false
+
+  try {
+    const forwardedProto = getRequestHeader('x-forwarded-proto')
+      ?.split(',')[0]
+      ?.trim()
+      .toLowerCase()
+    if (forwardedProto) {
+      return forwardedProto === 'https'
+    }
+    return getRequestProtocol() === 'https'
+  } catch {
+    return false
+  }
+}
 
 export function getAuthToken(): string | undefined {
   return getCookie(AUTH_COOKIE_NAME)
 }
 
-export function setAuthToken(token: string, maxAgeSeconds: number): void {
-  setCookie(AUTH_COOKIE_NAME, token, {
+export function getRefreshToken(): string | undefined {
+  return getCookie(REFRESH_COOKIE_NAME)
+}
+
+export function setAuthCookies(
+  accessToken: string,
+  accessMaxAgeSeconds: number,
+  refreshToken: string,
+  refreshMaxAgeSeconds: number,
+): void {
+  const secure = shouldUseSecureCookie()
+  setCookie(AUTH_COOKIE_NAME, accessToken, {
     httpOnly: true,
     sameSite: 'lax',
     path: '/',
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: maxAgeSeconds,
+    secure,
+    maxAge: accessMaxAgeSeconds,
+  })
+  setCookie(REFRESH_COOKIE_NAME, refreshToken, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure,
+    maxAge: refreshMaxAgeSeconds,
   })
 }
 
-export function clearAuthToken(): void {
-  deleteCookie(AUTH_COOKIE_NAME, {
-    path: '/',
-  })
+export function clearAuthCookies(): void {
+  deleteCookie(AUTH_COOKIE_NAME, { path: '/' })
+  deleteCookie(REFRESH_COOKIE_NAME, { path: '/' })
 }

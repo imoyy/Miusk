@@ -40,6 +40,7 @@ dependencies {
     implementation(ktorLibs.server.partialContent)
     implementation(ktorLibs.server.auth)
     implementation(ktorLibs.server.auth.jwt)
+    implementation(ktorLibs.server.rateLimit)
     implementation(ktorLibs.server.swagger)
     implementation(ktorLibs.server.routingOpenapi)
     implementation(libs.exposed.core)

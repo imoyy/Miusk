@@ -20,7 +20,7 @@
   - **Gradle**：`9.9.4` / **JVM Toolchain**：`21` / **Kotlin**：`2.4.20`（启用 `kotlin-jvm` 与 `kotlin-serialization` 插件）
   - **Ktor**：`3.6.3`（通过 `settings.gradle.kts` 中的 `ktorLibs` 版本目录 `io.ktor:ktor-version-catalog:3.6.3` 引入）
   - **Exposed / SQLite / HikariCP**：Exposed `1.6.2`（`org.jetbrains.exposed.v1.*`）、`sqlite-jdbc` `3.55.0.0`、`HikariCP` `7.1.0`
-  - **认证与密码**：`ktor-server-auth`、`ktor-server-auth-jwt`、`at.favre.lib:bcrypt` `0.10.2`
+  - **认证、限流与密码**：`ktor-server-auth`、`ktor-server-auth-jwt`、`ktor-server-rate-limit`、`at.favre.lib:bcrypt` `0.10.2`
   - **Logback**：`1.6.3`
   - 依赖管理统一使用 `gradle/libs.versions.toml` 与 `ktorLibs`，不要在 `build.gradle.kts` 中硬编码版本号。
 - **前端与共享包（Bun Workspaces）**：
@@ -61,20 +61,28 @@ X:\Miusk
     │   │   ├── db/
     │   │   │   └── DatabaseFactory.kt     # Exposed 1.x + HikariCP + SQLite WAL + 写串行化（Mutex）
     │   │   ├── auth/
-    │   │   │   ├── AuthModels.kt          # Permission / UserRole / User / Principal / DTO
-    │   │   │   ├── UsersTable.kt          # Exposed users 表定义
-    │   │   │   ├── UserRepository.kt      # 用户仓储接口与 ExposedUserRepository
+    │   │   │   ├── AuthModels.kt          # Permission / UserRole / Principal / DTO
+    │   │   │   ├── UsersTable.kt          # Exposed users 表（含 token_version / last_login_at / subsonic_credential_enc）
+    │   │   │   ├── AuthTables.kt          # user_sessions / user_api_keys / auth_audit_logs 表
+    │   │   │   ├── TokenCrypto.kt         # SHA-256 / MD5 / 常量时间比对 / AES-256-GCM
+    │   │   │   ├── UserRepository.kt      # 用户 CRUD 与最后一位管理员保护
+    │   │   │   ├── SessionRepository.kt   # Refresh Token 会话轮换与吊销
+    │   │   │   ├── ApiKeyRepository.kt    # OpenSubsonic API Key 仓储
+    │   │   │   ├── AuditLogRepository.kt  # 认证与管理审计日志仓储
     │   │   │   ├── PasswordHasher.kt      # BCrypt 密码哈希
-    │   │   │   ├── JwtService.kt          # JWT 签发与校验（未配置密钥时自动生成并持久化）
-    │   │   │   ├── AuthService.kt         # 状态、注册（首位 ADMIN）、登录、用户信息与列表
+    │   │   │   ├── JwtService.kt          # JWT 签发与校验（含 sid / ver）
+    │   │   │   ├── AuthService.kt         # 注册/登录/刷新/登出/资料/改密/管理员 CRUD/Subsonic 凭据
     │   │   │   ├── RouteGuard.kt          # 路由 Guard 插件与 DSL（requireAuth / requireRoles / requirePermissions）
-    │   │   │   └── AuthRoutes.kt          # /api/v1/auth/* 与 /api/v1/admin/users
+    │   │   │   ├── SubsonicAuthProvider.kt # OpenSubsonic 双轨鉴权（apiKey / u+t+s / u+p）
+    │   │   │   ├── AuthRoutes.kt          # /api/v1/auth/* 与 /api/v1/admin/*
+    │   │   │   └── SubsonicRoutes.kt      # /rest/ping(.view) 与 /rest/getOpenSubsonicExtensions(.view)
     │   │   └── plugins/
     │   │       ├── Serialization.kt       # ContentNegotiation + kotlinx-json
     │   │       ├── Monitoring.kt          # CallId（X-Request-Id + MDC）+ CallLogging
-    │   │       ├── StatusPages.kt         # 统一异常捕获与 JSON 错误响应
+    │   │       ├── StatusPages.kt         # 统一异常捕获与 JSON 错误响应（含 429 RATE_LIMITED）
     │   │       ├── Http.kt                # CORS、DefaultHeaders、PartialContent（HTTP Range）
-    │   │       ├── Security.kt            # Ktor Authentication JWT 配置
+    │   │       ├── RateLimiting.kt        # Ktor RateLimit（auth-public）
+    │   │       ├── Security.kt            # auth-jwt（校验 sid + ver）与 auth-subsonic 双轨配置
     │   │       ├── Routing.kt             # GET /、GET /health 与业务路由装配
     │   │       └── OpenApi.kt             # GET /openapi（3.1 JSON）与 /swagger（Swagger UI 5+）
     │   └── resources/

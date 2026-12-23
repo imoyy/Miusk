@@ -2,6 +2,7 @@ package com.youmy.plugins
 
 import com.youmy.auth.AuthService
 import com.youmy.auth.configureAuthRoutes
+import com.youmy.auth.configureSubsonicRoutes
 import com.youmy.common.HealthResponse
 import com.youmy.config.AppConfig
 import io.ktor.http.HttpStatusCode
@@ -35,5 +36,6 @@ fun Application.configureRouting(config: AppConfig, authService: AuthService) {
         }
 
         configureAuthRoutes(authService)
+        configureSubsonicRoutes()
     }
 }

@@ -27,3 +27,8 @@ class ConflictException(
     message: String,
     code: String = "CONFLICT",
 ) : ApiException(HttpStatusCode.Conflict, code, message)
+
+class NotFoundApiException(
+    message: String,
+    code: String = "NOT_FOUND",
+) : ApiException(HttpStatusCode.NotFound, code, message)

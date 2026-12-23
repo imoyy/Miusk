@@ -1,9 +1,14 @@
 package com.youmy.plugins
 
+import com.youmy.auth.ApiKeyRepository
 import com.youmy.auth.JWT_AUTH_NAME
 import com.youmy.auth.JwtService
+import com.youmy.auth.SUBSONIC_AUTH_NAME
+import com.youmy.auth.SessionRepository
+import com.youmy.auth.SubsonicCrypto
 import com.youmy.auth.UserPrincipal
 import com.youmy.auth.UserRepository
+import com.youmy.auth.subsonic
 import com.youmy.common.ApiErrorResponse
 import com.youmy.config.AppConfig
 import io.ktor.http.HttpStatusCode
@@ -18,6 +23,9 @@ fun Application.configureSecurity(
     config: AppConfig,
     jwtService: JwtService,
     userRepository: UserRepository,
+    sessionRepository: SessionRepository,
+    apiKeyRepository: ApiKeyRepository,
+    subsonicCrypto: SubsonicCrypto,
 ) {
     install(Authentication) {
         jwt(JWT_AUTH_NAME) {
@@ -25,13 +33,25 @@ fun Application.configureSecurity(
             verifier(jwtService.verifier)
             validate { credential ->
                 val userId = credential.payload.subject?.takeIf { it.isNotBlank() } ?: return@validate null
+                val sessionId = credential.payload.getClaim("sid")?.asString()?.takeIf { it.isNotBlank() }
+                    ?: return@validate null
+                val tokenVersion = credential.payload.getClaim("ver")?.asInt() ?: return@validate null
+
                 val user = userRepository.findById(userId) ?: return@validate null
-                if (!user.isActive) return@validate null
+                if (!user.isActive || user.tokenVersion != tokenVersion) return@validate null
+
+                val session = sessionRepository.findById(sessionId) ?: return@validate null
+                val now = System.currentTimeMillis()
+                if (session.userId != user.id || session.revokedAt != null || session.expiresAt <= now) {
+                    return@validate null
+                }
+
                 UserPrincipal(
                     userId = user.id,
                     username = user.username,
                     role = user.role,
                     permissions = user.role.permissions,
+                    sessionId = session.id,
                 )
             }
             challenge { _, _ ->
@@ -45,5 +65,12 @@ fun Application.configureSecurity(
                 )
             }
         }
+
+        subsonic(
+            name = SUBSONIC_AUTH_NAME,
+            userRepository = userRepository,
+            apiKeyRepository = apiKeyRepository,
+            subsonicCrypto = subsonicCrypto,
+        )
     }
 }

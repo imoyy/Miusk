@@ -6,6 +6,7 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
+import { formatAuthError } from '@miusk/shared'
 import {
   AlertCircleIcon,
   InfoIcon,
@@ -57,6 +58,7 @@ function RegisterPage() {
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isPending, setIsPending] = useState(false)
 
@@ -70,6 +72,10 @@ function RegisterPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setErrorMessage(null)
+    if (password !== confirmPassword) {
+      setErrorMessage('两次输入的密码不一致')
+      return
+    }
     setIsPending(true)
     try {
       const result = await submitRegister({
@@ -81,7 +87,7 @@ function RegisterPage() {
         },
       })
       if (!result.ok) {
-        setErrorMessage(result.error.message)
+        setErrorMessage(formatAuthError(result.error))
         return
       }
       await router.invalidate()
@@ -133,7 +139,7 @@ function RegisterPage() {
               <ShieldAlertIcon aria-hidden="true" />
               <AlertTitle>公开注册已关闭</AlertTitle>
               <AlertDescription>
-                当前实例已禁用自助注册，请联系系统管理员获取账户。
+                当前实例已禁用自助注册，请联系系统管理员创建账户。
               </AlertDescription>
             </Alert>
           ) : (
@@ -207,6 +213,22 @@ function RegisterPage() {
                     required
                     type="password"
                     value={password}
+                  />
+                </Field>
+
+                <Field>
+                  <FieldLabel htmlFor="register-confirm-password">确认密码</FieldLabel>
+                  <Input
+                    autoComplete="new-password"
+                    id="register-confirm-password"
+                    maxLength={72}
+                    minLength={8}
+                    name="confirmPassword"
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    placeholder="请再次输入密码"
+                    required
+                    type="password"
+                    value={confirmPassword}
                   />
                 </Field>
 

@@ -74,7 +74,7 @@ object DatabaseFactory {
 
         if (tables.isNotEmpty()) {
             transaction(db = database) {
-                SchemaUtils.create(*tables)
+                SchemaUtils.createMissingTablesAndColumns(*tables)
             }
         }
 

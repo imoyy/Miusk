@@ -59,8 +59,13 @@ data class AppConfig(
                 accessTokenTtlSeconds = (config.propertyOrNull("miusk.auth.accessTokenTtlSeconds")
                     ?.getString()
                     ?.toLongOrNull()
-                    ?: 86400L)
+                    ?: 900L)
                     .coerceAtLeast(60L),
+                refreshTokenTtlSeconds = (config.propertyOrNull("miusk.auth.refreshTokenTtlSeconds")
+                    ?.getString()
+                    ?.toLongOrNull()
+                    ?: 2_592_000L)
+                    .coerceAtLeast(300L),
                 allowRegistration = config.propertyOrNull("miusk.auth.allowRegistration")
                     ?.getString()
                     ?.toBooleanStrictOrNull()
@@ -70,6 +75,24 @@ data class AppConfig(
                     ?.toIntOrNull()
                     ?: 12)
                     .coerceIn(4, 15),
+                subsonicEncryptionKey = config.propertyOrNull("miusk.auth.subsonicEncryptionKey")
+                    ?.getString()
+                    ?.trim()
+                    .orEmpty(),
+                rateLimitEnabled = config.propertyOrNull("miusk.auth.rateLimitEnabled")
+                    ?.getString()
+                    ?.toBooleanStrictOrNull()
+                    ?: true,
+                rateLimitMaxRequests = (config.propertyOrNull("miusk.auth.rateLimitMaxRequests")
+                    ?.getString()
+                    ?.toIntOrNull()
+                    ?: 20)
+                    .coerceAtLeast(1),
+                rateLimitWindowSeconds = (config.propertyOrNull("miusk.auth.rateLimitWindowSeconds")
+                    ?.getString()
+                    ?.toLongOrNull()
+                    ?: 60L)
+                    .coerceAtLeast(1L),
             ),
         )
     }
@@ -105,6 +128,11 @@ data class AuthConfig(
     val jwtAudience: String,
     val jwtRealm: String,
     val accessTokenTtlSeconds: Long,
+    val refreshTokenTtlSeconds: Long,
     val allowRegistration: Boolean,
     val bcryptCost: Int,
+    val subsonicEncryptionKey: String,
+    val rateLimitEnabled: Boolean,
+    val rateLimitMaxRequests: Int,
+    val rateLimitWindowSeconds: Long,
 )

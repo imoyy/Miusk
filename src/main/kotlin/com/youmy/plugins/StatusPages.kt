@@ -80,5 +80,16 @@ fun Application.configureStatusPages() {
                 ),
             )
         }
+
+        status(HttpStatusCode.TooManyRequests) { call, status ->
+            call.respond(
+                status = status,
+                message = ApiErrorResponse(
+                    code = "RATE_LIMITED",
+                    message = "Too many requests, please try again later",
+                    requestId = call.callId,
+                ),
+            )
+        }
     }
 }

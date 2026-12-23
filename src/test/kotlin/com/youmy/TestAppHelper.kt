@@ -32,6 +32,7 @@ internal fun testMiuskApplication(
         "miusk.paths.dataDir" to dataDir.toAbsolutePath().toString(),
         "miusk.auth.jwtSecret" to TEST_JWT_SECRET,
         "miusk.auth.bcryptCost" to "4",
+        "miusk.auth.rateLimitEnabled" to "false",
     )
     baseProps.putAll(overrides)
     environment {

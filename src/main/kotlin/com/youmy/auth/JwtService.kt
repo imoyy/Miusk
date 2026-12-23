@@ -33,7 +33,7 @@ class JwtService(
         .withAudience(authConfig.jwtAudience)
         .build()
 
-    fun generateToken(user: User): IssuedToken {
+    fun generateToken(user: User, sessionId: String): IssuedToken {
         val now = Instant.now()
         val expiresAt = now.plusSeconds(authConfig.accessTokenTtlSeconds)
         val token = JWT.create()
@@ -45,6 +45,8 @@ class JwtService(
             .withExpiresAt(Date.from(expiresAt))
             .withClaim("username", user.username)
             .withClaim("role", user.role.name)
+            .withClaim("sid", sessionId)
+            .withClaim("ver", user.tokenVersion)
             .sign(algorithm)
         return IssuedToken(
             token = token,

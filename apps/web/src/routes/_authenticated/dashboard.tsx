@@ -1,6 +1,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { hasPermission } from '@miusk/shared'
-import { ShieldCheckIcon, UsersIcon } from 'lucide-react'
+import {
+  KeyRoundIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  UsersIcon,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +26,9 @@ function DashboardPage() {
   const { user } = Route.useRouteContext()
   const canManageUsers = hasPermission(user, 'USERS_MANAGE')
   const createdDate = new Date(user.createdAt).toLocaleString('zh-CN')
+  const lastLoginDate = user.lastLoginAt
+    ? new Date(user.lastLoginAt).toLocaleString('zh-CN')
+    : '首次登录'
 
   return (
     <div className="flex flex-col gap-6">
@@ -29,7 +37,7 @@ function DashboardPage() {
           欢迎回来，{user.displayName}
         </h1>
         <p className="text-muted-foreground text-sm">
-          当前会话由 TanStack Start HttpOnly Cookie 与 Ktor JWT 协同验证。
+          当前会话由短效 JWT + Refresh Token 轮换（HttpOnly Cookie）协同保护。
         </p>
       </div>
 
@@ -39,7 +47,7 @@ function DashboardPage() {
           <CardDescription>来自 Ktor `/api/v1/auth/me` 的实时身份信息。</CardDescription>
         </CardHeader>
         <CardPanel className="flex flex-col gap-4">
-          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <div className="flex flex-col gap-1">
               <dt className="text-muted-foreground">用户名</dt>
               <dd className="font-medium font-mono">{user.username}</dd>
@@ -63,7 +71,20 @@ function DashboardPage() {
                 </Badge>
               </dd>
             </div>
-            <div className="flex flex-col gap-1 sm:col-span-2">
+            <div className="flex flex-col gap-1">
+              <dt className="text-muted-foreground">OpenSubsonic 应用密码</dt>
+              <dd className="flex items-center gap-2">
+                <KeyRoundIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                <Badge variant={user.hasSubsonicPassword ? 'success' : 'secondary'}>
+                  {user.hasSubsonicPassword ? '已配置' : '未配置'}
+                </Badge>
+              </dd>
+            </div>
+            <div className="flex flex-col gap-1">
+              <dt className="text-muted-foreground">最近登录</dt>
+              <dd className="font-medium">{lastLoginDate}</dd>
+            </div>
+            <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-3">
               <dt className="text-muted-foreground">注册时间</dt>
               <dd className="font-medium">{createdDate}</dd>
             </div>
@@ -85,14 +106,18 @@ function DashboardPage() {
             </div>
           </div>
         </CardPanel>
-        {canManageUsers && (
-          <CardFooter className="justify-end border-t">
-            <Button render={<Link to="/admin/users" />} variant="outline">
+        <CardFooter className="flex flex-wrap justify-end gap-2 border-t">
+          <Button render={<Link to="/settings" />} variant="outline">
+            <SettingsIcon aria-hidden="true" />
+            安全与 Subsonic 凭据
+          </Button>
+          {canManageUsers && (
+            <Button render={<Link to="/admin/users" />}>
               <UsersIcon aria-hidden="true" />
               进入用户管理
             </Button>
-          </CardFooter>
-        )}
+          )}
+        </CardFooter>
       </Card>
     </div>
   )

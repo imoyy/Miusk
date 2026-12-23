@@ -1,10 +1,18 @@
 package com.youmy.auth
 
+import com.youmy.common.ValidationException
+import com.youmy.plugins.AUTH_PUBLIC_RATE_LIMIT
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.plugins.origin
+import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 
@@ -20,28 +28,42 @@ fun Route.configureAuthRoutes(authService: AuthService) {
             )
         }
 
-        /**
-         * Registers a new user account. The first registered account is promoted to ADMIN atomically.
-         */
-        post("/register") {
-            val request = call.receive<RegisterRequest>()
-            val result = authService.register(request)
-            call.respond(
-                status = HttpStatusCode.Created,
-                message = result,
-            )
-        }
+        rateLimit(AUTH_PUBLIC_RATE_LIMIT) {
+            /**
+             * Registers a new user account. The first registered account is promoted to ADMIN atomically.
+             */
+            post("/register") {
+                val request = call.receive<RegisterRequest>()
+                val result = authService.register(request, call.toRequestContext())
+                call.respond(
+                    status = HttpStatusCode.Created,
+                    message = result,
+                )
+            }
 
-        /**
-         * Authenticates a user by username or email and password, returning a Bearer JWT token.
-         */
-        post("/login") {
-            val request = call.receive<LoginRequest>()
-            val result = authService.login(request)
-            call.respond(
-                status = HttpStatusCode.OK,
-                message = result,
-            )
+            /**
+             * Authenticates a user by username or email and password, returning access and refresh tokens.
+             */
+            post("/login") {
+                val request = call.receive<LoginRequest>()
+                val result = authService.login(request, call.toRequestContext())
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = result,
+                )
+            }
+
+            /**
+             * Rotates a valid refresh token and issues a fresh access token pair.
+             */
+            post("/refresh") {
+                val request = call.receive<RefreshTokenRequest>()
+                val result = authService.refresh(request, call.toRequestContext())
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = result,
+                )
+            }
         }
 
         requireAuth {
@@ -55,6 +77,147 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                     message = authService.getProfile(principal.userId),
                 )
             }
+
+            /**
+             * Updates display name or email of the currently authenticated user.
+             */
+            patch("/me") {
+                val principal = call.currentUser()
+                val request = call.receive<UpdateProfileRequest>()
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.updateProfile(principal, request, call.toRequestContext()),
+                )
+            }
+
+            /**
+             * Changes password for the current user, revokes old sessions, and issues a new token pair.
+             */
+            post("/change-password") {
+                val principal = call.currentUser()
+                val request = call.receive<ChangePasswordRequest>()
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.changePassword(principal, request, call.toRequestContext()),
+                )
+            }
+
+            /**
+             * Revokes the current session on the server.
+             */
+            post("/logout") {
+                val principal = call.currentUser()
+                authService.logout(principal, call.toRequestContext())
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = MessageResponse("Logged out"),
+                )
+            }
+
+            /**
+             * Lists active device sessions for the currently authenticated user.
+             */
+            get("/sessions") {
+                val principal = call.currentUser()
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.listSessions(principal),
+                )
+            }
+
+            /**
+             * Revokes a specific active session owned by the currently authenticated user.
+             */
+            delete("/sessions/{id}") {
+                val principal = call.currentUser()
+                val sessionId = call.parameters["id"]?.takeIf { it.isNotBlank() }
+                    ?: throw ValidationException("Session id is required")
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.revokeSession(principal, sessionId, call.toRequestContext()),
+                )
+            }
+
+            /**
+             * Revokes all active sessions except the current one.
+             */
+            post("/sessions/revoke-others") {
+                val principal = call.currentUser()
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.revokeOtherSessions(principal, call.toRequestContext()),
+                )
+            }
+
+            /**
+             * Returns OpenSubsonic credential status for the current user.
+             */
+            get("/subsonic/status") {
+                val principal = call.currentUser()
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.getSubsonicStatus(principal),
+                )
+            }
+
+            /**
+             * Sets or randomly generates an isolated Subsonic app password (encrypted with AES-256-GCM).
+             */
+            post("/subsonic/password") {
+                val principal = call.currentUser()
+                val request = call.receive<SetSubsonicPasswordRequest>()
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.setSubsonicPassword(principal, request, call.toRequestContext()),
+                )
+            }
+
+            /**
+             * Clears the stored Subsonic app password for the current user.
+             */
+            delete("/subsonic/password") {
+                val principal = call.currentUser()
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.clearSubsonicPassword(principal, call.toRequestContext()),
+                )
+            }
+
+            /**
+             * Lists OpenSubsonic API keys owned by the current user.
+             */
+            get("/api-keys") {
+                val principal = call.currentUser()
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.listApiKeys(principal),
+                )
+            }
+
+            /**
+             * Creates a new OpenSubsonic API key. The raw key is returned only once.
+             */
+            post("/api-keys") {
+                val principal = call.currentUser()
+                val request = call.receive<CreateApiKeyRequest>()
+                call.respond(
+                    status = HttpStatusCode.Created,
+                    message = authService.createApiKey(principal, request, call.toRequestContext()),
+                )
+            }
+
+            /**
+             * Revokes an OpenSubsonic API key owned by the current user.
+             */
+            delete("/api-keys/{id}") {
+                val principal = call.currentUser()
+                val keyId = call.parameters["id"]?.takeIf { it.isNotBlank() }
+                    ?: throw ValidationException("API key id is required")
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = authService.revokeApiKey(principal, keyId, call.toRequestContext()),
+                )
+            }
         }
     }
 
@@ -62,7 +225,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
         requireRoles(UserRole.ADMIN) {
             guardPermissions(Permission.USERS_MANAGE) {
                 /**
-                 * Lists all registered user accounts (requires ADMIN role and USERS_MANAGE permission).
+                 * Lists all registered user accounts.
                  */
                 get("/users") {
                     call.respond(
@@ -70,7 +233,86 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                         message = authService.listUsers(),
                     )
                 }
+
+                /**
+                 * Creates a new user account as an administrator.
+                 */
+                post("/users") {
+                    val principal = call.currentUser()
+                    val request = call.receive<AdminCreateUserRequest>()
+                    call.respond(
+                        status = HttpStatusCode.Created,
+                        message = authService.createUserByAdmin(principal, request, call.toRequestContext()),
+                    )
+                }
+
+                /**
+                 * Updates user profile, role, or active status (protects the last active ADMIN).
+                 */
+                patch("/users/{id}") {
+                    val principal = call.currentUser()
+                    val userId = call.parameters["id"]?.takeIf { it.isNotBlank() }
+                        ?: throw ValidationException("User id is required")
+                    val request = call.receive<AdminUpdateUserRequest>()
+                    call.respond(
+                        status = HttpStatusCode.OK,
+                        message = authService.updateUserByAdmin(principal, userId, request, call.toRequestContext()),
+                    )
+                }
+
+                /**
+                 * Resets a user's password and revokes all of their active sessions.
+                 */
+                post("/users/{id}/reset-password") {
+                    val principal = call.currentUser()
+                    val userId = call.parameters["id"]?.takeIf { it.isNotBlank() }
+                        ?: throw ValidationException("User id is required")
+                    val request = call.receive<AdminResetPasswordRequest>()
+                    call.respond(
+                        status = HttpStatusCode.OK,
+                        message = authService.resetUserPasswordByAdmin(
+                            principal,
+                            userId,
+                            request,
+                            call.toRequestContext(),
+                        ),
+                    )
+                }
+
+                /**
+                 * Deletes a user account and associated sessions/API keys (forbids deleting self or last ADMIN).
+                 */
+                delete("/users/{id}") {
+                    val principal = call.currentUser()
+                    val userId = call.parameters["id"]?.takeIf { it.isNotBlank() }
+                        ?: throw ValidationException("User id is required")
+                    call.respond(
+                        status = HttpStatusCode.OK,
+                        message = authService.deleteUserByAdmin(principal, userId, call.toRequestContext()),
+                    )
+                }
+
+                /**
+                 * Lists recent authentication and user management audit logs.
+                 */
+                get("/audit-logs") {
+                    val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
+                    call.respond(
+                        status = HttpStatusCode.OK,
+                        message = authService.listAuditLogs(limit),
+                    )
+                }
             }
         }
     }
+}
+
+private fun ApplicationCall.toRequestContext(): RequestContext {
+    val ip = request.headers["X-Forwarded-For"]
+        ?.substringBefore(',')
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: request.origin.remoteHost
+    val ua = request.headers[HttpHeaders.UserAgent]?.take(255)
+    return RequestContext(ipAddress = ip, userAgent = ua)
 }

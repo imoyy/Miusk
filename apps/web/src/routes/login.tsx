@@ -6,6 +6,7 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
+import { formatAuthError } from '@miusk/shared'
 import { AlertCircleIcon, MusicIcon } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -66,7 +67,7 @@ function LoginPage() {
     try {
       const result = await submitLogin({ data: { username, password } })
       if (!result.ok) {
-        setErrorMessage(result.error.message)
+        setErrorMessage(formatAuthError(result.error))
         return
       }
       await router.invalidate()
