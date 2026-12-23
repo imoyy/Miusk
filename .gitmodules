@@ -1,0 +1,3 @@
+[submodule "miusk-tagger"]
+	path = miusk-tagger
+	url = git@github.com:imoyy/miusk-tagger.git
