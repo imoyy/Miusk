@@ -8,7 +8,11 @@ volumes/
 *.log
 logs/
 .agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/miusk-admin-ui/
 .claude/*
+skills-lock.json
 
 # ------------------------------------------------------------------------------
 # OS Files
