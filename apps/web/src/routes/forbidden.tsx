@@ -1,15 +1,16 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ShieldAlertIcon } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { AuthStage } from '@/components/layout/auth-stage'
 import { Button } from '@/components/ui/button'
+import { Card, CardPanel } from '@/components/ui/card'
 import {
-  Card,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardPanel,
-  CardTitle,
-} from '@/components/ui/card'
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty'
 
 export const Route = createFileRoute('/forbidden')({
   component: ForbiddenPage,
@@ -17,27 +18,27 @@ export const Route = createFileRoute('/forbidden')({
 
 function ForbiddenPage() {
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>无权访问</CardTitle>
-          <CardDescription>HTTP 403 · 权限不足</CardDescription>
-        </CardHeader>
-        <CardPanel>
-          <Alert variant="error">
-            <ShieldAlertIcon aria-hidden="true" />
-            <AlertTitle>访问被路由守卫拒绝</AlertTitle>
-            <AlertDescription>
-              当前账户缺少访问该页面所需的角色或权限。如需开通权限，请联系管理员。
-            </AlertDescription>
-          </Alert>
+    <AuthStage maxWidth="sm">
+      <Card>
+        <CardPanel className="p-2">
+          <Empty className="py-10 md:py-12">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ShieldAlertIcon aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle className="text-lg">无权访问此页面</EmptyTitle>
+              <EmptyDescription>
+                当前账户没有查看此页面的权限，如需协助请联系管理员。
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button render={<Link to="/dashboard" />} size="sm">
+                返回概览
+              </Button>
+            </EmptyContent>
+          </Empty>
         </CardPanel>
-        <CardFooter className="justify-end border-t">
-          <Button render={<Link to="/dashboard" />} variant="outline">
-            返回概览
-          </Button>
-        </CardFooter>
       </Card>
-    </main>
+    </AuthStage>
   )
 }

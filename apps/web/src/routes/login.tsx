@@ -7,8 +7,10 @@ import {
 } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { formatAuthError } from '@miusk/shared'
-import { AlertCircleIcon, MusicIcon } from 'lucide-react'
+import { AlertCircleIcon } from 'lucide-react'
 import type { FormEvent } from 'react'
+import { AuthStage } from '@/components/layout/auth-stage'
+import { PasswordInput } from '@/components/layout/password-input'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -73,29 +75,27 @@ function LoginPage() {
       await router.invalidate()
       await router.navigate({ to: redirectTo ?? '/dashboard' })
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : '登录失败，请稍后重试')
+      setErrorMessage(
+        error instanceof Error ? error.message : '登录失败，请稍后重试',
+      )
     } finally {
       setIsPending(false)
     }
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-md">
-        <CardHeader className="gap-2">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <MusicIcon aria-hidden="true" className="size-4" />
-            <span className="font-medium text-xs uppercase tracking-wider">Miusk</span>
-          </div>
-          <CardTitle>登录管理后台</CardTitle>
-          <CardDescription>使用用户名或邮箱登录您的自托管音乐服务账户。</CardDescription>
+    <AuthStage maxWidth="sm">
+      <Card>
+        <CardHeader>
+          <CardTitle className="tracking-tight">登录控制台</CardTitle>
+          <CardDescription>输入用户名或邮箱以继续。</CardDescription>
         </CardHeader>
 
         <CardPanel className="flex flex-col gap-4">
           {authStatus.backendUnavailable && (
             <Alert variant="warning">
               <AlertCircleIcon aria-hidden="true" />
-              <AlertTitle>后端服务暂不可达</AlertTitle>
+              <AlertTitle>服务暂不可达</AlertTitle>
               <AlertDescription>{authStatus.error}</AlertDescription>
             </Alert>
           )}
@@ -116,7 +116,7 @@ function LoginPage() {
                 id="login-username"
                 name="username"
                 onChange={(event) => setUsername(event.target.value)}
-                placeholder="admin 或 admin@example.com"
+                placeholder="admin 或 name@example.com"
                 required
                 type="text"
                 value={username}
@@ -125,19 +125,18 @@ function LoginPage() {
 
             <Field>
               <FieldLabel htmlFor="login-password">密码</FieldLabel>
-              <Input
+              <PasswordInput
                 autoComplete="current-password"
                 id="login-password"
                 name="password"
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="请输入密码"
                 required
-                type="password"
                 value={password}
               />
             </Field>
 
-            <Button className="w-full" loading={isPending} type="submit">
+            <Button className="mt-1 w-full" loading={isPending} type="submit">
               登录
             </Button>
           </Form>
@@ -150,11 +149,11 @@ function LoginPage() {
               className="ms-1 font-medium text-foreground underline-offset-4 hover:underline"
               to="/register"
             >
-              {authStatus.status.initialized ? '注册新账户' : '初始化管理员账户'}
+              {authStatus.status.initialized ? '注册账户' : '初始化管理员'}
             </Link>
           </CardFooter>
         )}
       </Card>
-    </main>
+    </AuthStage>
   )
 }

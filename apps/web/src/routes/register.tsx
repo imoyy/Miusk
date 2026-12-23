@@ -7,13 +7,10 @@ import {
 } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { formatAuthError } from '@miusk/shared'
-import {
-  AlertCircleIcon,
-  InfoIcon,
-  MusicIcon,
-  ShieldAlertIcon,
-} from 'lucide-react'
+import { AlertCircleIcon, InfoIcon, ShieldAlertIcon } from 'lucide-react'
 import type { FormEvent } from 'react'
+import { AuthStage } from '@/components/layout/auth-stage'
+import { PasswordInput } from '@/components/layout/password-input'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,11 +21,7 @@ import {
   CardPanel,
   CardTitle,
 } from '@/components/ui/card'
-import {
-  Field,
-  FieldDescription,
-  FieldLabel,
-} from '@/components/ui/field'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import {
@@ -62,7 +55,9 @@ function RegisterPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isPending, setIsPending] = useState(false)
 
-  const isFirstRun = Boolean(authStatus.status && !authStatus.status.initialized)
+  const isFirstRun = Boolean(
+    authStatus.status && !authStatus.status.initialized,
+  )
   const isClosed = Boolean(
     authStatus.status &&
       authStatus.status.initialized &&
@@ -93,25 +88,25 @@ function RegisterPage() {
       await router.invalidate()
       await router.navigate({ to: '/dashboard' })
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : '注册失败，请稍后重试')
+      setErrorMessage(
+        error instanceof Error ? error.message : '注册失败，请稍后重试',
+      )
     } finally {
       setIsPending(false)
     }
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-md">
-        <CardHeader className="gap-2">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <MusicIcon aria-hidden="true" className="size-4" />
-            <span className="font-medium text-xs uppercase tracking-wider">Miusk</span>
-          </div>
-          <CardTitle>{isFirstRun ? '初始化管理员账户' : '注册账户'}</CardTitle>
+    <AuthStage maxWidth="md">
+      <Card>
+        <CardHeader>
+          <CardTitle className="tracking-tight">
+            {isFirstRun ? '初始化管理员账户' : '注册账户'}
+          </CardTitle>
           <CardDescription>
             {isFirstRun
-              ? '系统尚未完成初始化，首位注册用户将自动成为系统管理员。'
-              : '创建新的 Miusk 账户以访问曲库管理服务。'}
+              ? '首位创建的账户将拥有系统管理权限。'
+              : '创建新账户以访问您的 Miusk 音乐服务。'}
           </CardDescription>
         </CardHeader>
 
@@ -119,7 +114,7 @@ function RegisterPage() {
           {authStatus.backendUnavailable && (
             <Alert variant="warning">
               <AlertCircleIcon aria-hidden="true" />
-              <AlertTitle>后端服务暂不可达</AlertTitle>
+              <AlertTitle>服务暂不可达</AlertTitle>
               <AlertDescription>{authStatus.error}</AlertDescription>
             </Alert>
           )}
@@ -127,9 +122,9 @@ function RegisterPage() {
           {isFirstRun && (
             <Alert variant="info">
               <InfoIcon aria-hidden="true" />
-              <AlertTitle>首次初始化模式</AlertTitle>
+              <AlertTitle>首次运行引导</AlertTitle>
               <AlertDescription>
-                该账户将自动授予 ADMIN 角色与全部管理权限。
+                完成后您可随时在后台创建更多成员或关闭注册。
               </AlertDescription>
             </Alert>
           )}
@@ -137,9 +132,9 @@ function RegisterPage() {
           {isClosed ? (
             <Alert variant="warning">
               <ShieldAlertIcon aria-hidden="true" />
-              <AlertTitle>公开注册已关闭</AlertTitle>
+              <AlertTitle>已关闭公开注册</AlertTitle>
               <AlertDescription>
-                当前实例已禁用自助注册，请联系系统管理员创建账户。
+                当前实例暂不开放自助注册，请联系管理员创建账户。
               </AlertDescription>
             </Alert>
           ) : (
@@ -173,7 +168,9 @@ function RegisterPage() {
                 </Field>
 
                 <Field>
-                  <FieldLabel htmlFor="register-display-name">显示名称（选填）</FieldLabel>
+                  <FieldLabel htmlFor="register-display-name">
+                    显示名称（选填）
+                  </FieldLabel>
                   <Input
                     autoComplete="name"
                     id="register-display-name"
@@ -202,7 +199,7 @@ function RegisterPage() {
 
                 <Field>
                   <FieldLabel htmlFor="register-password">密码</FieldLabel>
-                  <Input
+                  <PasswordInput
                     autoComplete="new-password"
                     id="register-password"
                     maxLength={72}
@@ -211,14 +208,15 @@ function RegisterPage() {
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="至少 8 个字符"
                     required
-                    type="password"
                     value={password}
                   />
                 </Field>
 
                 <Field>
-                  <FieldLabel htmlFor="register-confirm-password">确认密码</FieldLabel>
-                  <Input
+                  <FieldLabel htmlFor="register-confirm-password">
+                    确认密码
+                  </FieldLabel>
+                  <PasswordInput
                     autoComplete="new-password"
                     id="register-confirm-password"
                     maxLength={72}
@@ -227,12 +225,11 @@ function RegisterPage() {
                     onChange={(event) => setConfirmPassword(event.target.value)}
                     placeholder="请再次输入密码"
                     required
-                    type="password"
                     value={confirmPassword}
                   />
                 </Field>
 
-                <Button className="w-full" loading={isPending} type="submit">
+                <Button className="mt-1 w-full" loading={isPending} type="submit">
                   {isFirstRun ? '创建管理员账户' : '注册并登录'}
                 </Button>
               </Form>
@@ -250,6 +247,6 @@ function RegisterPage() {
           </Link>
         </CardFooter>
       </Card>
-    </main>
+    </AuthStage>
   )
 }

@@ -1,18 +1,22 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { formatAuthError, hasPermission, hasRole } from '@miusk/shared'
 import type { UserProfileResponse, UserRole } from '@miusk/shared'
 import {
   AlertCircleIcon,
-  CheckCircle2Icon,
   EllipsisIcon,
   KeyRoundIcon,
   PencilIcon,
   PlusIcon,
+  SearchIcon,
   Trash2Icon,
+  UsersIcon,
+  XIcon,
 } from 'lucide-react'
 import type { FormEvent } from 'react'
+import { PageHeader } from '@/components/layout/page-header'
+import { PasswordInput } from '@/components/layout/password-input'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -23,15 +27,10 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  CardFrame,
-  CardFrameAction,
-  CardFrameDescription,
-  CardFrameHeader,
-  CardFrameTitle,
-} from '@/components/ui/card'
+import { CardFrame } from '@/components/ui/card'
 import {
   Dialog,
   DialogClose,
@@ -42,9 +41,22 @@ import {
   DialogPopup,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from '@/components/ui/input-group'
 import { Label } from '@/components/ui/label'
 import {
   Menu,
@@ -69,6 +81,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { toastManager } from '@/components/ui/toast'
+import {
+  formatDateTime,
+  formatRoleLabel,
+  getUserInitials,
+} from '@/lib/format'
+import { cn } from '@/lib/utils'
 import {
   adminCreateUserFn,
   adminDeleteUserFn,
@@ -77,9 +96,24 @@ import {
   listAdminUsersFn,
 } from '@/server/auth.functions'
 
+type RoleFilter = 'ALL' | UserRole
+type StatusFilter = 'ALL' | 'ACTIVE' | 'DISABLED'
+
 const ROLE_ITEMS: Array<{ label: string; value: UserRole }> = [
-  { label: '普通用户 (USER)', value: 'USER' },
-  { label: '管理员 (ADMIN)', value: 'ADMIN' },
+  { label: '成员', value: 'USER' },
+  { label: '管理员', value: 'ADMIN' },
+]
+
+const ROLE_FILTER_ITEMS: Array<{ label: string; value: RoleFilter }> = [
+  { label: '全部角色', value: 'ALL' },
+  { label: '管理员', value: 'ADMIN' },
+  { label: '成员', value: 'USER' },
+]
+
+const STATUS_FILTER_ITEMS: Array<{ label: string; value: StatusFilter }> = [
+  { label: '全部状态', value: 'ALL' },
+  { label: '已启用', value: 'ACTIVE' },
+  { label: '已禁用', value: 'DISABLED' },
 ]
 
 export const Route = createFileRoute('/_authenticated/admin/users')({
@@ -120,11 +154,9 @@ function AdminUsersPage() {
   const resetPassword = useServerFn(adminResetPasswordFn)
   const deleteUser = useServerFn(adminDeleteUserFn)
 
-  const [feedback, setFeedback] = useState<{
-    variant: 'success' | 'error'
-    title: string
-    message: string
-  } | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createUsername, setCreateUsername] = useState('')
@@ -152,6 +184,32 @@ function AdminUsersPage() {
   const [deleteTarget, setDeleteTarget] = useState<UserProfileResponse | null>(null)
   const [deletePending, setDeletePending] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  const hasFilters =
+    searchQuery.trim().length > 0 ||
+    roleFilter !== 'ALL' ||
+    statusFilter !== 'ALL'
+
+  const filteredUsers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
+    return users.filter((item) => {
+      if (roleFilter !== 'ALL' && item.role !== roleFilter) return false
+      if (statusFilter === 'ACTIVE' && !item.isActive) return false
+      if (statusFilter === 'DISABLED' && item.isActive) return false
+      if (!query) return true
+      return (
+        item.username.toLowerCase().includes(query) ||
+        item.displayName.toLowerCase().includes(query) ||
+        (item.email?.toLowerCase().includes(query) ?? false)
+      )
+    })
+  }, [users, searchQuery, roleFilter, statusFilter])
+
+  const clearFilters = () => {
+    setSearchQuery('')
+    setRoleFilter('ALL')
+    setStatusFilter('ALL')
+  }
 
   const openEditDialog = (target: UserProfileResponse) => {
     setEditingUser(target)
@@ -199,10 +257,10 @@ function AdminUsersPage() {
       setCreatePassword('')
       setCreateRole('USER')
       setCreateActive(true)
-      setFeedback({
-        variant: 'success',
-        title: '创建成功',
-        message: `已创建用户 ${result.data.username}。`,
+      toastManager.add({
+        title: '账户已创建',
+        description: `已创建账户 ${result.data.username}。`,
+        type: 'success',
       })
       await router.invalidate()
     } catch (error) {
@@ -232,10 +290,10 @@ function AdminUsersPage() {
         return
       }
       setEditingUser(null)
-      setFeedback({
-        variant: 'success',
-        title: '更新成功',
-        message: `已更新用户 ${result.data.username} 的信息与状态。`,
+      toastManager.add({
+        title: '账户已更新',
+        description: `已保存 ${result.data.username} 的更改。`,
+        type: 'success',
       })
       await router.invalidate()
     } catch (error) {
@@ -264,10 +322,10 @@ function AdminUsersPage() {
       const targetName = resetTarget.username
       setResetTarget(null)
       setResetNewPassword('')
-      setFeedback({
-        variant: 'success',
+      toastManager.add({
         title: '密码已重置',
-        message: `已重置 ${targetName} 的密码，并强制下线其全部登录设备。`,
+        description: `已重置 ${targetName} 的密码，其全部设备已退出登录。`,
+        type: 'success',
       })
     } catch (error) {
       setResetError(error instanceof Error ? error.message : '重置密码失败')
@@ -288,10 +346,10 @@ function AdminUsersPage() {
       }
       const targetName = deleteTarget.username
       setDeleteTarget(null)
-      setFeedback({
-        variant: 'success',
-        title: '删除成功',
-        message: `已删除用户 ${targetName} 及其会话与 API Key。`,
+      toastManager.add({
+        title: '账户已删除',
+        description: `已删除 ${targetName} 及其会话与 API Key。`,
+        type: 'success',
       })
       await router.invalidate()
     } catch (error) {
@@ -302,88 +360,204 @@ function AdminUsersPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {feedback && (
-        <Alert variant={feedback.variant}>
-          {feedback.variant === 'success' ? (
-            <CheckCircle2Icon aria-hidden="true" />
-          ) : (
-            <AlertCircleIcon aria-hidden="true" />
-          )}
-          <AlertTitle>{feedback.title}</AlertTitle>
-          <AlertDescription>{feedback.message}</AlertDescription>
-        </Alert>
-      )}
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        action={
+          <Button
+            onClick={() => {
+              setCreateError(null)
+              setCreateOpen(true)
+            }}
+            size="sm"
+            type="button"
+          >
+            <PlusIcon aria-hidden="true" />
+            创建用户
+          </Button>
+        }
+        description={`共 ${users.length} 个账户，管理成员身份、角色与启用状态`}
+        title="用户管理"
+      />
 
       <CardFrame>
-        <CardFrameHeader>
-          <CardFrameTitle>用户管理</CardFrameTitle>
-          <CardFrameDescription>
-            共 {users.length} 个账户（需 ADMIN 角色与 USERS_MANAGE 权限）。
-          </CardFrameDescription>
-          <CardFrameAction>
-            <Button
-              onClick={() => {
-                setCreateError(null)
-                setCreateOpen(true)
-              }}
-              size="sm"
-              type="button"
-            >
-              <PlusIcon aria-hidden="true" />
-              创建用户
-            </Button>
-          </CardFrameAction>
-        </CardFrameHeader>
+        <div className="relative flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <InputGroup className="w-full sm:max-w-xs">
+              <InputGroupInput
+                aria-label="搜索用户"
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="搜索用户名、显示名称或邮箱…"
+                type="search"
+                value={searchQuery}
+              />
+              <InputGroupAddon align="inline-start">
+                <SearchIcon aria-hidden="true" />
+              </InputGroupAddon>
+              {searchQuery && (
+                <InputGroupAddon align="inline-end">
+                  <Button
+                    aria-label="清除搜索"
+                    onClick={() => setSearchQuery('')}
+                    size="icon-xs"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <XIcon aria-hidden="true" />
+                  </Button>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
 
-        <Table variant="card">
-          <TableHeader>
-            <TableRow>
-              <TableHead>用户名</TableHead>
-              <TableHead>显示名称</TableHead>
-              <TableHead>邮箱</TableHead>
-              <TableHead>角色</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead>最近登录</TableHead>
-              <TableHead>操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.length === 0 ? (
+            <Select
+              items={ROLE_FILTER_ITEMS}
+              onValueChange={(value) => {
+                if (value === 'ALL' || value === 'ADMIN' || value === 'USER') {
+                  setRoleFilter(value)
+                }
+              }}
+              value={roleFilter}
+            >
+              <SelectTrigger className="w-28" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectPopup>
+                {ROLE_FILTER_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+
+            <Select
+              items={STATUS_FILTER_ITEMS}
+              onValueChange={(value) => {
+                if (
+                  value === 'ALL' ||
+                  value === 'ACTIVE' ||
+                  value === 'DISABLED'
+                ) {
+                  setStatusFilter(value)
+                }
+              }}
+              value={statusFilter}
+            >
+              <SelectTrigger className="w-28" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectPopup>
+                {STATUS_FILTER_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          </div>
+
+          <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+            {hasFilters
+              ? `匹配 ${filteredUsers.length} / ${users.length}`
+              : `${users.length} 个结果`}
+          </span>
+        </div>
+
+        {filteredUsers.length === 0 ? (
+          <div className="border-t bg-card">
+            <Empty className="py-12 md:py-16">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <UsersIcon aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle className="text-base">
+                  {hasFilters ? '没有匹配的账户' : '暂无账户'}
+                </EmptyTitle>
+                <EmptyDescription>
+                  {hasFilters
+                    ? '请尝试调整搜索关键词或筛选条件。'
+                    : '点击右上角“创建用户”添加第一位成员。'}
+                </EmptyDescription>
+              </EmptyHeader>
+              {hasFilters && (
+                <EmptyContent>
+                  <Button
+                    onClick={clearFilters}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    清除筛选
+                  </Button>
+                </EmptyContent>
+              )}
+            </Empty>
+          </div>
+        ) : (
+          <Table variant="card">
+            <TableHeader>
               <TableRow>
-                <TableCell
-                  className="py-8 text-center text-muted-foreground"
-                  colSpan={7}
-                >
-                  暂无用户数据
-                </TableCell>
+                <TableHead>用户</TableHead>
+                <TableHead>邮箱</TableHead>
+                <TableHead>角色</TableHead>
+                <TableHead>状态</TableHead>
+                <TableHead>最近登录</TableHead>
+                <TableHead className="text-end">操作</TableHead>
               </TableRow>
-            ) : (
-              users.map((item) => (
+            </TableHeader>
+            <TableBody>
+              {filteredUsers.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell className="font-medium font-mono">
-                    {item.username}
+                  <TableCell>
+                    <div className="flex items-center gap-2.5">
+                      <Avatar className="[--avatar-size:--spacing(8)]">
+                        <AvatarFallback className="bg-muted font-medium text-foreground text-xs">
+                          {getUserInitials(item.displayName, item.username)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex min-w-0 flex-col leading-tight">
+                        <span className="truncate font-medium text-sm">
+                          {item.displayName}
+                        </span>
+                        <span className="truncate text-muted-foreground text-xs">
+                          @{item.username}
+                        </span>
+                      </div>
+                    </div>
                   </TableCell>
-                  <TableCell>{item.displayName}</TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="text-muted-foreground text-sm">
                     {item.email ?? '—'}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={item.role === 'ADMIN' ? 'info' : 'secondary'}>
-                      {item.role}
+                    <Badge
+                      variant={item.role === 'ADMIN' ? 'info' : 'secondary'}
+                    >
+                      {formatRoleLabel(item.role)}
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={item.isActive ? 'success' : 'error'}>
-                      {item.isActive ? '启用' : '禁用'}
-                    </Badge>
+                    <span className="inline-flex items-center gap-1.5 text-xs">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'size-1.5 rounded-full',
+                          item.isActive ? 'bg-success' : 'bg-destructive',
+                        )}
+                      />
+                      <span
+                        className={
+                          item.isActive
+                            ? 'text-foreground'
+                            : 'text-muted-foreground'
+                        }
+                      >
+                        {item.isActive ? '已启用' : '已禁用'}
+                      </span>
+                    </span>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {item.lastLoginAt
-                      ? new Date(item.lastLoginAt).toLocaleString('zh-CN')
-                      : '从未登录'}
+                  <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
+                    {formatDateTime(item.lastLoginAt, '从未登录')}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="text-end">
                     <Menu>
                       <MenuTrigger
                         render={
@@ -419,10 +593,10 @@ function AdminUsersPage() {
                     </Menu>
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </CardFrame>
 
       {/* 创建用户弹窗 */}
@@ -462,7 +636,9 @@ function AdminUsersPage() {
               </Field>
 
               <Field>
-                <FieldLabel htmlFor="create-display-name">显示名称（选填）</FieldLabel>
+                <FieldLabel htmlFor="create-display-name">
+                  显示名称（选填）
+                </FieldLabel>
                 <Input
                   id="create-display-name"
                   maxLength={64}
@@ -487,14 +663,14 @@ function AdminUsersPage() {
 
               <Field>
                 <FieldLabel htmlFor="create-password">初始密码</FieldLabel>
-                <Input
+                <PasswordInput
+                  autoComplete="new-password"
                   id="create-password"
                   maxLength={72}
                   minLength={8}
                   name="password"
                   onChange={(event) => setCreatePassword(event.target.value)}
                   required
-                  type="password"
                   value={createPassword}
                 />
               </Field>
@@ -504,7 +680,8 @@ function AdminUsersPage() {
                 <Select
                   items={ROLE_ITEMS}
                   onValueChange={(value) => {
-                    if (value === 'ADMIN' || value === 'USER') setCreateRole(value)
+                    if (value === 'ADMIN' || value === 'USER')
+                      setCreateRole(value)
                   }}
                   value={createRole}
                 >
@@ -521,11 +698,11 @@ function AdminUsersPage() {
                 </Select>
               </Field>
 
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-4 pt-1">
                 <div className="flex flex-col gap-0.5">
                   <Label htmlFor="create-active">立即启用账户</Label>
                   <span className="text-muted-foreground text-xs">
-                    禁用状态下无法登录或调用 OpenSubsonic 接口。
+                    禁用状态下无法登录或连接音乐客户端。
                   </span>
                 </div>
                 <Switch
@@ -558,7 +735,7 @@ function AdminUsersPage() {
           <DialogHeader>
             <DialogTitle>编辑用户：{editingUser?.username}</DialogTitle>
             <DialogDescription>
-              调整角色或禁用账户将自动吊销该用户的现有登录会话。
+              调整角色或禁用账户将自动退出该用户的现有登录设备。
             </DialogDescription>
           </DialogHeader>
           <Form className="contents" onSubmit={handleEdit}>
@@ -619,7 +796,7 @@ function AdminUsersPage() {
                 </Select>
               </Field>
 
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-4 pt-1">
                 <div className="flex flex-col gap-0.5">
                   <Label htmlFor="edit-active">账户启用状态</Label>
                   <span className="text-muted-foreground text-xs">
@@ -656,7 +833,7 @@ function AdminUsersPage() {
           <DialogHeader>
             <DialogTitle>重置密码：{resetTarget?.username}</DialogTitle>
             <DialogDescription>
-              重置后该用户的所有已登录会话与 JWT 将立即失效。
+              重置后该用户的所有已登录设备将立即退出。
             </DialogDescription>
           </DialogHeader>
           <Form className="contents" onSubmit={handleResetPassword}>
@@ -671,7 +848,7 @@ function AdminUsersPage() {
 
               <Field>
                 <FieldLabel htmlFor="reset-new-password">新密码</FieldLabel>
-                <Input
+                <PasswordInput
                   autoComplete="new-password"
                   id="reset-new-password"
                   maxLength={72}
@@ -680,7 +857,6 @@ function AdminUsersPage() {
                   onChange={(event) => setResetNewPassword(event.target.value)}
                   placeholder="至少 8 个字符"
                   required
-                  type="password"
                   value={resetNewPassword}
                 />
               </Field>
@@ -706,9 +882,11 @@ function AdminUsersPage() {
       >
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>确认删除用户 {deleteTarget?.username}？</AlertDialogTitle>
+            <AlertDialogTitle>
+              确认删除用户 {deleteTarget?.username}？
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              此操作将永久删除该账户以及其所有登录会话和 OpenSubsonic API Key，无法撤销。
+              此操作将永久删除该账户以及其所有登录会话和 API Key，无法撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           {deleteError && (

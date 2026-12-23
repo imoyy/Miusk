@@ -12,12 +12,12 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import {
-  Sheet,
-  SheetDescription,
-  SheetHeader,
-  SheetPopup,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Drawer,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerPopup,
+  DrawerTitle,
+} from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
@@ -105,13 +105,25 @@ export function SidebarProvider({
         _setOpen(openState);
       }
 
-      // This sets the cookie to keep the sidebar state.
-      await cookieStore.set({
-        expires: Date.now() + SIDEBAR_COOKIE_MAX_AGE * 1000,
-        name: SIDEBAR_COOKIE_NAME,
-        path: "/",
-        value: String(openState),
-      });
+      // This sets the cookie to keep the sidebar state (safe fallback for non-HTTPS LAN HTTP).
+      try {
+        if (
+          typeof window !== "undefined" &&
+          "cookieStore" in window &&
+          typeof window.cookieStore?.set === "function"
+        ) {
+          await window.cookieStore.set({
+            expires: Date.now() + SIDEBAR_COOKIE_MAX_AGE * 1000,
+            name: SIDEBAR_COOKIE_NAME,
+            path: "/",
+            value: String(openState),
+          });
+        } else if (typeof document !== "undefined") {
+          document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; SameSite=Lax`;
+        }
+      } catch {
+        // Ignore cookie persistence failures in restricted or non-secure contexts.
+      }
     },
     [setOpenProp, open],
   );
@@ -208,26 +220,26 @@ export function Sidebar({
 
   if (isMobile) {
     return (
-      <Sheet onOpenChange={setOpenMobile} open={openMobile} {...props}>
-        <SheetPopup
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+      <Drawer onOpenChange={setOpenMobile} open={openMobile} position={side}>
+        <DrawerPopup
+          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground"
           data-mobile="true"
           data-sidebar="sidebar"
           data-slot="sidebar"
-          side={side}
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
             } as React.CSSProperties
           }
+          variant="straight"
         >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Displays the mobile sidebar.</SheetDescription>
-          </SheetHeader>
+          <DrawerHeader className="sr-only">
+            <DrawerTitle>导航菜单</DrawerTitle>
+            <DrawerDescription>移动端主导航抽屉</DrawerDescription>
+          </DrawerHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
-        </SheetPopup>
-      </Sheet>
+        </DrawerPopup>
+      </Drawer>
     );
   }
 
@@ -296,11 +308,12 @@ export function SidebarTrigger({
         toggleSidebar();
       }}
       size="icon"
+      type="button"
       variant="ghost"
       {...props}
     >
-      <PanelLeftIcon />
-      <span className="sr-only">Toggle Sidebar</span>
+      <PanelLeftIcon aria-hidden="true" />
+      <span className="sr-only">切换侧边栏</span>
     </Button>
   );
 }
