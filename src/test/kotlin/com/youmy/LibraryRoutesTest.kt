@@ -335,7 +335,7 @@ class LibraryRoutesTest {
         val lrc = music.resolve("one.lrc")
         val cover = music.resolve("folder.jpg")
         Files.writeString(lrc, "first")
-        Files.write(cover, byteArrayOf(1, 2, 3))
+        Files.write(cover, byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1))
         assertEquals(1, scan(TriggerScanRequest(ScanType.TARGET_PATH, "one.wav")).updatedCount)
         val first = get<TrackDetailResponse>(path)
         assertEquals("first", first.lyrics.single().content)
@@ -344,7 +344,7 @@ class LibraryRoutesTest {
         Files.writeString(lrc, "second")
         assertEquals(1, scan().updatedCount)
         assertEquals("second", get<TrackDetailResponse>(path).lyrics.single().content)
-        Files.write(cover, byteArrayOf(4, 5, 6, 7))
+        Files.write(cover, byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 2, 3))
         assertEquals(1, scan().updatedCount)
         val updated = get<TrackDetailResponse>(path)
         assertNotEquals(first.track.artworkId, updated.track.artworkId)
@@ -490,6 +490,13 @@ class LibraryRoutesTest {
                         data = "<svg><script>alert(1)</script></svg>".toByteArray(),
                         mimeType = "image/svg+xml",
                         sourceType = ArtworkSourceType.EMBEDDED,
+                    ),
+                )
+                assertNull(
+                    store.store(
+                        data = "<svg><script>alert(1)</script></svg>".toByteArray(),
+                        mimeType = "image/jpeg",
+                        sourceType = ArtworkSourceType.SIDECAR,
                     ),
                 )
                 val storedId = assertNotNull(

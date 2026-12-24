@@ -18,6 +18,8 @@ interface LibrarySearchIndex {
     suspend fun search(query: String, entityType: SearchEntityType? = null, limit: Int = 50): List<SearchHit>
 }
 
+private val WHITESPACE_REGEX = Regex("\\s+")
+
 internal fun escapeLikePattern(raw: String): String = buildString(raw.length) {
     for (ch in raw) {
         if (ch == '\\' || ch == '%' || ch == '_') append('\\')
@@ -41,19 +43,10 @@ private fun sanitizeSearchQuery(raw: String): String {
 // Deletes go through the indexed library_search_docs rowid mapping table to avoid O(N^2) FTS5 scans.
 internal fun JdbcTransaction.syncSearchIndex(type: SearchEntityType, ids: Collection<String>? = null) {
     if (ids != null && ids.isEmpty()) return
-    val source = when (type) {
-        SearchEntityType.ARTIST -> "SELECT id, name, '', name || ' ' || sort_name FROM artists"
-        SearchEntityType.ALBUM -> """
-            SELECT id, title, display_artist, title || ' ' || sort_title || ' ' || display_artist
-            FROM albums
-        """.trimIndent()
-        SearchEntityType.TRACK -> """
-            SELECT id, title, display_artist, title || ' ' || sort_title || ' ' || display_artist
-                || ' ' || COALESCE(display_album_artist, '') || ' ' || COALESCE((
-                    SELECT title FROM albums WHERE albums.id = tracks.album_id
-                ), '')
-            FROM tracks WHERE missing_since IS NULL
-        """.trimIndent()
+    val idSource = when (type) {
+        SearchEntityType.ARTIST -> "SELECT id FROM artists"
+        SearchEntityType.ALBUM -> "SELECT id FROM albums"
+        SearchEntityType.TRACK -> "SELECT id FROM tracks WHERE missing_since IS NULL"
     }
     val docSource = when (type) {
         SearchEntityType.ARTIST -> "SELECT id, name AS title, '' AS subtitle, name || ' ' || sort_name AS search_text FROM artists"
@@ -70,7 +63,7 @@ internal fun JdbcTransaction.syncSearchIndex(type: SearchEntityType, ids: Collec
         """.trimIndent()
     }
     if (ids == null) {
-        exec("INSERT OR IGNORE INTO library_search_docs(entity_type, entity_id) SELECT '${type.name}', id FROM ($source)")
+        exec("INSERT OR IGNORE INTO library_search_docs(entity_type, entity_id) SELECT '${type.name}', id FROM ($idSource)")
         exec(
             """
             INSERT INTO library_search_fts(rowid, entity_type, entity_id, title, subtitle, search_text)
@@ -93,8 +86,13 @@ internal fun JdbcTransaction.syncSearchIndex(type: SearchEntityType, ids: Collec
                 WHERE entity_type = '${type.name}' AND entity_id IN ($placeholders)
             )
             """.trimIndent(),
-            "DELETE FROM library_search_docs WHERE entity_type = '${type.name}' AND entity_id IN ($placeholders)",
-            "INSERT OR IGNORE INTO library_search_docs(entity_type, entity_id) SELECT '${type.name}', id FROM ($source) WHERE id IN ($placeholders)",
+            """
+            DELETE FROM library_search_docs
+            WHERE entity_type = '${type.name}'
+                AND entity_id IN ($placeholders)
+                AND entity_id NOT IN ($idSource)
+            """.trimIndent(),
+            "INSERT OR IGNORE INTO library_search_docs(entity_type, entity_id) SELECT '${type.name}', id FROM ($idSource) WHERE id IN ($placeholders)",
             """
             INSERT INTO library_search_fts(rowid, entity_type, entity_id, title, subtitle, search_text)
             SELECT d.doc_id, '${type.name}', documents.id, documents.title, documents.subtitle, documents.search_text
@@ -229,10 +227,6 @@ class SqliteFts5SearchIndex(
             }
         }
     }
-
-    companion object {
-        private val WHITESPACE_REGEX = Regex("\\s+")
-    }
 }
 
 /**
@@ -247,7 +241,7 @@ class SqlLikeSearchIndex(
     override suspend fun search(query: String, entityType: SearchEntityType?, limit: Int): List<SearchHit> {
         val sanitized = sanitizeSearchQuery(query)
         if (sanitized.isEmpty()) return emptyList()
-        val tokens = sanitized.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = sanitized.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return emptyList()
         return likeFallbackSearch(db, tokens, entityType, limit.coerceIn(1, 200))
     }

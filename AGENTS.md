@@ -50,7 +50,7 @@ Miusk/
 1. **前后端对接与部署**：
    - 采用 Ktor 后端与 TanStack Start Web/BFF 双服务架构。普通 CRUD 走 `createServerFn` 与双 HttpOnly Cookie（`miusk_token` + `miusk_refresh_token`），直接对接 `MIUSK_API_URL`（默认 `http://127.0.0.1:8080`）。
    - SSE 扫描/同步进度流与 HTTP Range 音频直出不要塞进 Server Function，应通过 TanStack Start raw API route 或同源反向代理对接 Ktor。
-2. **音频标签引擎**：`miusk-tagger/` 为自研纯 Kotlin 零运行时依赖库，支持 `MP3`/`FLAC`/`MP4`/`Ogg Vorbis`/`Ogg Opus`/`WAV`/`DSF` 只读解析与东亚编码回退，后续补齐原子写回；已具备独立 Gradle 配置并按 Git Submodule 方式维护。
+2. **音频标签引擎**：`miusk-tagger/` 为自研纯 Kotlin 零运行时依赖库，支持 `MP3`/`FLAC`/`MP4`/`Ogg Vorbis`/`Ogg Opus`/`WAV`/`DSF` 只读解析，后续补齐原子写回；已具备独立 Gradle 配置并按 Git Submodule 方式维护。
 3. **音乐库与扫描**：`com.youmy.library` 已预留 `music_libraries`、`track_artists`/`album_artists`、`artworks`、`lyrics`、`track_fingerprints`、`external_metadata_links`、`library_settings` 及 SQLite FTS5 `trigram` 检索（1–2 字短词回退 `LIKE`）。
 4. **前端模块组织**：新增曲库、扫描、刮削、歌单、插件、播放器等业务模块优先按域聚拢在 `apps/web/src/features/<domain>/`，`routes/` 保持薄壳。
 5. **契约一致性**：修改后端 DTO、枚举、错误码或审计事件时，须同步更新 `packages/shared/src/` 对应文件。

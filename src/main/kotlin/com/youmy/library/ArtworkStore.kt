@@ -32,7 +32,7 @@ class ArtworkStore(
         sourceType: ArtworkSourceType,
     ): String? {
         if (data.isEmpty() || data.size > MAX_ARTWORK_BYTES) return null
-        val safeMime = detectMimeFromBytes(data) ?: normalizeSafeMimeOrNull(mimeType) ?: return null
+        val safeMime = detectMimeFromBytes(data) ?: return null
 
         val hash = sha256Hex(data)
         val existing = db.dbRead {
@@ -54,13 +54,13 @@ class ArtworkStore(
         val now = System.currentTimeMillis()
         val newId = UUID.randomUUID().toString()
         return db.dbWrite {
-            val raceExisting = ArtworksTable
+            val raceExistingId = ArtworksTable
                 .selectAll()
                 .where { ArtworksTable.contentHash eq hash }
                 .firstOrNull()
-                ?.let { it[ArtworksTable.id] to it[ArtworksTable.storagePath] }
-            if (raceExisting != null) {
-                raceExisting.first
+                ?.get(ArtworksTable.id)
+            if (raceExistingId != null) {
+                raceExistingId
             } else {
                 ArtworksTable.insert {
                     it[id] = newId

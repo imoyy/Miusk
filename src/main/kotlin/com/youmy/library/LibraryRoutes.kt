@@ -5,7 +5,7 @@ import com.youmy.auth.Permission
 import com.youmy.auth.currentUser
 import com.youmy.auth.requirePermissions
 import com.youmy.common.ValidationException
-import com.youmy.library.scanner.SequencedScanEvent
+import com.youmy.library.scanner.ScanStreamItem
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -25,11 +25,6 @@ import io.ktor.server.routing.route
 import io.ktor.server.sse.heartbeat
 import io.ktor.server.sse.sse
 import io.ktor.sse.ServerSentEvent
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.onSubscription
-import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.seconds
@@ -101,34 +96,16 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
                     event = ServerSentEvent(comments = "heartbeat")
                 }
 
-                // Subscribe before taking the snapshot so fast scans completing in between are never missed.
-                val liveChannel = Channel<SequencedScanEvent>(
-                    capacity = 128,
-                    onBufferOverflow = BufferOverflow.DROP_OLDEST,
-                )
-                val subscribed = CompletableDeferred<Unit>()
-                val collectorJob = launch {
-                    libraryService.sequencedScanEvents
-                        .onSubscription { subscribed.complete(Unit) }
-                        .collect { item ->
-                            if (libraryIdFilter == null || item.event.libraryId == libraryIdFilter) {
-                                liveChannel.trySend(item)
-                            }
-                        }
-                }
-                try {
-                    subscribed.await()
-                    val snapshot = libraryService.activeScanSnapshotWithSequence(libraryIdFilter)
-                    send(
-                        ServerSentEvent(
-                            data = sseJson.encodeToString(ScanEventSnapshot(snapshot.activeScans)),
-                            event = "snapshot",
-                            retry = 3000L,
-                        ),
-                    )
-                    for (item in liveChannel) {
-                        if (item.sequence <= snapshot.sequence) continue
-                        send(
+                libraryService.subscribeScanEvents(libraryIdFilter).collect { item ->
+                    when (item) {
+                        is ScanStreamItem.Snapshot -> send(
+                            ServerSentEvent(
+                                data = sseJson.encodeToString(ScanEventSnapshot(item.activeScans)),
+                                event = "snapshot",
+                                retry = 3000L,
+                            ),
+                        )
+                        is ScanStreamItem.Progress -> send(
                             ServerSentEvent(
                                 data = sseJson.encodeToString(item.event),
                                 event = "scan_progress",
@@ -136,9 +113,6 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
                             ),
                         )
                     }
-                } finally {
-                    collectorJob.cancel()
-                    liveChannel.close()
                 }
             }
 

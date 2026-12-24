@@ -68,10 +68,9 @@ class LockedFileAudioContent(
                     val read = lockManager.withReadLock(path) {
                         channelHandle.read(buffer, pos)
                     }
-                    if (read < 0) {
+                    if (read <= 0) {
                         throw EOFException("Unexpected EOF while streaming audio file at offset $pos")
                     }
-                    if (read == 0) continue
                     channel.writeFully(array, 0, read)
                     pos += read.toLong()
                 }

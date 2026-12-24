@@ -7,12 +7,10 @@ import com.youmy.common.ValidationException
 import com.youmy.library.scanner.AudioFileLockManager
 import com.youmy.library.scanner.LibraryScannerEngine
 import com.youmy.library.scanner.ScanEventBus
-import com.youmy.library.scanner.ScanSnapshotState
-import com.youmy.library.scanner.SequencedScanEvent
+import com.youmy.library.scanner.ScanStreamItem
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -43,19 +41,13 @@ class LibraryService(
     private val scanEventBus: ScanEventBus,
     val fileLockManager: AudioFileLockManager,
 ) {
-    val scanEvents: SharedFlow<ScanProgressEvent>
-        get() = scanEventBus.events
-
-    val sequencedScanEvents: SharedFlow<SequencedScanEvent>
-        get() = scanEventBus.sequencedEvents
-
     fun activeScanSnapshot(libraryId: String? = null): List<ScanProgressEvent> {
         val all = scanEventBus.activeByLibrary.value.values.toList()
         return if (libraryId != null) all.filter { it.libraryId == libraryId } else all
     }
 
-    fun activeScanSnapshotWithSequence(libraryId: String? = null): ScanSnapshotState =
-        scanEventBus.snapshotWithSequence(libraryId)
+    fun subscribeScanEvents(libraryId: String? = null): Flow<ScanStreamItem> =
+        scanEventBus.subscribe(libraryId)
 
     suspend fun getStats(): LibraryStatsResponse {
         val stats = catalogRepository.getLibraryStats()
@@ -351,34 +343,19 @@ class LibraryService(
         val library = libraryRepository.findById(track.libraryId)
             ?: throw NotFoundApiException("Library not found", "LIBRARY_NOT_FOUND")
         return withContext(Dispatchers.IO) {
-            val realRoot = try {
-                Path.of(library.rootUri).toRealPath()
-            } catch (_: IOException) {
-                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
-            }
-            val candidate = realRoot.resolve(track.relativePath).normalize()
-            if (!candidate.startsWith(realRoot) || !Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
-                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
-            }
-            val realFile = try {
-                candidate.toRealPath()
-            } catch (_: IOException) {
-                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
-            }
-            if (!realFile.startsWith(realRoot)) {
-                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
-            }
+            fun missing(): Nothing = throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
 
-            val attrs = try {
-                fileLockManager.withReadLock(realFile) {
-                    Files.readAttributes(realFile, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-                }
-            } catch (_: IOException) {
-                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
-            }
-            if (!attrs.isRegularFile) {
-                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
-            }
+            val realRoot = runCatching { Path.of(library.rootUri).toRealPath() }.getOrElse { missing() }
+            val candidate = realRoot.resolve(track.relativePath).normalize()
+            if (!candidate.startsWith(realRoot)) missing()
+
+            val attrs = runCatching {
+                Files.readAttributes(candidate, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            }.getOrElse { missing() }
+            if (!attrs.isRegularFile) missing()
+
+            val realFile = runCatching { candidate.toRealPath() }.getOrElse { missing() }
+            if (!realFile.startsWith(realRoot)) missing()
 
             val fileSize = attrs.size()
             val lastModifiedMs = attrs.lastModifiedTime().toMillis()
