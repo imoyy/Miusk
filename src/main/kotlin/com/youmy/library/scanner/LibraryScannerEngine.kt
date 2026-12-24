@@ -48,8 +48,6 @@ import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
-import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
@@ -701,17 +699,10 @@ class LibraryScannerEngine(
 
     private suspend fun readSidecarLyrics(path: Path): String? {
         val bytes = readSidecar(path, 512 * 1024) ?: return null
-        // Try strict UTF-8 first, then fall back to GB18030 for legacy Chinese .lrc files.
-        val utf8 = try {
-            Charsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes))
-                .toString()
-        } catch (_: Exception) {
-            String(bytes, Charset.forName("GB18030"))
-        }
-        return utf8.removePrefix("\uFEFF").trim().takeIf { it.isNotEmpty() }
+        return String(bytes, Charsets.UTF_8)
+            .removePrefix("\uFEFF")
+            .trim()
+            .takeIf { it.isNotEmpty() }
     }
 
     private fun computeQuickHashSafe(path: Path, size: Long): String? = runCatching {
