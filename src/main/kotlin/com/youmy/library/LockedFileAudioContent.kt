@@ -6,20 +6,20 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
+import io.ktor.http.toHttpDate
+import io.ktor.util.date.GMTDate
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import java.io.EOFException
 import java.net.URLEncoder
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 
 /**
  * Streams a local audio file (or a byte range slice for Ktor PartialContent) using chunked reads.
@@ -54,7 +54,10 @@ class LockedFileAudioContent(
         if (start > endInclusive) return ByteReadChannel.Empty
 
         return coroutineScope.writer(Dispatchers.IO) {
-            FileChannel.open(path, StandardOpenOption.READ).use { fc ->
+            val fc = lockManager.withReadLock(path) {
+                FileChannel.open(path, StandardOpenOption.READ)
+            }
+            fc.use { channelHandle ->
                 val array = ByteArray(CHUNK_SIZE)
                 val buffer = ByteBuffer.wrap(array)
                 var pos = start
@@ -63,9 +66,12 @@ class LockedFileAudioContent(
                     buffer.clear()
                     buffer.limit(toRead)
                     val read = lockManager.withReadLock(path) {
-                        fc.read(buffer, pos)
+                        channelHandle.read(buffer, pos)
                     }
-                    if (read <= 0) break
+                    if (read < 0) {
+                        throw EOFException("Unexpected EOF while streaming audio file at offset $pos")
+                    }
+                    if (read == 0) continue
                     channel.writeFully(array, 0, read)
                     pos += read.toLong()
                 }
@@ -77,7 +83,7 @@ class LockedFileAudioContent(
         private const val CHUNK_SIZE = 64 * 1024
 
         internal fun formatHttpDate(epochMs: Long): String =
-            DateTimeFormatter.RFC_1123_DATE_TIME.format(Instant.ofEpochMilli(epochMs).atZone(ZoneOffset.UTC))
+            GMTDate(epochMs).toHttpDate()
 
         internal fun buildInlineDisposition(fileName: String): String {
             val asciiFallback = fileName.map { ch ->

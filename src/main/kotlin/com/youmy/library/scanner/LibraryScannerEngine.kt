@@ -156,6 +156,7 @@ class LibraryScannerEngine(
             )
         }
 
+        var emittedTerminal = false
         try {
             val scanner = sourceScanners[library.sourceType]
                 ?: throw IllegalStateException("No source scanner registered for ${library.sourceType}")
@@ -408,6 +409,7 @@ class LibraryScannerEngine(
                 finishedAt = now,
             )
             emit(ScanPhase.COMPLETED, ScanStatus.COMPLETED)
+            emittedTerminal = true
             logger.info(
                 "Library scan completed (library={}, added={}, updated={}, unchanged={}, missing={}, errors={})",
                 libraryId,
@@ -420,38 +422,52 @@ class LibraryScannerEngine(
         } catch (_: CancellationException) {
             withContext(NonCancellable) {
                 val now = System.currentTimeMillis()
+                runCatching {
+                    scanJobRepository.updateProgress(
+                        jobId = jobId,
+                        status = ScanStatus.CANCELLED,
+                        totalFiles = totalFiles.get(),
+                        scannedFiles = scannedFiles.get(),
+                        addedCount = addedCount.get(),
+                        updatedCount = updatedCount.get(),
+                        unchangedCount = unchangedCount.get(),
+                        missingCount = missingCount.get(),
+                        errorCount = errorCount.get(),
+                        finishedAt = now,
+                        errorMessage = "Scan cancelled",
+                    )
+                }.onFailure { err ->
+                    logger.warn("Failed to persist CANCELLED status for scan job {}", jobId, err)
+                }
+                emit(ScanPhase.CANCELLED, ScanStatus.CANCELLED)
+                emittedTerminal = true
+            }
+        } catch (ex: Exception) {
+            logger.error("Library scan failed for library {}", libraryId, ex)
+            val now = System.currentTimeMillis()
+            runCatching {
                 scanJobRepository.updateProgress(
                     jobId = jobId,
-                    status = ScanStatus.CANCELLED,
+                    status = ScanStatus.FAILED,
                     totalFiles = totalFiles.get(),
                     scannedFiles = scannedFiles.get(),
                     addedCount = addedCount.get(),
                     updatedCount = updatedCount.get(),
                     unchangedCount = unchangedCount.get(),
                     missingCount = missingCount.get(),
-                    errorCount = errorCount.get(),
+                    errorCount = errorCount.incrementAndGet(),
                     finishedAt = now,
-                    errorMessage = "Scan cancelled",
+                    errorMessage = ex.message ?: ex::class.simpleName,
                 )
-                emit(ScanPhase.CANCELLED, ScanStatus.CANCELLED)
+            }.onFailure { err ->
+                logger.warn("Failed to persist FAILED status for scan job {}", jobId, err)
             }
-        } catch (ex: Exception) {
-            logger.error("Library scan failed for library {}", libraryId, ex)
-            val now = System.currentTimeMillis()
-            scanJobRepository.updateProgress(
-                jobId = jobId,
-                status = ScanStatus.FAILED,
-                totalFiles = totalFiles.get(),
-                scannedFiles = scannedFiles.get(),
-                addedCount = addedCount.get(),
-                updatedCount = updatedCount.get(),
-                unchangedCount = unchangedCount.get(),
-                missingCount = missingCount.get(),
-                errorCount = errorCount.incrementAndGet(),
-                finishedAt = now,
-                errorMessage = ex.message ?: ex::class.simpleName,
-            )
             emit(ScanPhase.FAILED, ScanStatus.FAILED, message = ex.message)
+            emittedTerminal = true
+        } finally {
+            if (!emittedTerminal) {
+                eventBus.clearActive(libraryId)
+            }
         }
     }
 

@@ -7,9 +7,16 @@ import com.youmy.common.ValidationException
 import com.youmy.library.scanner.AudioFileLockManager
 import com.youmy.library.scanner.LibraryScannerEngine
 import com.youmy.library.scanner.ScanEventBus
+import com.youmy.library.scanner.ScanSnapshotState
+import com.youmy.library.scanner.SequencedScanEvent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 
 data class ResolvedAudioStream(
     val path: Path,
@@ -39,10 +46,16 @@ class LibraryService(
     val scanEvents: SharedFlow<ScanProgressEvent>
         get() = scanEventBus.events
 
+    val sequencedScanEvents: SharedFlow<SequencedScanEvent>
+        get() = scanEventBus.sequencedEvents
+
     fun activeScanSnapshot(libraryId: String? = null): List<ScanProgressEvent> {
         val all = scanEventBus.activeByLibrary.value.values.toList()
         return if (libraryId != null) all.filter { it.libraryId == libraryId } else all
     }
+
+    fun activeScanSnapshotWithSequence(libraryId: String? = null): ScanSnapshotState =
+        scanEventBus.snapshotWithSequence(libraryId)
 
     suspend fun getStats(): LibraryStatsResponse {
         val stats = catalogRepository.getLibraryStats()
@@ -337,33 +350,57 @@ class LibraryService(
         }
         val library = libraryRepository.findById(track.libraryId)
             ?: throw NotFoundApiException("Library not found", "LIBRARY_NOT_FOUND")
-        val rootPath = Path.of(library.rootUri).toAbsolutePath().normalize()
-        val resolved = rootPath.resolve(track.relativePath).normalize()
-        if (!resolved.startsWith(rootPath) || !Files.isRegularFile(resolved)) {
-            throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
-        }
+        return withContext(Dispatchers.IO) {
+            val realRoot = try {
+                Path.of(library.rootUri).toRealPath()
+            } catch (_: IOException) {
+                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
+            }
+            val candidate = realRoot.resolve(track.relativePath).normalize()
+            if (!candidate.startsWith(realRoot) || !Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
+            }
+            val realFile = try {
+                candidate.toRealPath()
+            } catch (_: IOException) {
+                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
+            }
+            if (!realFile.startsWith(realRoot)) {
+                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
+            }
 
-        val fileSize = Files.size(resolved)
-        val lastModifiedMs = Files.getLastModifiedTime(resolved).toMillis()
-        val fileName = resolved.fileName?.toString() ?: "${track.id}.bin"
-        val etag = "\"${track.id}-$fileSize-$lastModifiedMs\""
-        return ResolvedAudioStream(
-            path = resolved,
-            fileSize = fileSize,
-            lastModifiedMs = lastModifiedMs,
-            mimeType = track.mimeType,
-            fileName = fileName,
-            etag = etag,
-        )
+            val attrs = try {
+                fileLockManager.withReadLock(realFile) {
+                    Files.readAttributes(realFile, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                }
+            } catch (_: IOException) {
+                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
+            }
+            if (!attrs.isRegularFile) {
+                throw NotFoundApiException("Audio file not found on disk", "TRACK_FILE_MISSING")
+            }
+
+            val fileSize = attrs.size()
+            val lastModifiedMs = attrs.lastModifiedTime().toMillis()
+            val fileName = realFile.fileName?.toString() ?: "${track.id}.bin"
+            val etag = "\"${track.id}-$fileSize-$lastModifiedMs\""
+            ResolvedAudioStream(
+                path = realFile,
+                fileSize = fileSize,
+                lastModifiedMs = lastModifiedMs,
+                mimeType = track.mimeType,
+                fileName = fileName,
+                etag = etag,
+            )
+        }
     }
 
     suspend fun resolveArtwork(artworkId: String): ResolvedArtwork {
         val record = catalogRepository.getArtworkById(artworkId)
             ?: throw NotFoundApiException("Artwork not found", "ARTWORK_NOT_FOUND")
-        val path = artworkStore.resolvePath(record.storagePath)
-        if (!Files.isRegularFile(path)) {
-            throw NotFoundApiException("Artwork file not found on disk", "ARTWORK_NOT_FOUND")
-        }
+        val path = withContext(Dispatchers.IO) {
+            artworkStore.resolveExistingFile(record.storagePath)
+        } ?: throw NotFoundApiException("Artwork file not found on disk", "ARTWORK_NOT_FOUND")
         return ResolvedArtwork(record = record, path = path)
     }
 }

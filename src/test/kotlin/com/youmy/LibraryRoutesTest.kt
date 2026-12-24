@@ -5,6 +5,8 @@ import com.youmy.auth.RegisterRequest
 import com.youmy.library.AlbumDetailResponse
 import com.youmy.library.ArtistDetailResponse
 import com.youmy.library.ArtistSplitConfig
+import com.youmy.library.ArtworkSourceType
+import com.youmy.library.ArtworkStore
 import com.youmy.library.CreateLibraryRequest
 import com.youmy.library.GenreListResponse
 import com.youmy.library.LibraryListResponse
@@ -17,20 +19,31 @@ import com.youmy.library.SearchResponse
 import com.youmy.library.TrackDetailResponse
 import com.youmy.library.TrackPageResponse
 import com.youmy.library.TriggerScanRequest
+import com.youmy.config.AppConfig
+import com.youmy.db.DatabaseFactory
+import com.youmy.library.AllLibraryTables
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.head
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.server.config.MapApplicationConfig
+import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -407,6 +420,151 @@ class LibraryRoutesTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `stream endpoint rejects symlink escaping library root`() = withLibrary {
+        scan()
+        val track = get<TrackPageResponse>("tracks").items.single()
+        val secretFile = music.parent.resolve("secret.txt")
+        Files.writeString(secretFile, "super-secret-data")
+        val trackFile = music.resolve("one.wav")
+        Files.delete(trackFile)
+        val symlinkCreated = runCatching {
+            Files.createSymbolicLink(trackFile, secretFile)
+        }.isSuccess
+        if (symlinkCreated) {
+            val res = client.get("/api/v1/tracks/${track.id}/stream") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            assertEquals(HttpStatusCode.NotFound, res.status)
+            assertTrue(String(res.readRawBytes()).contains("TRACK_FILE_MISSING"))
+        }
+    }
+
+    @Test
+    fun `artwork endpoint enforces safe mime headers, weak etag 304, and store self-heals deleted cache`() = withLibrary {
+        val pngBytes = byteArrayOf(
+            0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(),
+            0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        )
+        Files.write(music.resolve("cover.png"), pngBytes)
+        scan()
+        val track = get<TrackPageResponse>("tracks").items.single()
+        val artworkId = assertNotNull(track.artworkId)
+
+        val okRes = client.get("/api/v1/artworks/$artworkId") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }
+        assertEquals(HttpStatusCode.OK, okRes.status)
+        assertEquals("image/png", okRes.headers[HttpHeaders.ContentType])
+        assertEquals("nosniff", okRes.headers["X-Content-Type-Options"])
+        assertEquals("default-src 'none'; sandbox", okRes.headers["Content-Security-Policy"])
+        assertEquals("private, max-age=31536000, immutable", okRes.headers[HttpHeaders.CacheControl])
+        val etag = assertNotNull(okRes.headers[HttpHeaders.ETag])
+
+        val notModRes = client.get("/api/v1/artworks/$artworkId") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header(HttpHeaders.IfNoneMatch, "W/$etag")
+        }
+        assertEquals(HttpStatusCode.NotModified, notModRes.status)
+
+        // Legacy unsafe MIME rows (e.g. image/svg+xml) must downgrade to octet-stream attachment.
+        execute("UPDATE artworks SET mime_type = 'image/svg+xml' WHERE id = '$artworkId'")
+        val svgRes = client.get("/api/v1/artworks/$artworkId") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }
+        assertEquals(HttpStatusCode.OK, svgRes.status)
+        assertEquals("application/octet-stream", svgRes.headers[HttpHeaders.ContentType])
+        assertEquals("attachment", svgRes.headers[HttpHeaders.ContentDisposition])
+
+        // ArtworkStore rejects SVG uploads and self-heals a deleted cached file.
+        val tempDbDir = music.parent.resolve("data")
+        val cacheDir = music.parent.resolve("cache")
+        val cfg = AppConfig.from(MapApplicationConfig("miusk.paths.dataDir" to tempDbDir.toString()))
+        DatabaseFactory.init(cfg, *AllLibraryTables).use { db ->
+            val store = ArtworkStore(db, cacheDir.toString())
+            runBlocking {
+                assertNull(
+                    store.store(
+                        data = "<svg><script>alert(1)</script></svg>".toByteArray(),
+                        mimeType = "image/svg+xml",
+                        sourceType = ArtworkSourceType.EMBEDDED,
+                    ),
+                )
+                val storedId = assertNotNull(
+                    store.store(data = pngBytes, mimeType = "image/png", sourceType = ArtworkSourceType.SIDECAR),
+                )
+                val artworkFiles = Files.walk(cacheDir.resolve("artworks")).use { stream ->
+                    stream.filter { Files.isRegularFile(it) }.toList()
+                }
+                assertTrue(artworkFiles.isNotEmpty())
+                artworkFiles.forEach { Files.deleteIfExists(it) }
+                val healedId = store.store(
+                    data = pngBytes,
+                    mimeType = "image/png",
+                    sourceType = ArtworkSourceType.SIDECAR,
+                )
+                assertEquals(storedId, healedId)
+                assertTrue(artworkFiles.any { Files.isRegularFile(it) })
+            }
+        }
+    }
+
+    @Test
+    fun `search escapes LIKE wildcards and supports multi-token cross-field queries`() = withLibrary {
+        scan()
+        assertTrue(get<SearchResponse>("search?q=%25").tracks.isEmpty())
+        assertTrue(get<SearchResponse>("search?q=_").tracks.isEmpty())
+        val multiToken = get<SearchResponse>("search?q=Artist+First")
+        assertEquals(1, multiToken.tracks.size)
+        val mixedShortAndLong = get<SearchResponse>("search?q=One+First")
+        assertEquals(1, mixedShortAndLong.tracks.size)
+    }
+
+    @Test
+    fun `sse scan event stream emits snapshot retry and terminal progress with monotonic ids`() = withLibrary {
+        val observedIds = mutableListOf<String>()
+        var sawSnapshot = false
+        var sawRetry = false
+        var sawCompleted = false
+
+        coroutineScope {
+            val streamJob = async {
+                withTimeout(5000) {
+                    client.prepareGet("/api/v1/libraries/scans/events") {
+                        header(HttpHeaders.Authorization, "Bearer $token")
+                    }.execute { response ->
+                        assertEquals(HttpStatusCode.OK, response.status)
+                        val channel = response.bodyAsChannel()
+                        var currentEvent: String? = null
+                        while (!sawCompleted) {
+                            val line = channel.readUTF8Line() ?: break
+                            when {
+                                line.startsWith("retry: 3000") -> sawRetry = true
+                                line.startsWith("event: ") -> currentEvent = line.removePrefix("event: ").trim()
+                                line.startsWith("id: ") -> observedIds += line.removePrefix("id: ").trim()
+                                line.startsWith("data: ") -> {
+                                    if (currentEvent == "snapshot") sawSnapshot = true
+                                    if (currentEvent == "scan_progress" && line.contains("\"COMPLETED\"")) {
+                                        sawCompleted = true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            delay(150)
+            scan()
+            streamJob.await()
+        }
+
+        assertTrue(sawSnapshot)
+        assertTrue(sawRetry)
+        assertTrue(sawCompleted)
+        assertTrue(observedIds.isNotEmpty())
+        assertEquals(observedIds.size, observedIds.distinct().size)
     }
 
     private fun buildTestWav(

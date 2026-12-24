@@ -5,14 +5,15 @@ import com.youmy.auth.Permission
 import com.youmy.auth.currentUser
 import com.youmy.auth.requirePermissions
 import com.youmy.common.ValidationException
+import com.youmy.library.scanner.SequencedScanEvent
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.http.content.LocalFileContent
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
@@ -24,11 +25,13 @@ import io.ktor.server.routing.route
 import io.ktor.server.sse.heartbeat
 import io.ktor.server.sse.sse
 import io.ktor.sse.ServerSentEvent
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.nio.file.Files
 import kotlin.time.Duration.Companion.seconds
 
 private val sseJson = Json {
@@ -98,24 +101,44 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
                     event = ServerSentEvent(comments = "heartbeat")
                 }
 
-                val initial = ScanEventSnapshot(libraryService.activeScanSnapshot(libraryIdFilter))
-                send(
-                    ServerSentEvent(
-                        data = sseJson.encodeToString(initial),
-                        event = "snapshot",
-                    ),
+                // Subscribe before taking the snapshot so fast scans completing in between are never missed.
+                val liveChannel = Channel<SequencedScanEvent>(
+                    capacity = 128,
+                    onBufferOverflow = BufferOverflow.DROP_OLDEST,
                 )
-
-                libraryService.scanEvents.collect { evt ->
-                    if (libraryIdFilter == null || evt.libraryId == libraryIdFilter) {
+                val subscribed = CompletableDeferred<Unit>()
+                val collectorJob = launch {
+                    libraryService.sequencedScanEvents
+                        .onSubscription { subscribed.complete(Unit) }
+                        .collect { item ->
+                            if (libraryIdFilter == null || item.event.libraryId == libraryIdFilter) {
+                                liveChannel.trySend(item)
+                            }
+                        }
+                }
+                try {
+                    subscribed.await()
+                    val snapshot = libraryService.activeScanSnapshotWithSequence(libraryIdFilter)
+                    send(
+                        ServerSentEvent(
+                            data = sseJson.encodeToString(ScanEventSnapshot(snapshot.activeScans)),
+                            event = "snapshot",
+                            retry = 3000L,
+                        ),
+                    )
+                    for (item in liveChannel) {
+                        if (item.sequence <= snapshot.sequence) continue
                         send(
                             ServerSentEvent(
-                                data = sseJson.encodeToString(evt),
+                                data = sseJson.encodeToString(item.event),
                                 event = "scan_progress",
-                                id = "${evt.jobId}-${evt.timestampMs}",
+                                id = "${item.event.jobId}-${item.sequence}",
                             ),
                         )
                     }
+                } finally {
+                    collectorJob.cancel()
+                    liveChannel.close()
                 }
             }
 
@@ -170,7 +193,7 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
                         contentType = contentType,
                         contentLength = stream.fileSize,
                         lockManager = libraryService.fileLockManager,
-                        coroutineScope = call.application,
+                        coroutineScope = call,
                         etag = stream.etag,
                         lastModifiedMs = stream.lastModifiedMs,
                         fileName = stream.fileName,
@@ -276,14 +299,21 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
                 val resolved = libraryService.resolveArtwork(artworkId)
                 val etag = "\"${resolved.record.contentHash}\""
                 call.response.header(HttpHeaders.ETag, etag)
-                call.response.header(HttpHeaders.CacheControl, "public, max-age=31536000, immutable")
-                if (call.request.headers[HttpHeaders.IfNoneMatch] == etag) {
+                call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
+                call.response.header("X-Content-Type-Options", "nosniff")
+                call.response.header("Content-Security-Policy", "default-src 'none'; sandbox")
+                if (matchesIfNoneMatch(call.request.headers[HttpHeaders.IfNoneMatch], etag)) {
                     call.respond(HttpStatusCode.NotModified)
                     return@get
                 }
-                val bytes = withContext(Dispatchers.IO) { Files.readAllBytes(resolved.path) }
-                val contentType = parseContentTypeSafe(resolved.record.mimeType, ContentType.Image.JPEG)
-                call.respondBytes(bytes = bytes, contentType = contentType, status = HttpStatusCode.OK)
+                val safeMime = ArtworkStore.normalizeSafeMimeOrNull(resolved.record.mimeType)
+                val contentType = if (safeMime != null) {
+                    parseContentTypeSafe(safeMime, ContentType.Application.OctetStream)
+                } else {
+                    call.response.header(HttpHeaders.ContentDisposition, "attachment")
+                    ContentType.Application.OctetStream
+                }
+                call.respond(LocalFileContent(resolved.path.toFile(), contentType))
             }
         }
 
@@ -357,3 +387,12 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
 
 private fun parseContentTypeSafe(raw: String, fallback: ContentType): ContentType =
     runCatching { ContentType.parse(raw) }.getOrDefault(fallback)
+
+private fun matchesIfNoneMatch(headerValue: String?, currentEtag: String): Boolean {
+    if (headerValue.isNullOrBlank()) return false
+    val normalizedCurrent = currentEtag.removePrefix("W/")
+    return headerValue.split(',').any { rawCandidate ->
+        val candidate = rawCandidate.trim()
+        candidate == "*" || candidate.removePrefix("W/") == normalizedCurrent
+    }
+}
