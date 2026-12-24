@@ -18,6 +18,7 @@ import {
   FrameTitle,
 } from '@/components/ui/frame'
 import { toastManager } from '@/components/ui/toast'
+import { formatClientError } from '@/lib/format'
 import { changePasswordFn } from '@/server/auth.functions'
 
 export function PasswordSection() {
@@ -55,6 +56,8 @@ export function PasswordSection() {
         type: 'success',
       })
       await router.invalidate()
+    } catch (error) {
+      setErrorMessage(formatClientError(error, '修改密码失败，请稍后重试'))
     } finally {
       setPending(false)
     }

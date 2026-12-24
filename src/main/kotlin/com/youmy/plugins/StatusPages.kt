@@ -15,22 +15,12 @@ import io.ktor.server.response.respond
 fun Application.configureStatusPages() {
     install(StatusPages) {
         exception<BadRequestException> { call, cause ->
+            call.application.log.debug("Bad request [callId=${call.callId}]", cause)
             call.respond(
                 status = HttpStatusCode.BadRequest,
                 message = ApiErrorResponse(
                     code = "BAD_REQUEST",
-                    message = cause.message ?: "Bad request",
-                    requestId = call.callId,
-                ),
-            )
-        }
-
-        exception<IllegalArgumentException> { call, cause ->
-            call.respond(
-                status = HttpStatusCode.BadRequest,
-                message = ApiErrorResponse(
-                    code = "BAD_REQUEST",
-                    message = cause.message ?: "Invalid argument",
+                    message = "Invalid request payload",
                     requestId = call.callId,
                 ),
             )

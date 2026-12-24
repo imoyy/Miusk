@@ -24,6 +24,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { formatClientError } from '@/lib/format'
 import {
   getAuthStatusFn,
   getCurrentUserFn,
@@ -88,9 +89,7 @@ function RegisterPage() {
       await router.invalidate()
       await router.navigate({ to: '/dashboard' })
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : '注册失败，请稍后重试',
-      )
+      setErrorMessage(formatClientError(error, '注册失败，请稍后重试'))
     } finally {
       setIsPending(false)
     }

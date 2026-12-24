@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/frame'
 import { Input } from '@/components/ui/input'
 import { toastManager } from '@/components/ui/toast'
+import { formatClientError } from '@/lib/format'
 import { updateProfileFn } from '@/server/auth.functions'
 
 interface ProfileSectionProps {
@@ -51,6 +52,8 @@ export function ProfileSection({ user }: ProfileSectionProps) {
         type: 'success',
       })
       await router.invalidate()
+    } catch (error) {
+      setErrorMessage(formatClientError(error, '更新个人资料失败，请稍后重试'))
     } finally {
       setPending(false)
     }

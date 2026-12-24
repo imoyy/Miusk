@@ -83,6 +83,7 @@ import {
 } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
 import {
+  formatClientError,
   formatDateTime,
   formatRoleLabel,
   getUserInitials,
@@ -264,7 +265,7 @@ function AdminUsersPage() {
       })
       await router.invalidate()
     } catch (error) {
-      setCreateError(error instanceof Error ? error.message : '创建用户失败')
+      setCreateError(formatClientError(error, '创建用户失败'))
     } finally {
       setCreatePending(false)
     }
@@ -297,7 +298,7 @@ function AdminUsersPage() {
       })
       await router.invalidate()
     } catch (error) {
-      setEditError(error instanceof Error ? error.message : '更新用户失败')
+      setEditError(formatClientError(error, '更新用户失败'))
     } finally {
       setEditPending(false)
     }
@@ -328,7 +329,7 @@ function AdminUsersPage() {
         type: 'success',
       })
     } catch (error) {
-      setResetError(error instanceof Error ? error.message : '重置密码失败')
+      setResetError(formatClientError(error, '重置密码失败'))
     } finally {
       setResetPending(false)
     }
@@ -353,7 +354,7 @@ function AdminUsersPage() {
       })
       await router.invalidate()
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : '删除用户失败')
+      setDeleteError(formatClientError(error, '删除用户失败'))
     } finally {
       setDeletePending(false)
     }

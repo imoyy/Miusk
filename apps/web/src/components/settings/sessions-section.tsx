@@ -38,7 +38,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
-import { formatDateTime, parseDeviceLabel } from '@/lib/format'
+import { formatClientError, formatDateTime, parseDeviceLabel } from '@/lib/format'
 import {
   revokeOtherSessionsFn,
   revokeSessionFn,
@@ -76,6 +76,12 @@ export function SessionsSection({ sessions }: SessionsSectionProps) {
         type: 'success',
       })
       await router.invalidate()
+    } catch (error) {
+      toastManager.add({
+        title: '操作失败',
+        description: formatClientError(error, '移除设备会话失败，请稍后重试'),
+        type: 'error',
+      })
     } finally {
       setPendingSessionId(null)
     }
@@ -99,6 +105,12 @@ export function SessionsSection({ sessions }: SessionsSectionProps) {
         type: 'success',
       })
       await router.invalidate()
+    } catch (error) {
+      toastManager.add({
+        title: '操作失败',
+        description: formatClientError(error, '登出其他设备失败，请稍后重试'),
+        type: 'error',
+      })
     } finally {
       setRevokeOthersPending(false)
     }

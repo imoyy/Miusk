@@ -11,10 +11,17 @@ import io.ktor.server.auth.AuthenticationProvider
 import io.ktor.server.request.contentType
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.respondText
+import io.ktor.util.AttributeKey
 
 const val SUBSONIC_AUTH_NAME = "auth-subsonic"
 const val SUBSONIC_API_VERSION = "1.16.1"
 const val MIUSK_SERVER_VERSION = "1.0.0"
+private const val API_KEY_TOUCH_INTERVAL_MS = 60_000L
+
+internal val SubsonicParamsKey = AttributeKey<Parameters>("subsonic-params")
+
+internal fun ApplicationCall.subsonicParams(): Parameters =
+    attributes.getOrNull(SubsonicParamsKey) ?: request.queryParameters
 
 class SubsonicAuthenticationProvider internal constructor(
     config: Config,
@@ -35,7 +42,9 @@ class SubsonicAuthenticationProvider internal constructor(
             val keyRecord = apiKeyRepository.findActiveByHash(TokenCrypto.sha256Hex(apiKey), now)
             val user = keyRecord?.let { userRepository.findById(it.userId) }
             if (keyRecord != null && user != null && user.isActive) {
-                apiKeyRepository.touchLastUsed(keyRecord.id, now)
+                if (keyRecord.lastUsedAt == null || now - keyRecord.lastUsedAt >= API_KEY_TOUCH_INTERVAL_MS) {
+                    apiKeyRepository.touchLastUsed(keyRecord.id, now)
+                }
                 context.principal(
                     SubsonicPrincipal(
                         userId = user.id,
@@ -47,7 +56,7 @@ class SubsonicAuthenticationProvider internal constructor(
                 )
                 return
             }
-            failSubsonicAuth(context, call, format, code = 44, message = "Invalid API key")
+            failSubsonicAuth(context, format, code = 44, message = "Invalid API key")
             return
         }
 
@@ -59,7 +68,6 @@ class SubsonicAuthenticationProvider internal constructor(
         if (username == null || ((token == null || salt == null) && passwordParam == null)) {
             failSubsonicAuth(
                 context,
-                call,
                 format,
                 code = 10,
                 message = "Required authentication parameter is missing",
@@ -72,7 +80,6 @@ class SubsonicAuthenticationProvider internal constructor(
         if (user == null || !user.isActive || encrypted.isNullOrBlank()) {
             failSubsonicAuth(
                 context,
-                call,
                 format,
                 code = 40,
                 message = "Wrong username or password",
@@ -84,7 +91,6 @@ class SubsonicAuthenticationProvider internal constructor(
         if (plainSubsonicPassword == null) {
             failSubsonicAuth(
                 context,
-                call,
                 format,
                 code = 40,
                 message = "Wrong username or password",
@@ -126,7 +132,6 @@ class SubsonicAuthenticationProvider internal constructor(
 
         failSubsonicAuth(
             context,
-            call,
             format,
             code = 40,
             message = "Wrong username or password",
@@ -135,23 +140,25 @@ class SubsonicAuthenticationProvider internal constructor(
 
     private suspend fun extractSubsonicParams(call: ApplicationCall): Parameters {
         val query = call.request.queryParameters
-        val hasQueryAuth = query["apiKey"] != null || query["u"] != null || query["t"] != null || query["p"] != null
-        if (hasQueryAuth) return query
-
-        return if (call.request.contentType().match(ContentType.Application.FormUrlEncoded)) {
-            try {
-                call.receiveParameters()
-            } catch (_: Exception) {
+        val merged = if (call.request.contentType().match(ContentType.Application.FormUrlEncoded)) {
+            val formParams = runCatching { call.receiveParameters() }.getOrNull()
+            if (formParams != null && !formParams.isEmpty()) {
+                Parameters.build {
+                    appendAll(query)
+                    appendAll(formParams)
+                }
+            } else {
                 query
             }
         } else {
             query
         }
+        call.attributes.put(SubsonicParamsKey, merged)
+        return merged
     }
 
     private fun failSubsonicAuth(
         context: AuthenticationContext,
-        call: ApplicationCall,
         format: String,
         code: Int,
         message: String,
@@ -174,8 +181,6 @@ class SubsonicAuthenticationProvider internal constructor(
             }
             challenge.complete()
         }
-        // Keep compiler happy about unused parameter
-        call.hashCode()
     }
 
     class Config internal constructor(

@@ -3,8 +3,10 @@ package com.youmy.auth
 import com.youmy.config.AuthConfig
 import com.youmy.config.PathsConfig
 import org.slf4j.LoggerFactory
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -64,6 +66,24 @@ object TokenCrypto {
     }
 }
 
+internal fun writePrivateSecretFile(path: Path, content: String) {
+    path.parent?.let { Files.createDirectories(it) }
+    val bytes = content.toByteArray(Charsets.UTF_8)
+    try {
+        val attrs = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
+        Files.newByteChannel(
+            path,
+            setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
+            attrs,
+        ).use { channel ->
+            val buf = ByteBuffer.wrap(bytes)
+            while (buf.hasRemaining()) channel.write(buf)
+        }
+    } catch (_: UnsupportedOperationException) {
+        Files.write(path, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+    }
+}
+
 class SubsonicCrypto(
     authConfig: AuthConfig,
     pathsConfig: PathsConfig,
@@ -120,25 +140,22 @@ class SubsonicCrypto(
         val keyFile = Path.of(pathsConfig.dataDir).resolve(".subsonic-key").toAbsolutePath().normalize()
         if (Files.exists(keyFile)) {
             val persisted = Files.readString(keyFile, Charsets.UTF_8).trim()
-            if (persisted.isNotEmpty()) {
-                val decoded = Base64.getUrlDecoder().decode(persisted)
-                if (decoded.size == 32) {
-                    logger.info("Loaded persisted Subsonic encryption key from data directory")
-                    return decoded
-                }
+            val decoded = if (persisted.isEmpty()) {
+                null
+            } else {
+                runCatching { Base64.getUrlDecoder().decode(persisted) }.getOrNull()
             }
+            if (decoded == null || decoded.size != 32) {
+                throw IllegalStateException("Persisted Subsonic encryption key at $keyFile is invalid or corrupted")
+            }
+            logger.info("Loaded persisted Subsonic encryption key from data directory")
+            return decoded
         }
 
         val bytes = ByteArray(32)
         secureRandom.nextBytes(bytes)
         val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-        keyFile.parent?.let { Files.createDirectories(it) }
-        Files.writeString(keyFile, encoded, Charsets.UTF_8)
-        try {
-            Files.setPosixFilePermissions(keyFile, PosixFilePermissions.fromString("rw-------"))
-        } catch (_: UnsupportedOperationException) {
-            // Non-POSIX filesystem (e.g. Windows)
-        }
+        writePrivateSecretFile(keyFile, encoded)
         logger.info("Generated and persisted Subsonic encryption key in data directory")
         return bytes
     }

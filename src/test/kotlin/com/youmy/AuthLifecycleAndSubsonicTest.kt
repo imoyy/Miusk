@@ -446,17 +446,18 @@ class AuthLifecycleAndSubsonicTest {
                 assertEquals(3, losers.size)
 
                 val winnerAuth = winners.single().body<AuthResponse>()
-                // Losers carrying the already-rotated token trigger reuse detection and revoke the session.
-                assertEquals(
-                    HttpStatusCode.Unauthorized,
-                    client.get("/api/v1/auth/me") { bearerAuth(winnerAuth.accessToken) }.status,
-                )
 
+                // An explicit replay after rotation must always fail and revoke the session,
+                // regardless of whether concurrent losers hit the CAS guard or reuse check.
                 val replayRes = client.post("/api/v1/auth/refresh") {
                     contentType(ContentType.Application.Json)
                     setBody(RefreshTokenRequest(adminAuth.refreshToken))
                 }
                 assertEquals(HttpStatusCode.Unauthorized, replayRes.status)
+                assertEquals(
+                    HttpStatusCode.Unauthorized,
+                    client.get("/api/v1/auth/me") { bearerAuth(winnerAuth.accessToken) }.status,
+                )
 
                 val freshLogin = client.post("/api/v1/auth/login") {
                     contentType(ContentType.Application.Json)
@@ -547,4 +548,43 @@ class AuthLifecycleAndSubsonicTest {
         assertNull(resolver.parseLiteralAddress("dead:beef:cafe"))
         assertNull(resolver.parseLiteralAddress("example.com"))
     }
+
+    @Test
+    fun `subsonic POST form parameters honor f=json`() =
+        withTempDataDir { dataDir ->
+            testMiuskApplication(dataDir) {
+                val client = jsonClient()
+                val adminAuth = client.post("/api/v1/auth/register") {
+                    contentType(ContentType.Application.Json)
+                    setBody(RegisterRequest(username = "subAdmin", password = "StrongPassword123"))
+                }.body<AuthResponse>()
+
+                val createdKey = client.post("/api/v1/auth/api-keys") {
+                    bearerAuth(adminAuth.accessToken)
+                    contentType(ContentType.Application.Json)
+                    setBody(CreateApiKeyRequest(name = "FormClient"))
+                }.body<CreatedApiKeyResponse>()
+
+                val formRes = client.post("/rest/ping") {
+                    contentType(ContentType.Application.FormUrlEncoded)
+                    setBody("apiKey=${createdKey.rawKey}&f=json")
+                }
+                assertEquals(HttpStatusCode.OK, formRes.status)
+                assertTrue(formRes.bodyAsText().contains("\"status\":\"ok\""))
+            }
+        }
+
+    @Test
+    fun `corrupted subsonic key file fails closed instead of overwriting`() =
+        withTempDataDir { dataDir ->
+            val keyFile = dataDir.resolve(".subsonic-key")
+            java.nio.file.Files.writeString(keyFile, "not-a-valid-32-byte-key")
+            val ex = kotlin.test.assertFailsWith<IllegalStateException> {
+                testMiuskApplication(dataDir) {
+                    jsonClient().get("/health")
+                }
+            }
+            assertTrue(ex.message?.contains("invalid or corrupted") == true)
+            assertEquals("not-a-valid-32-byte-key", java.nio.file.Files.readString(keyFile))
+        }
 }

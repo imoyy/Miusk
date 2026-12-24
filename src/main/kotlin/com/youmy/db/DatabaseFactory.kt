@@ -71,12 +71,17 @@ object DatabaseFactory {
         }
 
         val dataSource = HikariDataSource(hikariConfig)
-        val database = Database.connect(dataSource)
-
-        if (tables.isNotEmpty()) {
-            transaction(db = database) {
-                SchemaUtils.createMissingTablesAndColumns(*tables)
+        val database = try {
+            val db = Database.connect(dataSource)
+            if (tables.isNotEmpty()) {
+                transaction(db = db) {
+                    SchemaUtils.createMissingTablesAndColumns(*tables)
+                }
             }
+            db
+        } catch (t: Throwable) {
+            runCatching { dataSource.close() }
+            throw t
         }
 
         if (isSqlite) {

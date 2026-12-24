@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
@@ -86,7 +87,7 @@ class LibraryService(
             throw ValidationException("Library root URI is required")
         }
         val normalizedRoot = if (request.sourceType == LibrarySourceType.LOCAL_FS) {
-            val normalized = Path.of(rawRoot).toAbsolutePath().normalize().toString()
+            val normalized = parsePathSafe(rawRoot, "Invalid library root path").toAbsolutePath().normalize().toString()
             if (libraryRepository.existsByLocalRootUri(normalized)) {
                 throw ConflictException("A local library with path '$normalized' already exists", "LIBRARY_PATH_CONFLICT")
             }
@@ -120,7 +121,7 @@ class LibraryService(
             }
         }?.let { raw ->
             if (existing.sourceType == LibrarySourceType.LOCAL_FS) {
-                val normalized = Path.of(raw).toAbsolutePath().normalize().toString()
+                val normalized = parsePathSafe(raw, "Invalid library root path").toAbsolutePath().normalize().toString()
                 if (libraryRepository.existsByLocalRootUri(normalized, excludeId = libraryId)) {
                     throw ConflictException("A local library with path '$normalized' already exists", "LIBRARY_PATH_CONFLICT")
                 }
@@ -164,7 +165,8 @@ class LibraryService(
             ?: throw NotFoundApiException("Library not found", "LIBRARY_NOT_FOUND")
         val target = request.targetSubPath?.trim()?.takeIf { it.isNotEmpty() }
         if (request.scanType == ScanType.TARGET_PATH) {
-            if (target == null || Path.of(target).isAbsolute || Path.of(target).normalize().startsWith("..")) {
+            val parsedTarget = target?.let { parsePathSafe(it, "TARGET_PATH requires a valid relative path inside the library") }
+            if (parsedTarget == null || parsedTarget.isAbsolute || parsedTarget.normalize().startsWith("..")) {
                 throw ValidationException("TARGET_PATH requires a relative path inside the library")
             }
         } else if (target != null) {
@@ -379,5 +381,11 @@ class LibraryService(
             artworkStore.resolveExistingFile(record.storagePath)
         } ?: throw NotFoundApiException("Artwork file not found on disk", "ARTWORK_NOT_FOUND")
         return ResolvedArtwork(record = record, path = path)
+    }
+
+    private fun parsePathSafe(raw: String, errorMessage: String): Path = try {
+        Path.of(raw)
+    } catch (_: InvalidPathException) {
+        throw ValidationException(errorMessage)
     }
 }

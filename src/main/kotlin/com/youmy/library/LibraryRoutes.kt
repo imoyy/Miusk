@@ -25,6 +25,7 @@ import io.ktor.server.routing.route
 import io.ktor.server.sse.heartbeat
 import io.ktor.server.sse.sse
 import io.ktor.sse.ServerSentEvent
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.seconds
@@ -49,71 +50,6 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
              */
             get("/libraries") {
                 call.respond(HttpStatusCode.OK, libraryService.listLibraries())
-            }
-
-            /**
-             * Lists recent scan jobs and currently active scan snapshots.
-             */
-            get("/libraries/scans") {
-                val libraryId = call.request.queryParameters["libraryId"]?.takeIf { it.isNotBlank() }
-                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 20
-                call.respond(HttpStatusCode.OK, libraryService.listScanJobs(libraryId, limit))
-            }
-
-            /**
-             * Returns details for a specific scan job, optionally including reported issues.
-             */
-            get("/libraries/scans/{jobId}") {
-                val jobId = call.parameters["jobId"]?.takeIf { it.isNotBlank() }
-                    ?: throw ValidationException("Scan job id is required")
-                val includeIssues = call.request.queryParameters["includeIssues"]?.toBooleanStrictOrNull() ?: true
-                val issuesLimit = call.request.queryParameters["issuesLimit"]?.toIntOrNull() ?: 200
-                call.respond(HttpStatusCode.OK, libraryService.getScanJobDetail(jobId, includeIssues, issuesLimit))
-            }
-
-            /**
-             * Lists warning/error issues captured during a specific scan job.
-             */
-            get("/libraries/scans/{jobId}/issues") {
-                val jobId = call.parameters["jobId"]?.takeIf { it.isNotBlank() }
-                    ?: throw ValidationException("Scan job id is required")
-                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 200
-                call.respond(HttpStatusCode.OK, libraryService.listScanIssues(jobId, limit))
-            }
-
-            /**
-             * Returns current smart artist name splitting rules (separators and whitelist).
-             */
-            get("/libraries/settings/artist-split") {
-                call.respond(HttpStatusCode.OK, libraryService.getArtistSplitConfig())
-            }
-
-            /** @ignore */
-            sse("/libraries/scans/events") {
-                val libraryIdFilter = call.request.queryParameters["libraryId"]?.takeIf { it.isNotBlank() }
-                heartbeat {
-                    period = 15.seconds
-                    event = ServerSentEvent(comments = "heartbeat")
-                }
-
-                libraryService.subscribeScanEvents(libraryIdFilter).collect { item ->
-                    when (item) {
-                        is ScanStreamItem.Snapshot -> send(
-                            ServerSentEvent(
-                                data = sseJson.encodeToString(ScanEventSnapshot(item.activeScans)),
-                                event = "snapshot",
-                                retry = 3000L,
-                            ),
-                        )
-                        is ScanStreamItem.Progress -> send(
-                            ServerSentEvent(
-                                data = sseJson.encodeToString(item.event),
-                                event = "scan_progress",
-                                id = "${item.event.jobId}-${item.sequence}",
-                            ),
-                        )
-                    }
-                }
             }
 
             /**
@@ -292,6 +228,103 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
         }
 
         requirePermissions(Permission.LIBRARY_SCAN) {
+            /**
+             * Lists recent scan jobs and currently active scan snapshots.
+             */
+            get("/libraries/scans") {
+                val libraryId = call.request.queryParameters["libraryId"]?.takeIf { it.isNotBlank() }
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 20
+                call.respond(HttpStatusCode.OK, libraryService.listScanJobs(libraryId, limit))
+            }
+
+            /**
+             * Returns details for a specific scan job, optionally including reported issues.
+             */
+            get("/libraries/scans/{jobId}") {
+                val jobId = call.parameters["jobId"]?.takeIf { it.isNotBlank() }
+                    ?: throw ValidationException("Scan job id is required")
+                val includeIssues = call.request.queryParameters["includeIssues"]?.toBooleanStrictOrNull() ?: true
+                val issuesLimit = call.request.queryParameters["issuesLimit"]?.toIntOrNull() ?: 200
+                call.respond(HttpStatusCode.OK, libraryService.getScanJobDetail(jobId, includeIssues, issuesLimit))
+            }
+
+            /**
+             * Lists warning/error issues captured during a specific scan job.
+             */
+            get("/libraries/scans/{jobId}/issues") {
+                val jobId = call.parameters["jobId"]?.takeIf { it.isNotBlank() }
+                    ?: throw ValidationException("Scan job id is required")
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 200
+                call.respond(HttpStatusCode.OK, libraryService.listScanIssues(jobId, limit))
+            }
+
+            /**
+             * Returns current smart artist name splitting rules (separators and whitelist).
+             */
+            get("/libraries/settings/artist-split") {
+                call.respond(HttpStatusCode.OK, libraryService.getArtistSplitConfig())
+            }
+
+            /** @ignore */
+            sse("/libraries/scans/events") {
+                val libraryIdFilter = call.request.queryParameters["libraryId"]?.takeIf { it.isNotBlank() }
+                heartbeat {
+                    period = 15.seconds
+                    event = ServerSentEvent(comments = "heartbeat")
+                }
+
+                libraryService.subscribeScanEvents(libraryIdFilter).collect { item ->
+                    when (item) {
+                        is ScanStreamItem.Snapshot -> send(
+                            ServerSentEvent(
+                                data = sseJson.encodeToString(ScanEventSnapshot(item.activeScans)),
+                                event = "snapshot",
+                                retry = 3000L,
+                            ),
+                        )
+                        is ScanStreamItem.Progress -> send(
+                            ServerSentEvent(
+                                data = sseJson.encodeToString(item.event),
+                                event = "scan_progress",
+                                id = "${item.event.jobId}-${item.sequence}",
+                            ),
+                        )
+                    }
+                }
+            }
+
+            /**
+             * Triggers an asynchronous library scan job.
+             */
+            post("/libraries/{id}/scan") {
+                val principal = call.currentUser()
+                val libraryId = call.parameters["id"]?.takeIf { it.isNotBlank() }
+                    ?: throw ValidationException("Library id is required")
+                val body = call.receiveText()
+                val request = if (body.isBlank()) {
+                    TriggerScanRequest()
+                } else {
+                    try {
+                        sseJson.decodeFromString<TriggerScanRequest>(body)
+                    } catch (_: SerializationException) {
+                        throw ValidationException("Invalid scan request payload")
+                    }
+                }
+                call.respond(HttpStatusCode.Accepted, libraryService.triggerScan(libraryId, request, principal))
+            }
+
+            /**
+             * Requests cancellation of an active scan job for a library.
+             */
+            post("/libraries/{id}/scan/cancel") {
+                val libraryId = call.parameters["id"]?.takeIf { it.isNotBlank() }
+                    ?: throw ValidationException("Library id is required")
+                libraryService.cancelScan(libraryId)
+                call.respond(HttpStatusCode.OK, MessageResponse("Scan cancellation requested"))
+            }
+        }
+
+        requirePermissions(Permission.SYSTEM_ADMIN) {
             /** Rebuilds the search index from all libraries without reading audio files. */
             post("/library/search/rebuild") {
                 libraryService.rebuildSearchIndex()
@@ -324,28 +357,6 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
                     ?: throw ValidationException("Library id is required")
                 libraryService.deleteLibrary(libraryId)
                 call.respond(HttpStatusCode.OK, MessageResponse("Library deleted"))
-            }
-
-            /**
-             * Triggers an asynchronous library scan job.
-             */
-            post("/libraries/{id}/scan") {
-                val principal = call.currentUser()
-                val libraryId = call.parameters["id"]?.takeIf { it.isNotBlank() }
-                    ?: throw ValidationException("Library id is required")
-                val body = call.receiveText()
-                val request = if (body.isBlank()) TriggerScanRequest() else Json.decodeFromString<TriggerScanRequest>(body)
-                call.respond(HttpStatusCode.Accepted, libraryService.triggerScan(libraryId, request, principal))
-            }
-
-            /**
-             * Requests cancellation of an active scan job for a library.
-             */
-            post("/libraries/{id}/scan/cancel") {
-                val libraryId = call.parameters["id"]?.takeIf { it.isNotBlank() }
-                    ?: throw ValidationException("Library id is required")
-                libraryService.cancelScan(libraryId)
-                call.respond(HttpStatusCode.OK, MessageResponse("Scan cancellation requested"))
             }
 
             /**

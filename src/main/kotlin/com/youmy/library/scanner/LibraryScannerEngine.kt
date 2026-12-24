@@ -266,10 +266,14 @@ class LibraryScannerEngine(
                 catalogRepository.clearMissingFlag(clearMissingIds)
             }
 
-            // Stage 2b: Detect moved/renamed files via quick hash (only for full/incremental non-empty scans).
-            // An incomplete traversal cannot establish that unseen files disappeared.
-            val vanishedSnapshots = if (targetSubPath == null && discovery.issues.isEmpty()) {
-                snapshots.values.filter { it.relativePath !in seenPaths }
+            // Stage 2b: Detect moved/renamed files via quick hash (exclude only paths under unreadable directories).
+            val failedPrefixes = discovery.failedDirectoryPrefixes
+            val vanishedSnapshots = if (targetSubPath == null && "" !in failedPrefixes) {
+                snapshots.values.filter { snap ->
+                    snap.relativePath !in seenPaths && failedPrefixes.none { prefix ->
+                        snap.relativePath == prefix || snap.relativePath.startsWith("$prefix/")
+                    }
+                }
             } else {
                 emptyList()
             }

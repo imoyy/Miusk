@@ -24,6 +24,7 @@ import {
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { formatClientError } from '@/lib/format'
 import {
   getAuthStatusFn,
   getCurrentUserFn,
@@ -32,7 +33,19 @@ import {
 
 function sanitizeRedirect(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined
-  if (!raw.startsWith('/') || raw.startsWith('//')) return undefined
+  if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return undefined
+  if (/[\r\n]/.test(raw)) return undefined
+  const pathname = raw.split(/[?#]/, 1)[0]
+  if (
+    pathname === '/login' ||
+    pathname === '/register' ||
+    pathname === '/forbidden' ||
+    pathname.startsWith('/login/') ||
+    pathname.startsWith('/register/') ||
+    pathname.startsWith('/forbidden/')
+  ) {
+    return undefined
+  }
   return raw
 }
 
@@ -75,9 +88,7 @@ function LoginPage() {
       await router.invalidate()
       await router.navigate({ to: redirectTo ?? '/dashboard' })
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : '登录失败，请稍后重试',
-      )
+      setErrorMessage(formatClientError(error, '登录失败，请稍后重试'))
     } finally {
       setIsPending(false)
     }

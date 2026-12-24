@@ -87,14 +87,22 @@ fun Application.module() {
         scanEventBus = scanEventBus,
         fileLockManager = fileLockManager,
     )
-    runBlocking {
-        scanJobRepository.recoverInterruptedJobs()
-        searchIndex.initSchema()
-        libraryRepository.ensureDefaultLocalLibrary(appConfig.paths.musicDir)
+    try {
+        runBlocking {
+            scanJobRepository.recoverInterruptedJobs()
+            searchIndex.initSchema()
+            libraryRepository.ensureDefaultLocalLibrary(appConfig.paths.musicDir)
+        }
+    } catch (t: Throwable) {
+        runCatching { scannerEngine.close() }
+        runCatching { databaseManager.close() }
+        throw t
     }
     monitor.subscribe(ApplicationStopped) {
-        scannerEngine.close()
-        databaseManager.close()
+        runCatching { scannerEngine.close() }
+            .onFailure { environment.log.warn("Failed to close scanner engine", it) }
+        runCatching { databaseManager.close() }
+            .onFailure { environment.log.warn("Failed to close database manager", it) }
     }
 
     val userRepository = ExposedUserRepository(databaseManager)

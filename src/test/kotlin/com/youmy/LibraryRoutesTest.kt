@@ -4,6 +4,7 @@ import com.youmy.auth.AuthResponse
 import com.youmy.auth.RegisterRequest
 import com.youmy.library.AlbumDetailResponse
 import com.youmy.library.ArtistDetailResponse
+import com.youmy.library.ArtistPageResponse
 import com.youmy.library.ArtistSplitConfig
 import com.youmy.library.ArtworkSourceType
 import com.youmy.library.ArtworkStore
@@ -24,6 +25,7 @@ import com.youmy.db.DatabaseFactory
 import com.youmy.library.AllLibraryTables
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.head
 import io.ktor.client.request.header
@@ -572,6 +574,100 @@ class LibraryRoutesTest {
         assertTrue(sawCompleted)
         assertTrue(observedIds.isNotEmpty())
         assertEquals(observedIds.size, observedIds.distinct().size)
+    }
+
+    @Test
+    fun `rbac blocks scan details for regular users, preserves manual lyrics, unifies album counts, and prunes orphans`() = withLibrary {
+        val listener = client.post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(RegisterRequest("regular-listener", "StrongPass123!"))
+        }.body<AuthResponse>()
+
+        // Regular users cannot read scan jobs or scan settings.
+        assertEquals(
+            HttpStatusCode.Forbidden,
+            client.get("/api/v1/libraries/scans") {
+                header(HttpHeaders.Authorization, "Bearer ${listener.accessToken}")
+            }.status,
+        )
+        assertEquals(
+            HttpStatusCode.Forbidden,
+            client.get("/api/v1/libraries/settings/artist-split") {
+                header(HttpHeaders.Authorization, "Bearer ${listener.accessToken}")
+            }.status,
+        )
+
+        scan()
+        // Without ALBUMARTIST tag, artist album_count must still match the album detail query (1).
+        val artists = get<ArtistPageResponse>("artists")
+        assertEquals(1, artists.items.single().albumCount)
+
+        // Manual lyrics must survive a subsequent full rescan.
+        val track = get<TrackPageResponse>("tracks").items.single()
+        execute(
+            """
+            INSERT INTO lyrics (id, track_id, lang, format, is_synced, content, source_type, provider_id, is_primary, updated_at)
+            VALUES ('manual-1', '${track.id}', 'zh', 'PLAIN', 0, 'Hand-written lyrics', 'MANUAL', NULL, 1, 1000)
+            """.trimIndent(),
+        )
+        scan(TriggerScanRequest(ScanType.FULL))
+        val detail = get<TrackDetailResponse>("tracks/${track.id}")
+        assertTrue(detail.lyrics.any { it.sourceType.name == "MANUAL" && it.content == "Hand-written lyrics" })
+
+        // Deleting the library prunes orphaned albums, artists, genres, and search index entries.
+        val delRes = client.delete("/api/v1/libraries/$id") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }
+        assertEquals(HttpStatusCode.OK, delRes.status)
+        val stats = get<LibraryStatsResponse>("library/stats")
+        assertEquals(0L, stats.trackCount)
+        assertEquals(0L, stats.albumCount)
+        assertEquals(0L, stats.artistCount)
+        assertEquals(0L, stats.genreCount)
+        assertTrue(get<SearchResponse>("search?q=Album").albums.isEmpty())
+        assertTrue(get<SearchResponse>("search?q=Artist").artists.isEmpty())
+    }
+
+    @Test
+    fun `symlinked library root directory is scanned normally`() = withTempDataDir { temp ->
+        val realMusic = Files.createDirectories(temp.resolve("real-music"))
+        Files.write(realMusic.resolve("linked.wav"), buildTestWav("Linked Song", "Linked Artist", "Linked Album", "2022", "Rock"))
+        val linkRoot = temp.resolve("music-link")
+        val linked = runCatching { Files.createSymbolicLink(linkRoot, realMusic) }.isSuccess
+        if (!linked) return@withTempDataDir
+
+        testMiuskApplication(
+            temp.resolve("data"),
+            mapOf("miusk.paths.musicDir" to linkRoot.toString()),
+        ) {
+            val client = jsonClient()
+            val auth = client.post("/api/v1/auth/register") {
+                contentType(ContentType.Application.Json)
+                setBody(RegisterRequest("admin", "StrongPass123!"))
+            }.body<AuthResponse>()
+            val libs = client.get("/api/v1/libraries") {
+                header(HttpHeaders.Authorization, "Bearer ${auth.accessToken}")
+            }.body<LibraryListResponse>()
+            val libId = libs.libraries.single().id
+            val job = client.post("/api/v1/libraries/$libId/scan") {
+                header(HttpHeaders.Authorization, "Bearer ${auth.accessToken}")
+                contentType(ContentType.Application.Json)
+                setBody(TriggerScanRequest(ScanType.FULL))
+            }.body<ScanJobResponse>()
+
+            var finalJob = job
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (System.currentTimeMillis() < deadline &&
+                (finalJob.status == ScanStatus.QUEUED || finalJob.status == ScanStatus.RUNNING)
+            ) {
+                delay(25)
+                finalJob = client.get("/api/v1/libraries/scans/${job.id}") {
+                    header(HttpHeaders.Authorization, "Bearer ${auth.accessToken}")
+                }.body<ScanJobDetailResponse>().job
+            }
+            assertEquals(ScanStatus.COMPLETED, finalJob.status)
+            assertEquals(1, finalJob.addedCount)
+        }
     }
 
     private fun buildTestWav(

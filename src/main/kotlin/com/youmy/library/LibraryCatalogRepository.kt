@@ -15,6 +15,8 @@ import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
+import org.jetbrains.exposed.v1.core.notInList
+import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.sum
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
@@ -124,11 +126,11 @@ class ExposedLibraryCatalogRepository(
                 val trackArtistIds = item.trackArtists.map { credit ->
                     val id = getOrCreateArtist(artistCache, credit, now)
                     credit to id
-                }
+                }.distinctBy { (credit, artistId) -> Triple(artistId, credit.role, credit.subRole) }
                 val albumArtistIds = item.albumArtists.map { credit ->
                     val id = getOrCreateArtist(artistCache, credit, now)
                     credit to id
-                }
+                }.distinctBy { (credit, artistId) -> artistId to credit.role }
 
                 val albumId = if (item.albumGroupKey != null && !item.albumTitle.isNullOrBlank()) {
                     val primaryArtistId = albumArtistIds.firstOrNull()?.second ?: trackArtistIds.firstOrNull()?.second
@@ -235,7 +237,15 @@ class ExposedLibraryCatalogRepository(
                     }
                 }
 
-                LyricsTable.deleteWhere { LyricsTable.trackId eq trackId }
+                val scannedLyricsSources = listOf(LyricsSourceType.EMBEDDED.name, LyricsSourceType.SIDECAR_LRC.name)
+                LyricsTable.deleteWhere {
+                    (LyricsTable.trackId eq trackId) and (LyricsTable.sourceType inList scannedLyricsSources)
+                }
+                val preservedLyrics = LyricsTable.select(LyricsTable.isPrimary)
+                    .where { (LyricsTable.trackId eq trackId) and (LyricsTable.sourceType notInList scannedLyricsSources) }
+                    .toList()
+                val hasPreservedLyrics = preservedLyrics.isNotEmpty()
+                val hasPreservedPrimary = preservedLyrics.any { it[LyricsTable.isPrimary] }
                 if (item.lyrics.isNotEmpty()) {
                     LyricsTable.batchInsert(item.lyrics, shouldReturnGeneratedValues = false) { lyr ->
                         this[LyricsTable.id] = UUID.randomUUID().toString()
@@ -246,8 +256,13 @@ class ExposedLibraryCatalogRepository(
                         this[LyricsTable.content] = lyr.content
                         this[LyricsTable.sourceType] = lyr.sourceType.name
                         this[LyricsTable.providerId] = lyr.providerId
-                        this[LyricsTable.isPrimary] = lyr.isPrimary
+                        this[LyricsTable.isPrimary] = if (hasPreservedPrimary) false else lyr.isPrimary
                         this[LyricsTable.updatedAt] = now
+                    }
+                }
+                if (hasPreservedLyrics && item.lyrics.isEmpty()) {
+                    TracksTable.update({ TracksTable.id eq trackId }) {
+                        it[hasLyrics] = true
                     }
                 }
 
@@ -332,6 +347,51 @@ class ExposedLibraryCatalogRepository(
 
     override suspend fun refreshAggregates() {
         db.dbWrite {
+            // Remove entities that are no longer referenced by any track row (including missing tracks in grace period).
+            val referencedAlbumIds = TracksTable.select(TracksTable.albumId).where { TracksTable.albumId.isNotNull() }
+            val orphanAlbumIds = AlbumsTable.select(AlbumsTable.id)
+                .where { AlbumsTable.id notInSubQuery referencedAlbumIds }
+                .map { it[AlbumsTable.id] }
+            orphanAlbumIds.chunked(500).forEach { chunk ->
+                AlbumArtistsTable.deleteWhere { AlbumArtistsTable.albumId inList chunk }
+                AlbumGenresTable.deleteWhere { AlbumGenresTable.albumId inList chunk }
+                ExternalMetadataLinksTable.deleteWhere {
+                    (ExternalMetadataLinksTable.entityType eq ExternalEntityType.ALBUM.name) and
+                        (ExternalMetadataLinksTable.entityId inList chunk)
+                }
+                AlbumsTable.deleteWhere { AlbumsTable.id inList chunk }
+            }
+
+            val trackArtistRefs = TrackArtistsTable.select(TrackArtistsTable.artistId)
+            val albumArtistRefs = AlbumArtistsTable.select(AlbumArtistsTable.artistId)
+            val primaryArtistRefs = AlbumsTable.select(AlbumsTable.primaryArtistId).where { AlbumsTable.primaryArtistId.isNotNull() }
+            val orphanArtistIds = ArtistsTable.select(ArtistsTable.id)
+                .where {
+                    (ArtistsTable.id notInSubQuery trackArtistRefs) and
+                        (ArtistsTable.id notInSubQuery albumArtistRefs) and
+                        (ArtistsTable.id notInSubQuery primaryArtistRefs)
+                }
+                .map { it[ArtistsTable.id] }
+            orphanArtistIds.chunked(500).forEach { chunk ->
+                ExternalMetadataLinksTable.deleteWhere {
+                    (ExternalMetadataLinksTable.entityType eq ExternalEntityType.ARTIST.name) and
+                        (ExternalMetadataLinksTable.entityId inList chunk)
+                }
+                ArtistsTable.deleteWhere { ArtistsTable.id inList chunk }
+            }
+
+            val trackGenreRefs = TrackGenresTable.select(TrackGenresTable.genreId)
+            val albumGenreRefs = AlbumGenresTable.select(AlbumGenresTable.genreId)
+            GenresTable.deleteWhere {
+                (GenresTable.id notInSubQuery trackGenreRefs) and
+                    (GenresTable.id notInSubQuery albumGenreRefs)
+            }
+
+            if (usesFts) {
+                if (orphanAlbumIds.isNotEmpty()) syncSearchIndex(SearchEntityType.ALBUM, orphanAlbumIds)
+                if (orphanArtistIds.isNotEmpty()) syncSearchIndex(SearchEntityType.ARTIST, orphanArtistIds)
+            }
+
             exec(
                 """
                 UPDATE albums SET
@@ -353,10 +413,16 @@ class ExposedLibraryCatalogRepository(
                         WHERE ta.artist_id = artists.id AND t.missing_since IS NULL
                     ),
                     album_count = (
-                        SELECT COUNT(DISTINCT aa.album_id)
-                        FROM album_artists aa
-                        JOIN albums a ON a.id = aa.album_id
-                        WHERE aa.artist_id = artists.id AND a.track_count > 0
+                        SELECT COUNT(*)
+                        FROM albums a
+                        WHERE a.track_count > 0
+                          AND (
+                              a.primary_artist_id = artists.id
+                              OR EXISTS (
+                                  SELECT 1 FROM album_artists aa
+                                  WHERE aa.album_id = a.id AND aa.artist_id = artists.id
+                              )
+                          )
                     )
                 """.trimIndent(),
             )

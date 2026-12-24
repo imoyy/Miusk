@@ -34,9 +34,32 @@ export function CopyButton({
     }
   }, [])
 
+  const copyText = async (text: string): Promise<void> => {
+    if (navigator.clipboard?.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return
+    }
+    // Fallback for plain HTTP LAN deployments where navigator.clipboard is unavailable.
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.readOnly = true
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    textarea.style.pointerEvents = 'none'
+    document.body.appendChild(textarea)
+    try {
+      textarea.select()
+      if (!document.execCommand('copy')) {
+        throw new Error('execCommand copy returned false')
+      }
+    } finally {
+      document.body.removeChild(textarea)
+    }
+  }
+
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(value)
+      await copyText(value)
       setCopied(true)
       toastManager.add({
         title: toastMessage,

@@ -33,7 +33,7 @@ fun Route.configureSubsonicRoutes() {
 }
 
 private suspend fun ApplicationCall.respondSubsonicPing() {
-    val format = request.queryParameters["f"]?.lowercase() ?: "xml"
+    val format = subsonicParams()["f"]?.lowercase() ?: "xml"
     if (format == "json") {
         val body = """{"subsonic-response":{"status":"ok","version":"$SUBSONIC_API_VERSION","type":"miusk","serverVersion":"$MIUSK_SERVER_VERSION","openSubsonic":true}}"""
         respondText(body, ContentType.Application.Json, HttpStatusCode.OK)
@@ -44,7 +44,7 @@ private suspend fun ApplicationCall.respondSubsonicPing() {
 }
 
 private suspend fun ApplicationCall.respondSubsonicExtensions() {
-    val format = request.queryParameters["f"]?.lowercase() ?: "xml"
+    val format = subsonicParams()["f"]?.lowercase() ?: "xml"
     if (format == "json") {
         val body = """{"subsonic-response":{"status":"ok","version":"$SUBSONIC_API_VERSION","type":"miusk","serverVersion":"$MIUSK_SERVER_VERSION","openSubsonic":true,"openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]}]}}"""
         respondText(body, ContentType.Application.Json, HttpStatusCode.OK)

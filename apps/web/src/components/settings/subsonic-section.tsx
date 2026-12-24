@@ -52,7 +52,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
-import { formatDateTime } from '@/lib/format'
+import { formatClientError, formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import {
   clearSubsonicPasswordFn,
@@ -111,6 +111,12 @@ export function SubsonicSection({
         type: 'success',
       })
       await router.invalidate()
+    } catch (error) {
+      toastManager.add({
+        title: '设置失败',
+        description: formatClientError(error, '设置 Subsonic 应用密码失败，请稍后重试'),
+        type: 'error',
+      })
     } finally {
       setSubsonicPending(false)
     }
@@ -135,6 +141,12 @@ export function SubsonicSection({
         type: 'success',
       })
       await router.invalidate()
+    } catch (error) {
+      toastManager.add({
+        title: '清除失败',
+        description: formatClientError(error, '清除 Subsonic 应用密码失败，请稍后重试'),
+        type: 'error',
+      })
     } finally {
       setSubsonicPending(false)
     }
@@ -162,6 +174,12 @@ export function SubsonicSection({
         type: 'success',
       })
       await router.invalidate()
+    } catch (error) {
+      toastManager.add({
+        title: '创建失败',
+        description: formatClientError(error, '创建 API Key 失败，请稍后重试'),
+        type: 'error',
+      })
     } finally {
       setCreateKeyPending(false)
     }
@@ -186,6 +204,12 @@ export function SubsonicSection({
         type: 'success',
       })
       await router.invalidate()
+    } catch (error) {
+      toastManager.add({
+        title: '吊销失败',
+        description: formatClientError(error, '吊销 API Key 失败，请稍后重试'),
+        type: 'error',
+      })
     } finally {
       setRevokeKeyPending(false)
     }
@@ -250,6 +274,7 @@ export function SubsonicSection({
                   自定义应用密码（选填）
                 </FieldLabel>
                 <Input
+                  autoComplete="off"
                   id="subsonic-password"
                   maxLength={64}
                   minLength={8}
@@ -359,7 +384,23 @@ export function SubsonicSection({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {apiKeys.map((item) => (
+              {apiKeys.map((item) => {
+                const isExpired =
+                  !item.revokedAt &&
+                  item.expiresAt != null &&
+                  item.expiresAt <= Date.now()
+                const statusLabel = item.revokedAt
+                  ? '已吊销'
+                  : isExpired
+                    ? '已过期'
+                    : '有效'
+                const dotClass = item.revokedAt
+                  ? 'bg-destructive'
+                  : isExpired
+                    ? 'bg-muted-foreground/50'
+                    : 'bg-success'
+                const isInactive = Boolean(item.revokedAt) || isExpired
+                return (
                 <TableRow key={item.id}>
                   <TableCell className="font-medium">{item.name}</TableCell>
                   <TableCell className="font-mono text-muted-foreground text-xs">
@@ -369,19 +410,16 @@ export function SubsonicSection({
                     <span className="inline-flex items-center gap-1.5 text-xs">
                       <span
                         aria-hidden="true"
-                        className={cn(
-                          'size-1.5 rounded-full',
-                          item.revokedAt ? 'bg-destructive' : 'bg-success',
-                        )}
+                        className={cn('size-1.5 rounded-full', dotClass)}
                       />
                       <span
                         className={
-                          item.revokedAt
+                          isInactive
                             ? 'text-muted-foreground'
                             : 'text-foreground'
                         }
                       >
-                        {item.revokedAt ? '已吊销' : '有效'}
+                        {statusLabel}
                       </span>
                     </span>
                   </TableCell>
@@ -389,7 +427,7 @@ export function SubsonicSection({
                     {formatDateTime(item.lastUsedAt, '从未使用')}
                   </TableCell>
                   <TableCell className="text-end">
-                    {!item.revokedAt && (
+                    {!isInactive && (
                       <Button
                         onClick={() => setRevokeKeyTarget(item)}
                         size="xs"
@@ -402,7 +440,8 @@ export function SubsonicSection({
                     )}
                   </TableCell>
                 </TableRow>
-              ))}
+                )
+              })}
             </TableBody>
           </Table>
         )}

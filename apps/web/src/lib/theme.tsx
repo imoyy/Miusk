@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import type { ReactNode } from 'react'
@@ -54,10 +55,12 @@ function applyThemeClass(resolved: ResolvedTheme): void {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>('system')
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>('light')
+  const initializedRef = useRef(false)
 
   useEffect(() => {
     const stored = readStoredTheme()
     const initialSystem = getSystemTheme()
+    initializedRef.current = true
     setThemeState(stored)
     setSystemTheme(initialSystem)
     applyThemeClass(stored === 'system' ? initialSystem : stored)
@@ -74,6 +77,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const resolvedTheme: ResolvedTheme = theme === 'system' ? systemTheme : theme
 
   useEffect(() => {
+    if (!initializedRef.current) return
     applyThemeClass(resolvedTheme)
   }, [resolvedTheme])
 

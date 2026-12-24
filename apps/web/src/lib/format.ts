@@ -87,3 +87,28 @@ export function parseDeviceLabel(userAgent: string | null | undefined): {
   const title = os ? `${os} · ${browser}` : browser
   return { title, subtitle: ua }
 }
+
+export function formatClientError(error: unknown, fallback: string): string {
+  if (!(error instanceof Error) || !error.message.trim()) {
+    return fallback
+  }
+  const message = error.message.trim()
+  if (/failed to fetch|load failed|networkerror/i.test(message)) {
+    return '网络连接异常，请稍后重试'
+  }
+  // Zod 4 serializes validation errors as a JSON array string.
+  if (message.startsWith('[')) {
+    try {
+      const issues = JSON.parse(message) as unknown
+      if (Array.isArray(issues)) {
+        const first = issues[0]
+        if (first && typeof first === 'object' && 'message' in first && typeof first.message === 'string') {
+          return first.message
+        }
+      }
+    } catch {
+      return fallback
+    }
+  }
+  return message.includes('\n') ? fallback : message
+}

@@ -8,7 +8,6 @@ import com.youmy.config.PathsConfig
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermissions
 import java.security.SecureRandom
 import java.time.Instant
 import java.util.Base64
@@ -65,23 +64,18 @@ class JwtService(
         val secretFile = Path.of(pathsConfig.dataDir).resolve(".jwt-secret").toAbsolutePath().normalize()
         if (Files.exists(secretFile)) {
             val persisted = Files.readString(secretFile, Charsets.UTF_8).trim()
-            if (persisted.isNotEmpty()) {
-                logger.info("Loaded persisted JWT secret from data directory")
-                return persisted
+            if (persisted.isEmpty()) {
+                throw IllegalStateException("Persisted JWT secret at $secretFile is empty")
             }
+            logger.info("Loaded persisted JWT secret from data directory")
+            return persisted
         }
 
         val bytes = ByteArray(32)
         SecureRandom().nextBytes(bytes)
         val generated = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
-        secretFile.parent?.let { Files.createDirectories(it) }
-        Files.writeString(secretFile, generated, Charsets.UTF_8)
-        try {
-            Files.setPosixFilePermissions(secretFile, PosixFilePermissions.fromString("rw-------"))
-        } catch (_: UnsupportedOperationException) {
-            // Non-POSIX filesystem (e.g. Windows)
-        }
+        writePrivateSecretFile(secretFile, generated)
         logger.info("Generated and persisted JWT secret in data directory")
         return generated
     }

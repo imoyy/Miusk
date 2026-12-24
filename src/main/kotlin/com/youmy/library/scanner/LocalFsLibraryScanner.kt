@@ -22,7 +22,8 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
         targetSubPath: String?,
     ): DiscoveryResult = withContext(Dispatchers.IO) {
         val rootPath = Path.of(library.rootUri).toAbsolutePath().normalize()
-        if (!Files.exists(rootPath) || !Files.isDirectory(rootPath)) {
+        val realRoot = runCatching { rootPath.toRealPath() }.getOrNull()
+        if (realRoot == null || !Files.isDirectory(realRoot)) {
             return@withContext DiscoveryResult(
                 rootAccessible = false,
                 files = emptyList(),
@@ -38,10 +39,10 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
         }
 
         val scanStart = if (!targetSubPath.isNullOrBlank()) {
-            val resolved = rootPath.resolve(targetSubPath).normalize()
-            if (!resolved.startsWith(rootPath) || !Files.exists(resolved) ||
-                !resolved.toRealPath().startsWith(rootPath.toRealPath())
-            ) {
+            val resolved = runCatching { realRoot.resolve(targetSubPath).normalize() }.getOrNull()
+            val realTarget = resolved?.takeIf { it.startsWith(realRoot) }
+                ?.let { runCatching { it.toRealPath() }.getOrNull() }
+            if (realTarget == null || !realTarget.startsWith(realRoot) || !Files.exists(realTarget)) {
                 return@withContext DiscoveryResult(
                     rootAccessible = true,
                     files = emptyList(),
@@ -55,15 +56,16 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
                     ),
                 )
             }
-            resolved
+            realTarget
         } else {
-            rootPath
+            realRoot
         }
 
         val targetFile = scanStart.takeIf { Files.isRegularFile(it) }
         val normalizedExts = supportedExtensions.map { it.lowercase() }.toSet()
         val files = mutableListOf<DiscoveredFile>()
         val issues = mutableListOf<DiscoveryIssue>()
+        val failedDirectoryPrefixes = linkedSetOf<String>()
         data class Sidecar(val path: Path, val stamp: String)
         fun sidecar(path: Path, attrs: BasicFileAttributes): Sidecar {
             val name = path.fileName.toString()
@@ -82,7 +84,7 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
                 override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
                     ensureActive()
                     if (targetFile != null && dir != targetFile.parent) return FileVisitResult.SKIP_SUBTREE
-                    if (dir != rootPath && isHidden(dir)) {
+                    if (dir != realRoot && isHidden(dir)) {
                         return FileVisitResult.SKIP_SUBTREE
                     }
                     return FileVisitResult.CONTINUE
@@ -118,8 +120,10 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
 
                 override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
                     if (exc != null) {
+                        val relDir = toRelative(realRoot, dir)
+                        failedDirectoryPrefixes += relDir
                         issues += DiscoveryIssue(
-                            relativePath = toRelative(rootPath, dir),
+                            relativePath = relDir,
                             severity = ScanIssueSeverity.WARN,
                             code = "DIRECTORY_READ_ERROR",
                             message = exc.message ?: "Failed to read directory",
@@ -129,7 +133,7 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
                     val lrcs = dirLrcMap.remove(dir)
                     val audioInDir = dirAudioMap.remove(dir) ?: return FileVisitResult.CONTINUE
                     for ((audioPath, size, mtimeMs) in audioInDir) {
-                        val rel = toRelative(rootPath, audioPath)
+                        val rel = toRelative(realRoot, audioPath)
                         val relDir = rel.substringBeforeLast('/', "")
                         val stem = audioPath.fileName.toString().substringBeforeLast('.').lowercase()
                         ensureActive()
@@ -149,8 +153,10 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
                 }
 
                 override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                    val rel = toRelative(realRoot, file)
+                    failedDirectoryPrefixes += rel
                     issues += DiscoveryIssue(
-                        relativePath = toRelative(rootPath, file),
+                        relativePath = rel,
                         severity = ScanIssueSeverity.WARN,
                         code = "FILE_ACCESS_ERROR",
                         message = exc.message ?: "Failed to access file",
@@ -164,6 +170,7 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
             rootAccessible = true,
             files = files,
             issues = issues,
+            failedDirectoryPrefixes = failedDirectoryPrefixes,
         )
     }
 

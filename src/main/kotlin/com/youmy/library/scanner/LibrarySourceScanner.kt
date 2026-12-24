@@ -27,6 +27,7 @@ data class DiscoveryResult(
     val rootAccessible: Boolean,
     val files: List<DiscoveredFile>,
     val issues: List<DiscoveryIssue>,
+    val failedDirectoryPrefixes: Set<String> = emptySet(),
 )
 
 /**
