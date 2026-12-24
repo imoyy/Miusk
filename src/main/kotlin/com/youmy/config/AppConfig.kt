@@ -4,6 +4,7 @@ import io.ktor.server.config.ApplicationConfig
 
 data class AppConfig(
     val paths: PathsConfig,
+    val http: HttpConfig = HttpConfig(emptyList()),
     val cors: CorsConfig,
     val openApi: OpenApiConfig,
     val database: DatabaseConfig,
@@ -38,6 +39,14 @@ data class AppConfig(
                 dataDir = config.propertyOrNull("miusk.paths.dataDir")?.getString() ?: "./volumes/data",
                 pluginsDir = config.propertyOrNull("miusk.paths.pluginsDir")?.getString() ?: "./volumes/plugins",
                 cacheDir = config.propertyOrNull("miusk.paths.cacheDir")?.getString() ?: "./volumes/cache",
+            ),
+            http = HttpConfig(
+                trustedProxies = config.propertyOrNull("miusk.http.trustedProxies")
+                    ?.getString()
+                    ?.split(',')
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?: emptyList(),
             ),
             cors = CorsConfig(
                 allowedHosts = config.propertyOrNull("miusk.cors.allowedHosts")
@@ -155,6 +164,10 @@ data class PathsConfig(
     val dataDir: String,
     val pluginsDir: String,
     val cacheDir: String,
+)
+
+data class HttpConfig(
+    val trustedProxies: List<String>,
 )
 
 data class CorsConfig(

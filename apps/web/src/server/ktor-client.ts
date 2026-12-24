@@ -1,4 +1,7 @@
+import { getRequestHeader, getRequestIP } from '@tanstack/react-start/server'
 import type { ApiErrorResponse } from '@miusk/shared'
+
+const DEFAULT_TIMEOUT_MS = 15_000
 
 export class KtorApiError extends Error {
   readonly status: number
@@ -31,6 +34,34 @@ export interface KtorFetchOptions {
   body?: unknown
   token?: string | null
   headers?: Record<string, string>
+  timeoutMs?: number
+}
+
+function resolveForwardHeaders(): Record<string, string> {
+  const forwarded: Record<string, string> = {}
+  try {
+    const userAgent = getRequestHeader('user-agent')?.trim()
+    if (userAgent) {
+      forwarded['User-Agent'] = userAgent.slice(0, 255)
+    }
+
+    const existingXff = getRequestHeader('x-forwarded-for')?.trim()
+    const directIp = getRequestIP({ xForwardedFor: false })?.trim()
+    if (existingXff && directIp) {
+      const hops = existingXff.split(',').map((item) => item.trim()).filter(Boolean)
+      if (!hops.includes(directIp)) {
+        hops.push(directIp)
+      }
+      forwarded['X-Forwarded-For'] = hops.join(', ')
+    } else if (existingXff) {
+      forwarded['X-Forwarded-For'] = existingXff
+    } else if (directIp) {
+      forwarded['X-Forwarded-For'] = directIp
+    }
+  } catch {
+    // Ignore when called outside an active HTTP request context.
+  }
+  return forwarded
 }
 
 export async function ktorFetch<T>(
@@ -40,6 +71,7 @@ export async function ktorFetch<T>(
   const url = `${getKtorBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    ...resolveForwardHeaders(),
     ...options.headers,
   }
 
@@ -59,11 +91,13 @@ export async function ktorFetch<T>(
       method: options.method ?? 'GET',
       headers,
       body,
+      signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     })
-  } catch {
+  } catch (err) {
+    console.error('[miusk-web] Backend request failed:', options.method ?? 'GET', path, err)
     throw new KtorApiError(503, {
       code: 'BACKEND_UNAVAILABLE',
-      message: `无法连接到 Miusk 后端服务（${getKtorBaseUrl()}），请确认 Ktor 服务已启动。`,
+      message: '无法连接到 Miusk 后端服务，请确认后端服务正在运行后重试。',
     })
   }
 

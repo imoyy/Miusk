@@ -1,11 +1,11 @@
 package com.youmy.auth
 
+import com.youmy.common.ClientIpResolver
 import com.youmy.common.ValidationException
 import com.youmy.plugins.AUTH_PUBLIC_RATE_LIMIT
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.plugins.origin
 import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -16,7 +16,10 @@ import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 
-fun Route.configureAuthRoutes(authService: AuthService) {
+fun Route.configureAuthRoutes(
+    authService: AuthService,
+    clientIpResolver: ClientIpResolver = ClientIpResolver(emptyList()),
+) {
     route("/api/v1/auth") {
         /**
          * Returns initialization state and whether public user registration is currently enabled.
@@ -34,7 +37,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
              */
             post("/register") {
                 val request = call.receive<RegisterRequest>()
-                val result = authService.register(request, call.toRequestContext())
+                val result = authService.register(request, call.toRequestContext(clientIpResolver))
                 call.respond(
                     status = HttpStatusCode.Created,
                     message = result,
@@ -46,7 +49,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
              */
             post("/login") {
                 val request = call.receive<LoginRequest>()
-                val result = authService.login(request, call.toRequestContext())
+                val result = authService.login(request, call.toRequestContext(clientIpResolver))
                 call.respond(
                     status = HttpStatusCode.OK,
                     message = result,
@@ -58,7 +61,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
              */
             post("/refresh") {
                 val request = call.receive<RefreshTokenRequest>()
-                val result = authService.refresh(request, call.toRequestContext())
+                val result = authService.refresh(request, call.toRequestContext(clientIpResolver))
                 call.respond(
                     status = HttpStatusCode.OK,
                     message = result,
@@ -86,7 +89,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                 val request = call.receive<UpdateProfileRequest>()
                 call.respond(
                     status = HttpStatusCode.OK,
-                    message = authService.updateProfile(principal, request, call.toRequestContext()),
+                    message = authService.updateProfile(principal, request, call.toRequestContext(clientIpResolver)),
                 )
             }
 
@@ -98,7 +101,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                 val request = call.receive<ChangePasswordRequest>()
                 call.respond(
                     status = HttpStatusCode.OK,
-                    message = authService.changePassword(principal, request, call.toRequestContext()),
+                    message = authService.changePassword(principal, request, call.toRequestContext(clientIpResolver)),
                 )
             }
 
@@ -107,7 +110,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
              */
             post("/logout") {
                 val principal = call.currentUser()
-                authService.logout(principal, call.toRequestContext())
+                authService.logout(principal, call.toRequestContext(clientIpResolver))
                 call.respond(
                     status = HttpStatusCode.OK,
                     message = MessageResponse("Logged out"),
@@ -134,7 +137,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                     ?: throw ValidationException("Session id is required")
                 call.respond(
                     status = HttpStatusCode.OK,
-                    message = authService.revokeSession(principal, sessionId, call.toRequestContext()),
+                    message = authService.revokeSession(principal, sessionId, call.toRequestContext(clientIpResolver)),
                 )
             }
 
@@ -145,7 +148,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                 val principal = call.currentUser()
                 call.respond(
                     status = HttpStatusCode.OK,
-                    message = authService.revokeOtherSessions(principal, call.toRequestContext()),
+                    message = authService.revokeOtherSessions(principal, call.toRequestContext(clientIpResolver)),
                 )
             }
 
@@ -168,7 +171,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                 val request = call.receive<SetSubsonicPasswordRequest>()
                 call.respond(
                     status = HttpStatusCode.OK,
-                    message = authService.setSubsonicPassword(principal, request, call.toRequestContext()),
+                    message = authService.setSubsonicPassword(principal, request, call.toRequestContext(clientIpResolver)),
                 )
             }
 
@@ -179,7 +182,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                 val principal = call.currentUser()
                 call.respond(
                     status = HttpStatusCode.OK,
-                    message = authService.clearSubsonicPassword(principal, call.toRequestContext()),
+                    message = authService.clearSubsonicPassword(principal, call.toRequestContext(clientIpResolver)),
                 )
             }
 
@@ -202,7 +205,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                 val request = call.receive<CreateApiKeyRequest>()
                 call.respond(
                     status = HttpStatusCode.Created,
-                    message = authService.createApiKey(principal, request, call.toRequestContext()),
+                    message = authService.createApiKey(principal, request, call.toRequestContext(clientIpResolver)),
                 )
             }
 
@@ -215,7 +218,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                     ?: throw ValidationException("API key id is required")
                 call.respond(
                     status = HttpStatusCode.OK,
-                    message = authService.revokeApiKey(principal, keyId, call.toRequestContext()),
+                    message = authService.revokeApiKey(principal, keyId, call.toRequestContext(clientIpResolver)),
                 )
             }
         }
@@ -242,7 +245,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                     val request = call.receive<AdminCreateUserRequest>()
                     call.respond(
                         status = HttpStatusCode.Created,
-                        message = authService.createUserByAdmin(principal, request, call.toRequestContext()),
+                        message = authService.createUserByAdmin(principal, request, call.toRequestContext(clientIpResolver)),
                     )
                 }
 
@@ -256,7 +259,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                     val request = call.receive<AdminUpdateUserRequest>()
                     call.respond(
                         status = HttpStatusCode.OK,
-                        message = authService.updateUserByAdmin(principal, userId, request, call.toRequestContext()),
+                        message = authService.updateUserByAdmin(principal, userId, request, call.toRequestContext(clientIpResolver)),
                     )
                 }
 
@@ -274,7 +277,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                             principal,
                             userId,
                             request,
-                            call.toRequestContext(),
+                            call.toRequestContext(clientIpResolver),
                         ),
                     )
                 }
@@ -288,7 +291,7 @@ fun Route.configureAuthRoutes(authService: AuthService) {
                         ?: throw ValidationException("User id is required")
                     call.respond(
                         status = HttpStatusCode.OK,
-                        message = authService.deleteUserByAdmin(principal, userId, call.toRequestContext()),
+                        message = authService.deleteUserByAdmin(principal, userId, call.toRequestContext(clientIpResolver)),
                     )
                 }
 
@@ -307,12 +310,8 @@ fun Route.configureAuthRoutes(authService: AuthService) {
     }
 }
 
-private fun ApplicationCall.toRequestContext(): RequestContext {
-    val ip = request.headers["X-Forwarded-For"]
-        ?.substringBefore(',')
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-        ?: request.origin.remoteHost
+private fun ApplicationCall.toRequestContext(clientIpResolver: ClientIpResolver): RequestContext {
+    val ip = clientIpResolver.resolve(this)
     val ua = request.headers[HttpHeaders.UserAgent]?.take(255)
     return RequestContext(ipAddress = ip, userAgent = ua)
 }

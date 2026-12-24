@@ -60,6 +60,13 @@ export function setAuthCookies(
 }
 
 export function clearAuthCookies(): void {
-  deleteCookie(AUTH_COOKIE_NAME, { path: '/' })
-  deleteCookie(REFRESH_COOKIE_NAME, { path: '/' })
+  const secure = shouldUseSecureCookie()
+  const options = {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    path: '/',
+    secure,
+  }
+  deleteCookie(AUTH_COOKIE_NAME, options)
+  deleteCookie(REFRESH_COOKIE_NAME, options)
 }

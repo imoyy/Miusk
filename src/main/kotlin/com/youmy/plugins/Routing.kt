@@ -3,6 +3,7 @@ package com.youmy.plugins
 import com.youmy.auth.AuthService
 import com.youmy.auth.configureAuthRoutes
 import com.youmy.auth.configureSubsonicRoutes
+import com.youmy.common.ClientIpResolver
 import com.youmy.common.HealthResponse
 import com.youmy.config.AppConfig
 import com.youmy.library.LibraryService
@@ -41,7 +42,8 @@ fun Application.configureRouting(
             )
         }
 
-        configureAuthRoutes(authService)
+        val clientIpResolver = ClientIpResolver(config.http.trustedProxies)
+        configureAuthRoutes(authService, clientIpResolver)
         configureLibraryRoutes(libraryService)
         configureSubsonicRoutes()
     }

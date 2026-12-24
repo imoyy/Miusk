@@ -24,9 +24,11 @@ interface SessionRepository {
 
     suspend fun findById(sessionId: String): UserSession?
     suspend fun findByRefreshTokenHash(hash: String): UserSession?
+    suspend fun findByPreviousRefreshTokenHash(hash: String): UserSession?
     suspend fun listActiveByUserId(userId: String, now: Long): List<UserSession>
     suspend fun rotateRefreshToken(
         sessionId: String,
+        expectedOldHash: String,
         newHash: String,
         ipAddress: String?,
         userAgent: String?,
@@ -91,6 +93,13 @@ class ExposedSessionRepository(
             ?.toSession()
     }
 
+    override suspend fun findByPreviousRefreshTokenHash(hash: String): UserSession? = dbManager.dbRead {
+        UserSessionsTable.selectAll()
+            .where { UserSessionsTable.previousRefreshTokenHash eq hash }
+            .firstOrNull()
+            ?.toSession()
+    }
+
     override suspend fun listActiveByUserId(userId: String, now: Long): List<UserSession> = dbManager.dbRead {
         UserSessionsTable.selectAll()
             .where {
@@ -104,6 +113,7 @@ class ExposedSessionRepository(
 
     override suspend fun rotateRefreshToken(
         sessionId: String,
+        expectedOldHash: String,
         newHash: String,
         ipAddress: String?,
         userAgent: String?,
@@ -113,6 +123,7 @@ class ExposedSessionRepository(
         val existing = UserSessionsTable.selectAll()
             .where {
                 (UserSessionsTable.id eq sessionId) and
+                    (UserSessionsTable.refreshTokenHash eq expectedOldHash) and
                     UserSessionsTable.revokedAt.isNull() and
                     (UserSessionsTable.expiresAt greater now)
             }
@@ -122,15 +133,23 @@ class ExposedSessionRepository(
 
         val nextIp = ipAddress?.take(64) ?: existing.ipAddress
         val nextUa = userAgent?.take(255) ?: existing.userAgent
-        UserSessionsTable.update({ UserSessionsTable.id eq sessionId }) {
+        val updated = UserSessionsTable.update({
+            (UserSessionsTable.id eq sessionId) and
+                (UserSessionsTable.refreshTokenHash eq expectedOldHash) and
+                UserSessionsTable.revokedAt.isNull() and
+                (UserSessionsTable.expiresAt greater now)
+        }) {
+            it[UserSessionsTable.previousRefreshTokenHash] = expectedOldHash
             it[UserSessionsTable.refreshTokenHash] = newHash
             it[UserSessionsTable.ipAddress] = nextIp
             it[UserSessionsTable.userAgent] = nextUa
             it[UserSessionsTable.lastUsedAt] = now
             it[UserSessionsTable.expiresAt] = newExpiresAt
         }
+        if (updated != 1) return@dbWrite null
 
         existing.copy(
+            previousRefreshTokenHash = expectedOldHash,
             refreshTokenHash = newHash,
             ipAddress = nextIp,
             userAgent = nextUa,
@@ -171,6 +190,7 @@ class ExposedSessionRepository(
         id = this[UserSessionsTable.id],
         userId = this[UserSessionsTable.userId],
         refreshTokenHash = this[UserSessionsTable.refreshTokenHash],
+        previousRefreshTokenHash = this[UserSessionsTable.previousRefreshTokenHash],
         userAgent = this[UserSessionsTable.userAgent],
         ipAddress = this[UserSessionsTable.ipAddress],
         createdAt = this[UserSessionsTable.createdAt],

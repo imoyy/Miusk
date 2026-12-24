@@ -59,6 +59,7 @@ data class UserSession(
     val id: String,
     val userId: String,
     val refreshTokenHash: String,
+    val previousRefreshTokenHash: String? = null,
     val userAgent: String?,
     val ipAddress: String?,
     val createdAt: Long,

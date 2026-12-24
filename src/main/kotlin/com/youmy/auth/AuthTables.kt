@@ -6,6 +6,7 @@ object UserSessionsTable : Table("user_sessions") {
     val id = varchar("id", 36)
     val userId = varchar("user_id", 36).index()
     val refreshTokenHash = varchar("refresh_token_hash", 64).uniqueIndex()
+    val previousRefreshTokenHash = varchar("previous_refresh_token_hash", 64).nullable().index()
     val userAgent = varchar("user_agent", 255).nullable()
     val ipAddress = varchar("ip_address", 64).nullable()
     val createdAt = long("created_at")

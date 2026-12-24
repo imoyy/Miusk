@@ -27,6 +27,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -34,6 +35,9 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -182,14 +186,6 @@ class AuthLifecycleAndSubsonicTest {
                 }.body<AuthResponse>()
                 assertNotEquals(auth1.refreshToken, refreshed.refreshToken)
 
-                // Old refresh token cannot be replayed
-                val replay = client.post("/api/v1/auth/refresh") {
-                    contentType(ContentType.Application.Json)
-                    setBody(RefreshTokenRequest(refreshToken = auth1.refreshToken))
-                }
-                assertEquals(HttpStatusCode.Unauthorized, replay.status)
-                assertEquals("INVALID_REFRESH_TOKEN", replay.body<ApiErrorResponse>().code)
-
                 // Active sessions shows 2 devices
                 val sessions = client.get("/api/v1/auth/sessions") {
                     bearerAuth(refreshed.accessToken)
@@ -197,9 +193,27 @@ class AuthLifecycleAndSubsonicTest {
                 assertEquals(2, sessions.size)
                 assertEquals(1, sessions.count { it.isCurrent })
 
+                // Replaying an already-rotated refresh token must fail AND revoke the rotated session
+                val replay = client.post("/api/v1/auth/refresh") {
+                    contentType(ContentType.Application.Json)
+                    setBody(RefreshTokenRequest(refreshToken = auth1.refreshToken))
+                }
+                assertEquals(HttpStatusCode.Unauthorized, replay.status)
+                assertEquals("INVALID_REFRESH_TOKEN", replay.body<ApiErrorResponse>().code)
+                assertEquals(
+                    HttpStatusCode.Unauthorized,
+                    client.get("/api/v1/auth/me") { bearerAuth(refreshed.accessToken) }.status,
+                )
+
+                // Re-authenticate device 1 to continue verifying revoke-others and password change
+                val reLoginAfterReplay = client.post("/api/v1/auth/login") {
+                    contentType(ContentType.Application.Json)
+                    setBody(LoginRequest(username = "alice", password = "AlicePassword123"))
+                }.body<AuthResponse>()
+
                 // Revoke other sessions kicks auth2 immediately
                 val revokeOthers = client.post("/api/v1/auth/sessions/revoke-others") {
-                    bearerAuth(refreshed.accessToken)
+                    bearerAuth(reLoginAfterReplay.accessToken)
                 }.body<RevokeSessionsResponse>()
                 assertEquals(1, revokeOthers.revokedCount)
                 assertEquals(
@@ -209,7 +223,7 @@ class AuthLifecycleAndSubsonicTest {
 
                 // Change password invalidates previous access token and returns fresh session
                 val afterChange = client.post("/api/v1/auth/change-password") {
-                    bearerAuth(refreshed.accessToken)
+                    bearerAuth(reLoginAfterReplay.accessToken)
                     contentType(ContentType.Application.Json)
                     setBody(
                         ChangePasswordRequest(
@@ -220,7 +234,7 @@ class AuthLifecycleAndSubsonicTest {
                 }.body<AuthResponse>()
                 assertEquals(
                     HttpStatusCode.Unauthorized,
-                    client.get("/api/v1/auth/me") { bearerAuth(refreshed.accessToken) }.status,
+                    client.get("/api/v1/auth/me") { bearerAuth(reLoginAfterReplay.accessToken) }.status,
                 )
                 assertEquals(
                     HttpStatusCode.OK,
@@ -401,6 +415,117 @@ class AuthLifecycleAndSubsonicTest {
                 val auth = res.body<AuthResponse>()
                 assertEquals(UserRole.ADMIN, auth.user.role)
                 assertFalse(auth.user.hasSubsonicPassword)
+            }
+        }
+
+    @Test
+    fun `concurrent refresh token rotation allows only one winner and reuse revokes session`() =
+        withTempDataDir { dataDir ->
+            testMiuskApplication(dataDir) {
+                val client = jsonClient()
+                val adminAuth = client.post("/api/v1/auth/register") {
+                    contentType(ContentType.Application.Json)
+                    setBody(RegisterRequest(username = "raceAdmin", password = "StrongPassword123"))
+                }.body<AuthResponse>()
+
+                val results = coroutineScope {
+                    (1..4).map {
+                        async {
+                            client.post("/api/v1/auth/refresh") {
+                                contentType(ContentType.Application.Json)
+                                setBody(RefreshTokenRequest(adminAuth.refreshToken))
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val winners = results.filter { it.status == HttpStatusCode.OK }
+                val losers = results.filter { it.status == HttpStatusCode.Unauthorized }
+                assertEquals(1, winners.size)
+                assertEquals(3, losers.size)
+
+                val winnerAuth = winners.single().body<AuthResponse>()
+                // Losers carrying the already-rotated token trigger reuse detection and revoke the session.
+                assertEquals(
+                    HttpStatusCode.Unauthorized,
+                    client.get("/api/v1/auth/me") { bearerAuth(winnerAuth.accessToken) }.status,
+                )
+
+                val replayRes = client.post("/api/v1/auth/refresh") {
+                    contentType(ContentType.Application.Json)
+                    setBody(RefreshTokenRequest(adminAuth.refreshToken))
+                }
+                assertEquals(HttpStatusCode.Unauthorized, replayRes.status)
+
+                val freshLogin = client.post("/api/v1/auth/login") {
+                    contentType(ContentType.Application.Json)
+                    setBody(LoginRequest(username = "raceAdmin", password = "StrongPassword123"))
+                }.body<AuthResponse>()
+                val logs = client.get("/api/v1/admin/audit-logs?limit=50") {
+                    bearerAuth(freshLogin.accessToken)
+                }.body<AuditLogListResponse>().logs
+                assertTrue(logs.any { it.eventType == "TOKEN_REUSE_DETECTED" && !it.success })
+            }
+        }
+
+    @Test
+    fun `rate limiting ignores spoofed X-Forwarded-For unless proxy is trusted`() =
+        withTempDataDir { untrustedDir ->
+            testMiuskApplication(
+                dataDir = untrustedDir,
+                overrides = mapOf(
+                    "miusk.auth.rateLimitEnabled" to "true",
+                    "miusk.auth.rateLimitMaxRequests" to "2",
+                    "miusk.auth.rateLimitWindowSeconds" to "60",
+                ),
+            ) {
+                val client = jsonClient()
+                val statuses = (1..3).map { idx ->
+                    client.post("/api/v1/auth/login") {
+                        header("X-Forwarded-For", "198.51.100.$idx")
+                        contentType(ContentType.Application.Json)
+                        setBody(LoginRequest(username = "nobody", password = "WrongPassword123"))
+                    }.status
+                }
+                assertEquals(
+                    listOf(HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests),
+                    statuses,
+                )
+            }
+        }
+
+    @Test
+    fun `rate limiting uses rightmost untrusted X-Forwarded-For hop when proxy is trusted`() =
+        withTempDataDir { trustedDir ->
+            testMiuskApplication(
+                dataDir = trustedDir,
+                overrides = mapOf(
+                    "miusk.auth.rateLimitEnabled" to "true",
+                    "miusk.auth.rateLimitMaxRequests" to "2",
+                    "miusk.auth.rateLimitWindowSeconds" to "60",
+                    "miusk.http.trustedProxies" to "localhost,127.0.0.1,::1,10.0.0.0/8",
+                ),
+            ) {
+                val client = jsonClient()
+                // Same untrusted right-most client (203.0.113.10) with spoofed leftmost IPs shares one bucket.
+                val statuses = (1..3).map { idx ->
+                    client.post("/api/v1/auth/login") {
+                        header("X-Forwarded-For", "198.51.100.$idx, 203.0.113.10, 10.0.0.5")
+                        contentType(ContentType.Application.Json)
+                        setBody(LoginRequest(username = "nobody", password = "WrongPassword123"))
+                    }.status
+                }
+                assertEquals(
+                    listOf(HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests),
+                    statuses,
+                )
+
+                // A distinct real client IP gets its own independent bucket.
+                val otherClientStatus = client.post("/api/v1/auth/login") {
+                    header("X-Forwarded-For", "203.0.113.20, 10.0.0.5")
+                    contentType(ContentType.Application.Json)
+                    setBody(LoginRequest(username = "nobody", password = "WrongPassword123"))
+                }.status
+                assertEquals(HttpStatusCode.Unauthorized, otherClientStatus)
             }
         }
 }

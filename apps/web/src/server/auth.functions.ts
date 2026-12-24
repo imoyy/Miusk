@@ -118,13 +118,45 @@ export type ApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; error: ApiErrorResponse }
 
+const REFRESH_GRACE_MS = 5_000
+const MAX_RECENT_REFRESH_ENTRIES = 1_000
+
+type RefreshOutcome =
+  | { status: 'ok'; response: AuthResponse }
+  | { status: 'invalid' }
+  | { status: 'unavailable' }
+
+const inFlightRefreshes = new Map<string, Promise<RefreshOutcome>>()
+const recentRefreshes = new Map<string, { response: AuthResponse; expiresAt: number }>()
+
+async function hashRefreshTokenKey(token: string): Promise<string> {
+  const bytes = new TextEncoder().encode(token)
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function pruneRecentRefreshes(now: number): void {
+  if (recentRefreshes.size === 0) return
+  for (const [key, entry] of recentRefreshes) {
+    if (entry.expiresAt <= now) {
+      recentRefreshes.delete(key)
+    }
+  }
+  while (recentRefreshes.size > MAX_RECENT_REFRESH_ENTRIES) {
+    const oldestKey = recentRefreshes.keys().next().value
+    if (oldestKey === undefined) break
+    recentRefreshes.delete(oldestKey)
+  }
+}
+
 function toApiError(error: unknown): ApiErrorResponse {
   if (error instanceof KtorApiError) {
     return error.toApiError()
   }
+  console.error('[miusk-web] Unexpected server function error:', error)
   return {
-    code: 'INTERNAL_ERROR',
-    message: error instanceof Error ? error.message : '未知错误',
+    code: 'INTERNAL_SERVER_ERROR',
+    message: '服务端发生内部错误，请稍后重试',
   }
 }
 
@@ -141,28 +173,62 @@ async function tryRefreshSession(): Promise<string | null> {
   const refreshToken = getRefreshToken()
   if (!refreshToken) return null
 
-  try {
-    const refreshed = await ktorFetch<AuthResponse>('/api/v1/auth/refresh', {
-      method: 'POST',
-      body: { refreshToken },
-    })
-    storeAuthSession(refreshed)
-    return refreshed.accessToken
-  } catch (error) {
-    if (error instanceof KtorApiError && (error.status === 401 || error.status === 403)) {
-      clearAuthCookies()
-    }
-    return null
+  const now = Date.now()
+  pruneRecentRefreshes(now)
+  const key = await hashRefreshTokenKey(refreshToken)
+
+  // Reuse a just-completed rotation for concurrent requests carrying the same prior cookie.
+  const cached = recentRefreshes.get(key)
+  if (cached && cached.expiresAt > now) {
+    storeAuthSession(cached.response)
+    return cached.response.accessToken
   }
+
+  let pending = inFlightRefreshes.get(key)
+  if (!pending) {
+    pending = (async (): Promise<RefreshOutcome> => {
+      try {
+        const refreshed = await ktorFetch<AuthResponse>('/api/v1/auth/refresh', {
+          method: 'POST',
+          body: { refreshToken },
+        })
+        recentRefreshes.set(key, {
+          response: refreshed,
+          expiresAt: Date.now() + REFRESH_GRACE_MS,
+        })
+        return { status: 'ok', response: refreshed }
+      } catch (error) {
+        if (error instanceof KtorApiError && (error.status === 401 || error.status === 403)) {
+          return { status: 'invalid' }
+        }
+        return { status: 'unavailable' }
+      } finally {
+        inFlightRefreshes.delete(key)
+      }
+    })()
+    inFlightRefreshes.set(key, pending)
+  }
+
+  const outcome = await pending
+  if (outcome.status === 'ok') {
+    storeAuthSession(outcome.response)
+    return outcome.response.accessToken
+  }
+  if (outcome.status === 'invalid') {
+    clearAuthCookies()
+  }
+  return null
 }
 
 async function authenticatedKtorFetch<T>(
   path: string,
   options: Omit<KtorFetchOptions, 'token'> = {},
 ): Promise<T> {
+  let didRefresh = false
   let token = getAuthToken()
   if (!token) {
     token = (await tryRefreshSession()) ?? undefined
+    didRefresh = true
   }
   if (!token) {
     throw new KtorApiError(401, {
@@ -174,12 +240,17 @@ async function authenticatedKtorFetch<T>(
   try {
     return await ktorFetch<T>(path, { ...options, token })
   } catch (error) {
-    if (error instanceof KtorApiError && error.status === 401) {
+    // Only retry on genuine access-token expiry (UNAUTHORIZED), never on credential errors like INVALID_CREDENTIALS.
+    if (
+      !didRefresh &&
+      error instanceof KtorApiError &&
+      error.status === 401 &&
+      error.code === 'UNAUTHORIZED'
+    ) {
       const refreshedToken = await tryRefreshSession()
       if (refreshedToken) {
         return await ktorFetch<T>(path, { ...options, token: refreshedToken })
       }
-      clearAuthCookies()
     }
     throw error
   }

@@ -30,6 +30,9 @@ internal fun testMiuskApplication(
 ) = testApplication {
     val baseProps = mutableMapOf(
         "miusk.paths.dataDir" to dataDir.toAbsolutePath().toString(),
+        "miusk.paths.musicDir" to dataDir.resolve("music").toAbsolutePath().toString(),
+        "miusk.paths.cacheDir" to dataDir.resolve("cache").toAbsolutePath().toString(),
+        "miusk.paths.pluginsDir" to dataDir.resolve("plugins").toAbsolutePath().toString(),
         "miusk.auth.jwtSecret" to TEST_JWT_SECRET,
         "miusk.auth.bcryptCost" to "4",
         "miusk.auth.rateLimitEnabled" to "false",

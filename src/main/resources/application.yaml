@@ -12,6 +12,8 @@ miusk:
     dataDir: "$MIUSK_DATA_DIR:./volumes/data"
     pluginsDir: "$MIUSK_PLUGINS_DIR:./volumes/plugins"
     cacheDir: "$MIUSK_CACHE_DIR:./volumes/cache"
+  http:
+    trustedProxies: "$MIUSK_TRUSTED_PROXIES:"
   cors:
     allowedHosts: "$MIUSK_CORS_ALLOWED_HOSTS:*"
     allowCredentials: "$MIUSK_CORS_ALLOW_CREDENTIALS:false"

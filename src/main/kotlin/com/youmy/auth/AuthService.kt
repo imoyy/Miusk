@@ -153,13 +153,30 @@ class AuthService(
         }
 
         val hash = TokenCrypto.sha256Hex(rawRefresh)
+        val now = System.currentTimeMillis()
         val session = sessionRepository.findByRefreshTokenHash(hash)
-            ?: throw UnauthorizedException(
+        if (session == null) {
+            val reusedSession = sessionRepository.findByPreviousRefreshTokenHash(hash)
+            if (reusedSession != null) {
+                sessionRepository.revokeById(reusedSession.id, reusedSession.userId, now)
+                val reusedUser = userRepository.findById(reusedSession.userId)
+                auditLogRepository.record(
+                    eventType = "TOKEN_REUSE_DETECTED",
+                    actorUserId = reusedSession.userId,
+                    actorUsername = reusedUser?.username,
+                    targetUserId = reusedSession.userId,
+                    targetUsername = reusedUser?.username,
+                    context = context,
+                    success = false,
+                    detail = "session=${reusedSession.id}",
+                )
+            }
+            throw UnauthorizedException(
                 message = "Invalid or expired refresh token",
                 code = "INVALID_REFRESH_TOKEN",
             )
+        }
 
-        val now = System.currentTimeMillis()
         if (session.revokedAt != null || session.expiresAt <= now) {
             throw UnauthorizedException(
                 message = "Invalid or expired refresh token",
@@ -184,6 +201,7 @@ class AuthService(
         val newExpiresAt = now + authConfig.refreshTokenTtlSeconds * 1000L
         val rotated = sessionRepository.rotateRefreshToken(
             sessionId = session.id,
+            expectedOldHash = hash,
             newHash = TokenCrypto.sha256Hex(newRawRefresh),
             ipAddress = context.ipAddress,
             userAgent = context.userAgent,
