@@ -77,6 +77,7 @@ object TracksTable : Table("tracks") {
 
     val fileSize = long("file_size").default(0L)
     val fileMtimeMs = long("file_mtime_ms").default(0L)
+    val sidecarStamp = text("sidecar_stamp").nullable()
     val fileQuickHash = varchar("file_quick_hash", 64).nullable().index()
     val missingSince = long("missing_since").nullable().index()
 

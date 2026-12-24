@@ -4,6 +4,7 @@ import com.youmy.db.DatabaseManager
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -41,6 +42,17 @@ interface ScanJobRepository {
 class ExposedScanJobRepository(
     private val db: DatabaseManager,
 ) : ScanJobRepository {
+    suspend fun recoverInterruptedJobs() {
+        db.dbWrite {
+            val unfinished = listOf(ScanStatus.QUEUED.name, ScanStatus.RUNNING.name)
+            ScanJobsTable.update({ ScanJobsTable.status inList unfinished }) {
+                it[status] = ScanStatus.FAILED.name
+                it[finishedAt] = System.currentTimeMillis()
+                it[errorMessage] = "Scan interrupted by server restart"
+            }
+        }
+    }
+
     override suspend fun createJob(
         libraryId: String?,
         scanType: ScanType,

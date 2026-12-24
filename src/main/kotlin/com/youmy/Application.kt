@@ -72,7 +72,6 @@ fun Application.module() {
         catalogRepository = libraryCatalogRepository,
         scanJobRepository = scanJobRepository,
         artworkStore = artworkStore,
-        searchIndex = searchIndex,
         fileLockManager = fileLockManager,
         eventBus = scanEventBus,
     )
@@ -88,6 +87,7 @@ fun Application.module() {
         fileLockManager = fileLockManager,
     )
     runBlocking {
+        scanJobRepository.recoverInterruptedJobs()
         searchIndex.initSchema()
         libraryRepository.ensureDefaultLocalLibrary(appConfig.paths.musicDir)
     }

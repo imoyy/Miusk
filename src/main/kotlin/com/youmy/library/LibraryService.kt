@@ -146,10 +146,7 @@ class LibraryService(
         if (scannerEngine.isScanning(libraryId)) {
             throw ConflictException("Cannot delete library while a scan is in progress", "SCAN_IN_PROGRESS")
         }
-        val deletedTrackIds = catalogRepository.deleteLibraryCatalog(libraryId)
-        if (deletedTrackIds.isNotEmpty()) {
-            searchIndex.removeEntities(SearchEntityType.TRACK, deletedTrackIds)
-        }
+        catalogRepository.deleteLibraryCatalog(libraryId)
         libraryRepository.deleteById(libraryId)
     }
 
@@ -160,15 +157,20 @@ class LibraryService(
     ): ScanJobResponse {
         libraryRepository.findById(libraryId)
             ?: throw NotFoundApiException("Library not found", "LIBRARY_NOT_FOUND")
-        if (request.scanType == ScanType.TARGET_PATH && request.targetSubPath.isNullOrBlank()) {
-            throw ValidationException("targetSubPath is required when scanType is TARGET_PATH")
+        val target = request.targetSubPath?.trim()?.takeIf { it.isNotEmpty() }
+        if (request.scanType == ScanType.TARGET_PATH) {
+            if (target == null || Path.of(target).isAbsolute || Path.of(target).normalize().startsWith("..")) {
+                throw ValidationException("TARGET_PATH requires a relative path inside the library")
+            }
+        } else if (target != null) {
+            throw ValidationException("targetSubPath is only valid for TARGET_PATH scans")
         }
         return try {
             scannerEngine.triggerScan(
                 libraryId = libraryId,
                 scanType = request.scanType,
                 triggerByUserId = principal.userId,
-                targetSubPath = request.targetSubPath?.trim()?.takeIf { it.isNotEmpty() },
+                targetSubPath = target,
             ).toResponse()
         } catch (ex: IllegalStateException) {
             throw ConflictException(ex.message ?: "Scan already running for this library", "SCAN_ALREADY_RUNNING")
@@ -303,6 +305,8 @@ class LibraryService(
 
     suspend fun listGenres(): GenreListResponse =
         GenreListResponse(genres = catalogRepository.listGenres().map { it.toResponse() })
+
+    suspend fun rebuildSearchIndex() = searchIndex.rebuild()
 
     suspend fun search(query: String, entityType: SearchEntityType?, limit: Int): SearchResponse {
         val trimmed = query.trim()

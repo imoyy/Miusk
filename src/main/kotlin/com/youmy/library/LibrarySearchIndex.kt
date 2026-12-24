@@ -7,80 +7,82 @@ import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.sql.Types
 
 interface LibrarySearchIndex {
     suspend fun initSchema()
-    suspend fun upsertDocuments(documents: List<SearchDocument>)
-    suspend fun removeEntities(entityType: SearchEntityType, entityIds: List<String>)
+    suspend fun rebuild()
     suspend fun search(query: String, entityType: SearchEntityType? = null, limit: Int = 50): List<SearchHit>
+}
+
+// Both the rebuild and incremental writes project the same committed catalog fields.
+// A null id set is reserved for a full rebuild after clearing the index.
+internal fun JdbcTransaction.syncSearchIndex(type: SearchEntityType, ids: Collection<String>? = null) {
+    if (ids != null && ids.isEmpty()) return
+    val source = when (type) {
+        SearchEntityType.ARTIST -> "SELECT id, name, '', name || ' ' || sort_name FROM artists"
+        SearchEntityType.ALBUM -> """
+            SELECT id, title, display_artist, title || ' ' || sort_title || ' ' || display_artist
+            FROM albums
+        """.trimIndent()
+        SearchEntityType.TRACK -> """
+            SELECT id, title, display_artist, title || ' ' || sort_title || ' ' || display_artist
+                || ' ' || COALESCE(display_album_artist, '') || ' ' || COALESCE((
+                    SELECT title FROM albums WHERE albums.id = tracks.album_id
+                ), '')
+            FROM tracks WHERE missing_since IS NULL
+        """.trimIndent()
+    }
+    val insert = """
+        INSERT INTO library_search_fts(entity_type, entity_id, title, subtitle, search_text)
+        SELECT '${type.name}', * FROM ($source) AS documents
+    """.trimIndent()
+    if (ids == null) {
+        exec(insert)
+        return
+    }
+    val conn = connection.connection as java.sql.Connection
+    for (chunk in ids.chunked(500)) {
+        val placeholders = chunk.joinToString(",") { "?" }
+        val delete = "DELETE FROM library_search_fts WHERE entity_type = '${type.name}' AND entity_id IN ($placeholders)"
+        for (sql in listOf(delete, "$insert WHERE id IN ($placeholders)")) {
+            conn.prepareStatement(sql).use { statement ->
+                chunk.forEachIndexed { index, id -> statement.setString(index + 1, id) }
+                statement.executeUpdate()
+            }
+        }
+    }
 }
 
 class SqliteFts5SearchIndex(
     private val db: DatabaseManager,
 ) : LibrarySearchIndex {
     override suspend fun initSchema() {
-        db.dbWrite {
-            exec(
-                """
-                CREATE VIRTUAL TABLE IF NOT EXISTS library_search_fts USING fts5(
-                    entity_type UNINDEXED,
-                    entity_id UNINDEXED,
-                    title,
-                    subtitle,
-                    search_text,
-                    tokenize='trigram'
-                )
-                """.trimIndent(),
+        db.dbWrite { createIndexTable() }
+    }
+
+    private fun JdbcTransaction.createIndexTable() {
+        exec(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS library_search_fts USING fts5(
+                entity_type UNINDEXED,
+                entity_id UNINDEXED,
+                title,
+                subtitle,
+                search_text,
+                tokenize='trigram'
             )
-        }
+            """.trimIndent(),
+        )
     }
 
-    override suspend fun upsertDocuments(documents: List<SearchDocument>) {
-        if (documents.isEmpty()) return
+    override suspend fun rebuild() {
         db.dbWrite {
-            val conn = connection.connection as java.sql.Connection
-            conn.prepareStatement(
-                "DELETE FROM library_search_fts WHERE entity_type = ? AND entity_id = ?",
-            ).use { del ->
-                for (doc in documents) {
-                    del.setString(1, doc.entityType.name)
-                    del.setString(2, doc.entityId)
-                    del.addBatch()
-                }
-                del.executeBatch()
-            }
-            conn.prepareStatement(
-                "INSERT INTO library_search_fts(entity_type, entity_id, title, subtitle, search_text) VALUES (?, ?, ?, ?, ?)",
-            ).use { ins ->
-                for (doc in documents) {
-                    ins.setString(1, doc.entityType.name)
-                    ins.setString(2, doc.entityId)
-                    ins.setString(3, doc.title)
-                    ins.setString(4, doc.subtitle)
-                    ins.setString(5, doc.searchText)
-                    ins.addBatch()
-                }
-                ins.executeBatch()
-            }
-        }
-    }
-
-    override suspend fun removeEntities(entityType: SearchEntityType, entityIds: List<String>) {
-        if (entityIds.isEmpty()) return
-        db.dbWrite {
-            val conn = connection.connection as java.sql.Connection
-            conn.prepareStatement(
-                "DELETE FROM library_search_fts WHERE entity_type = ? AND entity_id = ?",
-            ).use { del ->
-                for (id in entityIds) {
-                    del.setString(1, entityType.name)
-                    del.setString(2, id)
-                    del.addBatch()
-                }
-                del.executeBatch()
-            }
+            createIndexTable()
+            exec("DELETE FROM library_search_fts")
+            for (type in SearchEntityType.entries) syncSearchIndex(type)
         }
     }
 
@@ -148,8 +150,7 @@ class SqlLikeSearchIndex(
     private val db: DatabaseManager,
 ) : LibrarySearchIndex {
     override suspend fun initSchema() = Unit
-    override suspend fun upsertDocuments(documents: List<SearchDocument>) = Unit
-    override suspend fun removeEntities(entityType: SearchEntityType, entityIds: List<String>) = Unit
+    override suspend fun rebuild() = Unit
 
     override suspend fun search(query: String, entityType: SearchEntityType?, limit: Int): List<SearchHit> {
         val trimmed = query.trim()

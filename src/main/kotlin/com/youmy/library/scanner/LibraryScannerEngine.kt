@@ -6,7 +6,6 @@ import com.youmy.library.ArtworkSourceType
 import com.youmy.library.ArtworkStore
 import com.youmy.library.LibraryCatalogRepository
 import com.youmy.library.LibraryRepository
-import com.youmy.library.LibrarySearchIndex
 import com.youmy.library.LibrarySettingsRepository
 import com.youmy.library.LibrarySourceType
 import com.youmy.library.LyricsSourceType
@@ -23,8 +22,6 @@ import com.youmy.library.ScanPhase
 import com.youmy.library.ScanProgressEvent
 import com.youmy.library.ScanStatus
 import com.youmy.library.ScanType
-import com.youmy.library.SearchEntityType
-import com.youmy.library.TrackSnapshot
 import com.youmy.library.WritebackStatus
 import com.youmy.tagger.AudioMetadataReader
 import com.youmy.tagger.CreditRole
@@ -33,13 +30,18 @@ import com.youmy.tagger.PictureType
 import com.youmy.tagger.ReadOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -62,7 +64,6 @@ class LibraryScannerEngine(
     private val catalogRepository: LibraryCatalogRepository,
     private val scanJobRepository: ScanJobRepository,
     private val artworkStore: ArtworkStore,
-    private val searchIndex: LibrarySearchIndex,
     private val fileLockManager: AudioFileLockManager,
     private val eventBus: ScanEventBus,
     private val tagger: AudioMetadataReader = MiuskTagger,
@@ -71,7 +72,8 @@ class LibraryScannerEngine(
     ),
 ) : AutoCloseable {
     private val logger = LoggerFactory.getLogger(LibraryScannerEngine::class.java)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val supervisor = SupervisorJob()
+    private val scope = CoroutineScope(supervisor + Dispatchers.IO)
     private val launchMutex = Mutex()
     private val activeJobs = ConcurrentHashMap<String, Job>()
 
@@ -81,38 +83,40 @@ class LibraryScannerEngine(
         triggerByUserId: String? = null,
         targetSubPath: String? = null,
     ): ScanJobRecord = launchMutex.withLock {
-        val existing = activeJobs[libraryId]
-        if (existing != null && existing.isActive) {
+        check(supervisor.isActive) { "Scanner is shutting down" }
+        require((scanType == ScanType.TARGET_PATH) == !targetSubPath.isNullOrBlank())
+        if (isScanning(libraryId)) {
             throw IllegalStateException("A scan is already running for library $libraryId")
         }
 
         val library = libraryRepository.findById(libraryId)
             ?: throw IllegalArgumentException("Library not found: $libraryId")
-        val jobRecord = scanJobRepository.createJob(
-            libraryId = libraryId,
-            scanType = scanType,
-            triggerByUserId = triggerByUserId,
-        )
-
-        val job = scope.launch {
-            runScan(jobRecord, library, scanType, targetSubPath)
+        // Once queued, the scan belongs to the service even if the HTTP request disconnects.
+        withContext(NonCancellable) {
+            val record = scanJobRepository.createJob(libraryId, scanType, triggerByUserId)
+            // Enter the cancellation handler before exposing the job for cancellation.
+            val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                runScan(record, library, scanType, targetSubPath)
+            }
+            activeJobs[libraryId] = job
+            job.invokeOnCompletion { activeJobs.remove(libraryId, job) }
+            record
         }
-        activeJobs[libraryId] = job
-        job.invokeOnCompletion { activeJobs.remove(libraryId, job) }
-        jobRecord
     }
 
-    fun cancelScan(libraryId: String): Boolean {
-        val job = activeJobs[libraryId] ?: return false
-        job.cancel(CancellationException("Scan cancelled by request"))
+    suspend fun cancelScan(libraryId: String): Boolean {
+        val job = launchMutex.withLock { activeJobs[libraryId] } ?: return false
+        job.cancelAndJoin()
         return true
     }
 
     fun isScanning(libraryId: String): Boolean =
-        activeJobs[libraryId]?.isActive == true
+        activeJobs[libraryId]?.isCompleted == false
 
     override fun close() {
-        scope.cancel()
+        runBlocking {
+            launchMutex.withLock { supervisor.cancelAndJoin() }
+        }
     }
 
     private suspend fun runScan(
@@ -219,12 +223,14 @@ class LibraryScannerEngine(
             val clearMissingIds = mutableListOf<String>()
 
             for (file in discovery.files) {
+                currentCoroutineContext().ensureActive()
                 seenPaths += file.relativePath
                 val snap = snapshots[file.relativePath]
                 if (scanType != ScanType.FULL &&
                     snap != null &&
                     snap.fileSize == file.size &&
-                    snap.fileMtimeMs == file.mtimeMs
+                    snap.fileMtimeMs == file.mtimeMs &&
+                    snap.sidecarStamp == file.sidecarStamp
                 ) {
                     unchangedCount.incrementAndGet()
                     scannedFiles.incrementAndGet()
@@ -241,7 +247,8 @@ class LibraryScannerEngine(
             }
 
             // Stage 2b: Detect moved/renamed files via quick hash (only for full/incremental non-empty scans).
-            val vanishedSnapshots = if (scanType != ScanType.TARGET_PATH) {
+            // An incomplete traversal cannot establish that unseen files disappeared.
+            val vanishedSnapshots = if (targetSubPath == null && discovery.issues.isEmpty()) {
                 snapshots.values.filter { it.relativePath !in seenPaths }
             } else {
                 emptyList()
@@ -250,9 +257,11 @@ class LibraryScannerEngine(
                 .filter { !it.fileQuickHash.isNullOrBlank() }
                 .groupBy { it.fileQuickHash!! }
             val matchedVanishedIds = mutableSetOf<String>()
-            val filteredToParse = mutableListOf<Pair<DiscoveredFile, Pair<String?, String?>>>() // file -> (existingId, quickHash)
+            val filteredToParse =
+                mutableListOf<Pair<DiscoveredFile, Pair<String?, String?>>>() // file -> (existingId, quickHash)
 
             for ((file, existingId) in toParse) {
+                currentCoroutineContext().ensureActive()
                 if (existingId == null && vanishedByHash.isNotEmpty()) {
                     val quickHash = computeQuickHashSafe(file.absolutePath, file.size)
                     val candidates = quickHash?.let { vanishedByHash[it] }
@@ -263,15 +272,8 @@ class LibraryScannerEngine(
                     }
                     if (uniqueMatch != null) {
                         matchedVanishedIds += uniqueMatch.id
-                        catalogRepository.relocateTrack(
-                            trackId = uniqueMatch.id,
-                            newRelativePath = file.relativePath,
-                            newDirectoryPath = file.directoryPath,
-                            fileSize = file.size,
-                            fileMtimeMs = file.mtimeMs,
-                        )
-                        updatedCount.incrementAndGet()
-                        scannedFiles.incrementAndGet()
+                        // Preserve identity but resolve the new directory's cover and lyrics.
+                        filteredToParse += file to (uniqueMatch.id to quickHash)
                         continue
                     }
                     filteredToParse += file to (null to quickHash)
@@ -283,7 +285,8 @@ class LibraryScannerEngine(
             // Stage 3 & 4: Bounded worker pool parses metadata and feeds micro-batch writer.
             emit(ScanPhase.PARSING, ScanStatus.RUNNING)
             val sidecarCoverIdCache = ConcurrentHashMap<Path, String>()
-            val workChannel = Channel<Pair<DiscoveredFile, Pair<String?, String?>>>(capacity = libraryConfig.scanConcurrency * 4)
+            val workChannel =
+                Channel<Pair<DiscoveredFile, Pair<String?, String?>>>(capacity = libraryConfig.scanConcurrency * 4)
             val resultChannel = Channel<WorkerOutcome>(capacity = libraryConfig.scanBatchSize * 2)
 
             coroutineScope {
@@ -321,9 +324,6 @@ class LibraryScannerEngine(
                             val res = catalogRepository.upsertTrackBatch(libraryId, trackBatch)
                             addedCount.addAndGet(res.addedTrackIds.size)
                             updatedCount.addAndGet(res.updatedTrackIds.size)
-                            if (res.searchDocs.isNotEmpty()) {
-                                searchIndex.upsertDocuments(res.searchDocs)
-                            }
                             trackBatch.clear()
                         }
                         if (issueBatch.isNotEmpty()) {
@@ -339,6 +339,7 @@ class LibraryScannerEngine(
                                 trackBatch += outcome.track
                                 issueBatch += outcome.warnings
                             }
+
                             is WorkerOutcome.Failure -> {
                                 errorCount.incrementAndGet()
                                 issueBatch += outcome.issue
@@ -387,10 +388,7 @@ class LibraryScannerEngine(
                     catalogRepository.markTracksMissing(stillVanishedIds, now)
                     missingCount.set(stillVanishedIds.size)
                     val graceMs = libraryConfig.missingGraceHours.toLong() * 3_600_000L
-                    val purgedIds = catalogRepository.purgeExpiredMissingTracks(libraryId, now - graceMs)
-                    if (purgedIds.isNotEmpty()) {
-                        searchIndex.removeEntities(SearchEntityType.TRACK, purgedIds)
-                    }
+                    catalogRepository.purgeExpiredMissingTracks(libraryId, now - graceMs)
                 }
             }
 
@@ -420,21 +418,23 @@ class LibraryScannerEngine(
                 errorCount.get(),
             )
         } catch (_: CancellationException) {
-            val now = System.currentTimeMillis()
-            scanJobRepository.updateProgress(
-                jobId = jobId,
-                status = ScanStatus.CANCELLED,
-                totalFiles = totalFiles.get(),
-                scannedFiles = scannedFiles.get(),
-                addedCount = addedCount.get(),
-                updatedCount = updatedCount.get(),
-                unchangedCount = unchangedCount.get(),
-                missingCount = missingCount.get(),
-                errorCount = errorCount.get(),
-                finishedAt = now,
-                errorMessage = "Scan cancelled",
-            )
-            emit(ScanPhase.CANCELLED, ScanStatus.CANCELLED)
+            withContext(NonCancellable) {
+                val now = System.currentTimeMillis()
+                scanJobRepository.updateProgress(
+                    jobId = jobId,
+                    status = ScanStatus.CANCELLED,
+                    totalFiles = totalFiles.get(),
+                    scannedFiles = scannedFiles.get(),
+                    addedCount = addedCount.get(),
+                    updatedCount = updatedCount.get(),
+                    unchangedCount = unchangedCount.get(),
+                    missingCount = missingCount.get(),
+                    errorCount = errorCount.get(),
+                    finishedAt = now,
+                    errorMessage = "Scan cancelled",
+                )
+                emit(ScanPhase.CANCELLED, ScanStatus.CANCELLED)
+            }
         } catch (ex: Exception) {
             logger.error("Library scan failed for library {}", libraryId, ex)
             val now = System.currentTimeMillis()
@@ -610,11 +610,13 @@ class LibraryScannerEngine(
                 externalItemId = file.externalItemId,
                 fileSize = file.size,
                 fileMtimeMs = file.mtimeMs,
+                sidecarStamp = file.sidecarStamp,
                 fileQuickHash = quickHash,
                 title = title,
                 sortTitle = tags.sortTitle?.takeIf { it.isNotBlank() } ?: ArtistNameSplitter.computeSortName(title),
                 albumTitle = albumTitle,
-                albumSortTitle = tags.sortAlbum?.takeIf { it.isNotBlank() } ?: albumTitle?.let { ArtistNameSplitter.computeSortName(it) },
+                albumSortTitle = tags.sortAlbum?.takeIf { it.isNotBlank() }
+                    ?: albumTitle?.let { ArtistNameSplitter.computeSortName(it) },
                 albumGroupKey = albumGroupKey,
                 displayArtist = rawArtistDisplay,
                 displayAlbumArtist = rawAlbumArtistDisplay,
@@ -676,9 +678,13 @@ class LibraryScannerEngine(
         }
     }
 
-    private suspend fun loadSidecarCover(path: Path): String? = runCatching {
-        val bytes = withContext(Dispatchers.IO) { Files.readAllBytes(path) }
-        if (bytes.isEmpty() || bytes.size > 16 * 1024 * 1024) return null
+    private suspend fun readSidecar(path: Path, limit: Int): ByteArray? = withContext(Dispatchers.IO) {
+        if (Files.size(path) !in 1L..limit.toLong()) return@withContext null
+        Files.newInputStream(path).use { it.readNBytes(limit + 1) }.takeIf { it.size in 1..limit }
+    }
+
+    private suspend fun loadSidecarCover(path: Path): String? {
+        val bytes = readSidecar(path, 16 * 1024 * 1024) ?: return null
         val ext = path.fileName.toString().substringAfterLast('.', "").lowercase()
         val mime = when (ext) {
             "jpg", "jpeg" -> "image/jpeg"
@@ -686,12 +692,11 @@ class LibraryScannerEngine(
             "webp" -> "image/webp"
             else -> "application/octet-stream"
         }
-        artworkStore.store(bytes, mime, sourceType = ArtworkSourceType.SIDECAR)
-    }.getOrNull()
+        return artworkStore.store(bytes, mime, sourceType = ArtworkSourceType.SIDECAR)
+    }
 
-    private suspend fun readSidecarLyrics(path: Path): String? = runCatching {
-        val bytes = withContext(Dispatchers.IO) { Files.readAllBytes(path) }
-        if (bytes.isEmpty() || bytes.size > 512 * 1024) return null
+    private suspend fun readSidecarLyrics(path: Path): String? {
+        val bytes = readSidecar(path, 512 * 1024) ?: return null
         // Try strict UTF-8 first, then fall back to GB18030 for legacy Chinese .lrc files.
         val utf8 = try {
             Charsets.UTF_8.newDecoder()
@@ -702,8 +707,8 @@ class LibraryScannerEngine(
         } catch (_: Exception) {
             String(bytes, Charset.forName("GB18030"))
         }
-        utf8.removePrefix("\uFEFF").trim().takeIf { it.isNotEmpty() }
-    }.getOrNull()
+        return utf8.removePrefix("\uFEFF").trim().takeIf { it.isNotEmpty() }
+    }
 
     private fun computeQuickHashSafe(path: Path, size: Long): String? = runCatching {
         val sampleSize = 64 * 1024

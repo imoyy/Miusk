@@ -11,6 +11,7 @@ data class DiscoveredFile(
     val size: Long,
     val mtimeMs: Long,
     val externalItemId: String? = null,
+    val sidecarStamp: String = "",
     val sidecarCoverPath: Path? = null,
     val sidecarLyricsPath: Path? = null,
 )

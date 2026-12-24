@@ -12,10 +12,12 @@ import com.youmy.library.LibraryStatsResponse
 import com.youmy.library.ScanJobDetailResponse
 import com.youmy.library.ScanJobResponse
 import com.youmy.library.ScanStatus
+import com.youmy.library.ScanType
 import com.youmy.library.SearchResponse
 import com.youmy.library.TrackDetailResponse
 import com.youmy.library.TrackPageResponse
 import com.youmy.library.TriggerScanRequest
+import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.head
@@ -33,9 +35,13 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.nio.file.Path
+import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LibraryRoutesTest {
@@ -129,18 +135,7 @@ class LibraryRoutesTest {
                 assertEquals(HttpStatusCode.Accepted, it.status)
             }.body<ScanJobResponse>()
 
-            var finalDetail: ScanJobDetailResponse? = null
-            repeat(50) {
-                val detail = client.get("/api/v1/libraries/scans/${scanJob.id}") {
-                    header(HttpHeaders.Authorization, "Bearer ${adminAuth.accessToken}")
-                }.body<ScanJobDetailResponse>()
-                if (detail.job.status == ScanStatus.COMPLETED || detail.job.status == ScanStatus.FAILED) {
-                    finalDetail = detail
-                    return@repeat
-                }
-                delay(50)
-            }
-            assertNotNull(finalDetail, "Scan job should finish within timeout")
+            val finalDetail = awaitScan(client, adminAuth.accessToken, scanJob.id)
             assertEquals(ScanStatus.COMPLETED, finalDetail.job.status)
             assertEquals(1, finalDetail.job.addedCount)
 
@@ -229,6 +224,188 @@ class LibraryRoutesTest {
             // OpenAPI endpoint remains healthy with SSE route ignored.
             val openApiResponse = client.get("/openapi")
             assertEquals(HttpStatusCode.OK, openApiResponse.status)
+        }
+    }
+
+    private suspend fun awaitScan(client: HttpClient, token: String, id: String): ScanJobDetailResponse {
+        repeat(250) {
+            val detail = client.get("/api/v1/libraries/scans/$id") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }.body<ScanJobDetailResponse>()
+            if (detail.job.finishedAt != null) return detail
+            delay(20)
+        }
+        error("Scan $id did not finish")
+    }
+
+    private inner class LibraryFixture(val client: HttpClient, val music: Path, val token: String, val id: String) {
+        val scanPath = "/api/v1/libraries/$id/scan"
+
+        suspend inline fun <reified T> get(path: String): T = client.get("/api/v1/$path") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }.body()
+
+        suspend fun trigger(request: TriggerScanRequest) = client.post(scanPath) {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+
+        suspend fun scan(request: TriggerScanRequest = TriggerScanRequest(), expected: ScanStatus = ScanStatus.COMPLETED): ScanJobResponse {
+            val response = trigger(request)
+            assertEquals(HttpStatusCode.Accepted, response.status)
+            val job = awaitScan(client, token, response.body<ScanJobResponse>().id).job
+            assertEquals(expected, job.status, job.errorMessage)
+            return job
+        }
+
+        fun execute(sql: String) {
+            DriverManager.getConnection("jdbc:sqlite:${music.parent.resolve("data/miusk.db")}").use { db ->
+                db.createStatement().use { it.execute(sql) }
+            }
+        }
+    }
+
+    private fun withLibrary(block: suspend LibraryFixture.() -> Unit) = withTempDataDir { temp ->
+        val music = Files.createDirectories(temp.resolve("music"))
+        Files.write(music.resolve("one.wav"), buildTestWav("First song", "Artist One", "Album One", "2020", "Pop"))
+        val config = mapOf(
+            "miusk.paths.musicDir" to music.toString(),
+            "miusk.paths.cacheDir" to temp.resolve("cache").toString(),
+        )
+        testMiuskApplication(temp.resolve("data"), config) {
+            val client = jsonClient()
+            val auth = client.post("/api/v1/auth/register") {
+                contentType(ContentType.Application.Json)
+                setBody(RegisterRequest("admin", "StrongPass123!"))
+            }.body<AuthResponse>()
+            val libraries = client.get("/api/v1/libraries") {
+                header(HttpHeaders.Authorization, "Bearer ${auth.accessToken}")
+            }.body<LibraryListResponse>()
+            LibraryFixture(client, music, auth.accessToken, libraries.libraries.single().id).block()
+        }
+    }
+
+    @Test
+    fun `target scans isolate files and reject ambiguous scope`() = withLibrary {
+        val dir = Files.createDirectory(music.resolve("disc"))
+        Files.copy(music.resolve("one.wav"), dir.resolve("two.wav"))
+        assertEquals(2, scan().addedCount)
+        for (request in listOf(
+            TriggerScanRequest(ScanType.FULL, "disc"),
+            TriggerScanRequest(ScanType.INCREMENTAL, "disc"),
+            TriggerScanRequest(ScanType.TARGET_PATH),
+            TriggerScanRequest(ScanType.TARGET_PATH, "../outside"),
+        )) {
+            assertEquals(HttpStatusCode.BadRequest, trigger(request).status)
+        }
+        val malformed = client.post(scanPath) {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody("{")
+        }
+        assertEquals(HttpStatusCode.BadRequest, malformed.status)
+        Files.delete(music.resolve("one.wav"))
+        val partial = scan(TriggerScanRequest(ScanType.TARGET_PATH, "disc"))
+        assertEquals(1, partial.totalFiles)
+        assertEquals(0, partial.missingCount)
+        assertEquals(2L, get<TrackPageResponse>("tracks").total)
+        assertEquals(1, scan().missingCount)
+        assertEquals(1L, get<TrackPageResponse>("tracks").total)
+    }
+
+    @Test
+    fun `sidecar additions changes removals and moves refresh metadata on the same track`() = withLibrary {
+        scan()
+        val track = get<TrackPageResponse>("tracks").items.single()
+        val path = "tracks/${track.id}"
+        val lrc = music.resolve("one.lrc")
+        val cover = music.resolve("folder.jpg")
+        Files.writeString(lrc, "first")
+        Files.write(cover, byteArrayOf(1, 2, 3))
+        assertEquals(1, scan(TriggerScanRequest(ScanType.TARGET_PATH, "one.wav")).updatedCount)
+        val first = get<TrackDetailResponse>(path)
+        assertEquals("first", first.lyrics.single().content)
+        assertNotNull(first.track.artworkId)
+        assertEquals(1, scan().unchangedCount)
+        Files.writeString(lrc, "second")
+        assertEquals(1, scan().updatedCount)
+        assertEquals("second", get<TrackDetailResponse>(path).lyrics.single().content)
+        Files.write(cover, byteArrayOf(4, 5, 6, 7))
+        assertEquals(1, scan().updatedCount)
+        val updated = get<TrackDetailResponse>(path)
+        assertNotEquals(first.track.artworkId, updated.track.artworkId)
+        assertEquals(updated.track.artworkId, updated.album?.artworkId)
+        Files.delete(cover)
+        Files.delete(lrc)
+        assertEquals(1, scan().updatedCount)
+        val cleared = get<TrackDetailResponse>(path)
+        assertNull(cleared.track.artworkId)
+        assertNull(cleared.album?.artworkId)
+        assertTrue(cleared.lyrics.isEmpty())
+        val dir = Files.createDirectory(music.resolve("new"))
+        Files.move(music.resolve("one.wav"), dir.resolve("moved.wav"))
+        Files.writeString(dir.resolve("moved.lrc"), "moved")
+        assertEquals(1, scan().updatedCount)
+        assertEquals("moved", get<TrackDetailResponse>(path).lyrics.single().content)
+    }
+
+    @Test
+    fun `index failure rolls back catalog batch and rebuild restores search without audio files`() = withLibrary {
+        scan()
+        val original = get<TrackPageResponse>("tracks").items.single()
+        execute("DROP TABLE library_search_fts")
+        Files.write(music.resolve("two.wav"), buildTestWav("Second track", "Artist Two", "Other", "2021", "Pop"))
+        scan(expected = ScanStatus.FAILED)
+        assertEquals(1L, get<TrackPageResponse>("tracks").total)
+        Files.delete(music.resolve("one.wav"))
+        val rebuild = "/api/v1/library/search/rebuild"
+        val user = client.post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(RegisterRequest("listener", "StrongPass123!"))
+        }.body<AuthResponse>()
+        assertEquals(HttpStatusCode.Forbidden, client.post(rebuild) {
+            header(HttpHeaders.Authorization, "Bearer ${user.accessToken}")
+        }.status)
+        repeat(2) {
+            assertEquals(HttpStatusCode.OK, client.post(rebuild) {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }.status)
+        }
+        assertEquals(original.id, get<SearchResponse>("search?q=First").tracks.single().id)
+        assertEquals(1, get<SearchResponse>("search?q=Album").albums.size)
+        assertEquals(1, get<SearchResponse>("search?q=Artist").artists.size)
+        assertEquals(1, scan().addedCount)
+        assertTrue(get<SearchResponse>("search?q=First").tracks.isEmpty())
+        assertEquals(1, get<SearchResponse>("search?q=Second").tracks.size)
+    }
+
+    @Test
+    fun `startup finalizes abandoned jobs and preserves terminal jobs`() = withTempDataDir { temp ->
+        testMiuskApplication(temp) { client.get("/health") }
+        DriverManager.getConnection("jdbc:sqlite:${temp.resolve("miusk.db")}").use { db ->
+            db.createStatement().use { statement ->
+                statement.executeUpdate("""
+                    INSERT INTO scan_jobs(id, status, scanned_files) VALUES
+                    ('a', 'QUEUED', 0), ('b', 'RUNNING', 17), ('c', 'COMPLETED', 42)
+                """.trimIndent())
+            }
+        }
+        testMiuskApplication(temp) { client.get("/health") }
+        DriverManager.getConnection("jdbc:sqlite:${temp.resolve("miusk.db")}").use { db ->
+            db.createStatement().use { statement ->
+                statement.executeQuery("SELECT * FROM scan_jobs ORDER BY id").use { rows ->
+                    for (count in listOf(0, 17)) {
+                        assertTrue(rows.next())
+                        assertEquals("FAILED", rows.getString("status"))
+                        assertEquals(count, rows.getInt("scanned_files"))
+                        assertNotNull(rows.getString("error_message"))
+                        assertTrue(rows.getLong("finished_at") > 0)
+                    }
+                    assertTrue(rows.next())
+                    assertEquals("COMPLETED", rows.getString("status"))
+                }
+            }
         }
     }
 

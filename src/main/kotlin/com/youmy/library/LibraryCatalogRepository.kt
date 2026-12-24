@@ -27,7 +27,6 @@ import java.util.UUID
 interface LibraryCatalogRepository {
     suspend fun loadTrackSnapshots(libraryId: String): Map<String, TrackSnapshot>
     suspend fun upsertTrackBatch(libraryId: String, batch: List<NormalizedTrackInput>): UpsertTrackBatchResult
-    suspend fun relocateTrack(trackId: String, newRelativePath: String, newDirectoryPath: String, fileSize: Long, fileMtimeMs: Long)
     suspend fun clearMissingFlag(trackIds: List<String>, nowMs: Long = System.currentTimeMillis())
     suspend fun markTracksMissing(trackIds: List<String>, nowMs: Long = System.currentTimeMillis())
     suspend fun purgeExpiredMissingTracks(libraryId: String, cutoffMs: Long): List<String>
@@ -62,6 +61,8 @@ interface LibraryCatalogRepository {
 class ExposedLibraryCatalogRepository(
     private val db: DatabaseManager,
 ) : LibraryCatalogRepository {
+    private val usesFts = db.isSqlite
+
     override suspend fun loadTrackSnapshots(libraryId: String): Map<String, TrackSnapshot> = db.dbRead {
         TracksTable
             .selectAll()
@@ -73,6 +74,7 @@ class ExposedLibraryCatalogRepository(
                     relativePath = rel,
                     fileSize = row[TracksTable.fileSize],
                     fileMtimeMs = row[TracksTable.fileMtimeMs],
+                    sidecarStamp = row[TracksTable.sidecarStamp],
                     fileQuickHash = row[TracksTable.fileQuickHash],
                     missingSince = row[TracksTable.missingSince],
                 )
@@ -83,13 +85,11 @@ class ExposedLibraryCatalogRepository(
         libraryId: String,
         batch: List<NormalizedTrackInput>,
     ): UpsertTrackBatchResult {
-        if (batch.isEmpty()) return UpsertTrackBatchResult(emptyList(), emptyList(), emptyList())
+        if (batch.isEmpty()) return UpsertTrackBatchResult(emptyList(), emptyList())
         val now = System.currentTimeMillis()
-        val addedIds = mutableListOf<String>()
-        val updatedIds = mutableListOf<String>()
-        val searchDocs = linkedMapOf<String, SearchDocument>()
-
-        db.dbWrite {
+        return db.dbWrite {
+            val addedIds = mutableListOf<String>()
+            val updatedIds = mutableListOf<String>()
             val artistCache = mutableMapOf<String, String>()
             val albumCache = mutableMapOf<String, String>()
             val genreCache = mutableMapOf<String, String>()
@@ -153,13 +153,6 @@ class ExposedLibraryCatalogRepository(
                         }
                     }
 
-                    searchDocs["ALBUM:$id"] = SearchDocument(
-                        entityType = SearchEntityType.ALBUM,
-                        entityId = id,
-                        title = item.albumTitle,
-                        subtitle = displayAlbumArtist,
-                        searchText = listOfNotNull(item.albumTitle, item.albumSortTitle, displayAlbumArtist).joinToString(" "),
-                    )
                     id
                 } else {
                     null
@@ -274,57 +267,13 @@ class ExposedLibraryCatalogRepository(
                         now = now,
                     )
                 }
-
-                for ((credit, artistId) in trackArtistIds + albumArtistIds) {
-                    searchDocs["ARTIST:$artistId"] = SearchDocument(
-                        entityType = SearchEntityType.ARTIST,
-                        entityId = artistId,
-                        title = credit.name,
-                        subtitle = "",
-                        searchText = listOf(credit.name, credit.sortName).distinct().joinToString(" "),
-                    )
-                }
-
-                searchDocs["TRACK:$trackId"] = SearchDocument(
-                    entityType = SearchEntityType.TRACK,
-                    entityId = trackId,
-                    title = item.title,
-                    subtitle = item.displayArtist,
-                    searchText = listOfNotNull(
-                        item.title,
-                        item.sortTitle,
-                        item.displayArtist,
-                        item.displayAlbumArtist,
-                        item.albumTitle,
-                    ).distinct().joinToString(" "),
-                )
             }
-        }
-
-        return UpsertTrackBatchResult(
-            addedTrackIds = addedIds,
-            updatedTrackIds = updatedIds,
-            searchDocs = searchDocs.values.toList(),
-        )
-    }
-
-    override suspend fun relocateTrack(
-        trackId: String,
-        newRelativePath: String,
-        newDirectoryPath: String,
-        fileSize: Long,
-        fileMtimeMs: Long,
-    ) {
-        val now = System.currentTimeMillis()
-        db.dbWrite {
-            TracksTable.update({ TracksTable.id eq trackId }) {
-                it[relativePath] = newRelativePath
-                it[directoryPath] = newDirectoryPath
-                it[TracksTable.fileSize] = fileSize
-                it[TracksTable.fileMtimeMs] = fileMtimeMs
-                it[missingSince] = null
-                it[updatedAt] = now
+            if (usesFts) {
+                syncSearchIndex(SearchEntityType.ARTIST, artistCache.values)
+                syncSearchIndex(SearchEntityType.ALBUM, albumCache.values)
+                syncSearchIndex(SearchEntityType.TRACK, addedIds + updatedIds)
             }
+            UpsertTrackBatchResult(addedIds, updatedIds)
         }
     }
 
@@ -337,6 +286,7 @@ class ExposedLibraryCatalogRepository(
                     it[updatedAt] = nowMs
                 }
             }
+            if (usesFts) syncSearchIndex(SearchEntityType.TRACK, trackIds)
         }
     }
 
@@ -349,6 +299,7 @@ class ExposedLibraryCatalogRepository(
                     it[updatedAt] = nowMs
                 }
             }
+            if (usesFts) syncSearchIndex(SearchEntityType.TRACK, trackIds)
         }
     }
 
@@ -373,6 +324,7 @@ class ExposedLibraryCatalogRepository(
             }
             TracksTable.deleteWhere { TracksTable.id inList chunk }
         }
+        if (usesFts) syncSearchIndex(SearchEntityType.TRACK, expiredIds)
         expiredIds
     }
 
@@ -381,6 +333,9 @@ class ExposedLibraryCatalogRepository(
             exec(
                 """
                 UPDATE albums SET
+                    artwork_id = (SELECT t.artwork_id FROM tracks t WHERE t.album_id = albums.id
+                        AND t.missing_since IS NULL AND t.artwork_id IS NOT NULL
+                        ORDER BY t.has_embedded_cover DESC, t.disc_number, t.track_number, t.id LIMIT 1),
                     track_count = (SELECT COUNT(*) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL),
                     total_duration_ms = COALESCE((SELECT SUM(t.duration_ms) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL), 0),
                     disc_total = COALESCE((SELECT MAX(COALESCE(t.disc_total, t.disc_number)) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL), 1)
@@ -752,6 +707,7 @@ class ExposedLibraryCatalogRepository(
                 TracksTable.deleteWhere { TracksTable.id inList chunk }
             }
 
+            if (usesFts) syncSearchIndex(SearchEntityType.TRACK, trackIds)
             ScanIssuesTable.deleteWhere { ScanIssuesTable.libraryId eq libraryId }
             ScanJobsTable.deleteWhere { ScanJobsTable.libraryId eq libraryId }
             trackIds
@@ -968,6 +924,7 @@ class ExposedLibraryCatalogRepository(
         stmt[TracksTable.externalItemId] = item.externalItemId
         stmt[TracksTable.fileSize] = item.fileSize
         stmt[TracksTable.fileMtimeMs] = item.fileMtimeMs
+        stmt[TracksTable.sidecarStamp] = item.sidecarStamp
         stmt[TracksTable.fileQuickHash] = item.fileQuickHash
         stmt[TracksTable.missingSince] = null
         stmt[TracksTable.title] = item.title

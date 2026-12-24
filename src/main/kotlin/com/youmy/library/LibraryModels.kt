@@ -253,6 +253,7 @@ data class TrackSnapshot(
     val relativePath: String,
     val fileSize: Long,
     val fileMtimeMs: Long,
+    val sidecarStamp: String?,
     val fileQuickHash: String?,
     val missingSince: Long?,
 )
@@ -342,6 +343,7 @@ data class NormalizedTrackInput(
     val externalItemId: String? = null,
     val fileSize: Long,
     val fileMtimeMs: Long,
+    val sidecarStamp: String?,
     val fileQuickHash: String?,
     val title: String,
     val sortTitle: String,
@@ -393,7 +395,6 @@ data class NormalizedTrackInput(
 data class UpsertTrackBatchResult(
     val addedTrackIds: List<String>,
     val updatedTrackIds: List<String>,
-    val searchDocs: List<SearchDocument>,
 )
 
 @Serializable
@@ -402,14 +403,6 @@ enum class SearchEntityType {
     ALBUM,
     ARTIST,
 }
-
-data class SearchDocument(
-    val entityType: SearchEntityType,
-    val entityId: String,
-    val title: String,
-    val subtitle: String,
-    val searchText: String,
-)
 
 data class SearchHit(
     val entityType: SearchEntityType,

@@ -3,6 +3,7 @@ package com.youmy.library.scanner
 import com.youmy.library.MusicLibrary
 import com.youmy.library.ScanIssueSeverity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.FileVisitResult
@@ -38,7 +39,9 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
 
         val scanStart = if (!targetSubPath.isNullOrBlank()) {
             val resolved = rootPath.resolve(targetSubPath).normalize()
-            if (!resolved.startsWith(rootPath) || !Files.exists(resolved)) {
+            if (!resolved.startsWith(rootPath) || !Files.exists(resolved) ||
+                !resolved.toRealPath().startsWith(rootPath.toRealPath())
+            ) {
                 return@withContext DiscoveryResult(
                     rootAccessible = true,
                     files = emptyList(),
@@ -57,21 +60,28 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
             rootPath
         }
 
+        val targetFile = scanStart.takeIf { Files.isRegularFile(it) }
         val normalizedExts = supportedExtensions.map { it.lowercase() }.toSet()
         val files = mutableListOf<DiscoveredFile>()
         val issues = mutableListOf<DiscoveryIssue>()
-        val dirCoverCache = mutableMapOf<Path, Path?>()
-        val dirLrcMap = mutableMapOf<Path, Map<String, Path>>()
-
+        data class Sidecar(val path: Path, val stamp: String)
+        fun sidecar(path: Path, attrs: BasicFileAttributes): Sidecar {
+            val name = path.fileName.toString()
+            return Sidecar(path, "${name.length}:$name:${attrs.size()}:${attrs.lastModifiedTime()}")
+        }
+        val dirCoverCache = mutableMapOf<Path, Sidecar>()
+        val dirLrcMap = mutableMapOf<Path, MutableMap<String, Sidecar>>()
         val dirAudioMap = mutableMapOf<Path, MutableList<Triple<Path, Long, Long>>>()
 
         // Collect sidecar files per directory while walking without following symlinks (prevents cycles).
         Files.walkFileTree(
-            scanStart,
+            targetFile?.parent ?: scanStart,
             emptySet(),
             Int.MAX_VALUE,
             object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    ensureActive()
+                    if (targetFile != null && dir != targetFile.parent) return FileVisitResult.SKIP_SUBTREE
                     if (dir != rootPath && isHidden(dir)) {
                         return FileVisitResult.SKIP_SUBTREE
                     }
@@ -79,6 +89,7 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
                 }
 
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    ensureActive()
                     if (!attrs.isRegularFile || isHidden(file)) return FileVisitResult.CONTINUE
                     val fileName = file.fileName?.toString() ?: return FileVisitResult.CONTINUE
                     val dot = fileName.lastIndexOf('.')
@@ -88,19 +99,18 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
                     val parent = file.parent ?: return FileVisitResult.CONTINUE
 
                     when {
-                        ext in normalizedExts -> {
+                        ext in normalizedExts && (targetFile == null || file == targetFile) -> {
                             dirAudioMap.getOrPut(parent) { mutableListOf() } +=
                                 Triple(file, attrs.size(), attrs.lastModifiedTime().toMillis())
                         }
                         ext in sidecarCoverExts && stem in sidecarCoverBasenames -> {
                             val existing = dirCoverCache[parent]
-                            if (existing == null || coverPriority(stem) < coverPriority(existing.fileName.toString().substringBeforeLast('.').lowercase())) {
-                                dirCoverCache[parent] = file
+                            if (existing == null || coverPriority(stem) < coverPriority(existing.path.fileName.toString().substringBeforeLast('.').lowercase())) {
+                                dirCoverCache[parent] = sidecar(file, attrs)
                             }
                         }
                         ext == "lrc" -> {
-                            val existing = dirLrcMap.getOrPut(parent) { mutableMapOf() } as MutableMap<String, Path>
-                            existing.putIfAbsent(stem, file)
+                            dirLrcMap.getOrPut(parent) { mutableMapOf() }.putIfAbsent(stem, sidecar(file, attrs))
                         }
                     }
                     return FileVisitResult.CONTINUE
@@ -115,21 +125,24 @@ class LocalFsLibraryScanner : LibrarySourceScanner {
                             message = exc.message ?: "Failed to read directory",
                         )
                     }
+                    val cover = dirCoverCache.remove(dir)
+                    val lrcs = dirLrcMap.remove(dir)
                     val audioInDir = dirAudioMap.remove(dir) ?: return FileVisitResult.CONTINUE
-                    val cover = dirCoverCache[dir]
-                    val lrcs = dirLrcMap[dir]
                     for ((audioPath, size, mtimeMs) in audioInDir) {
                         val rel = toRelative(rootPath, audioPath)
                         val relDir = rel.substringBeforeLast('/', "")
                         val stem = audioPath.fileName.toString().substringBeforeLast('.').lowercase()
+                        ensureActive()
+                        val lyrics = lrcs?.get(stem)
                         files += DiscoveredFile(
                             relativePath = rel,
                             directoryPath = relDir,
                             absolutePath = audioPath,
                             size = size,
                             mtimeMs = mtimeMs,
-                            sidecarCoverPath = cover,
-                            sidecarLyricsPath = lrcs?.get(stem),
+                            sidecarStamp = "${cover?.stamp.orEmpty()}|${lyrics?.stamp.orEmpty()}",
+                            sidecarCoverPath = cover?.path,
+                            sidecarLyricsPath = lyrics?.path,
                         )
                     }
                     return FileVisitResult.CONTINUE

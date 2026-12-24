@@ -9,6 +9,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
@@ -287,6 +288,12 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
         }
 
         requirePermissions(Permission.LIBRARY_SCAN) {
+            /** Rebuilds the search index from all libraries without reading audio files. */
+            post("/library/search/rebuild") {
+                libraryService.rebuildSearchIndex()
+                call.respond(HttpStatusCode.OK, MessageResponse("Search index rebuilt"))
+            }
+
             /**
              * Registers a new music library root directory.
              */
@@ -322,8 +329,8 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
                 val principal = call.currentUser()
                 val libraryId = call.parameters["id"]?.takeIf { it.isNotBlank() }
                     ?: throw ValidationException("Library id is required")
-                val request = runCatching { call.receive<TriggerScanRequest>() }
-                    .getOrDefault(TriggerScanRequest())
+                val body = call.receiveText()
+                val request = if (body.isBlank()) TriggerScanRequest() else Json.decodeFromString<TriggerScanRequest>(body)
                 call.respond(HttpStatusCode.Accepted, libraryService.triggerScan(libraryId, request, principal))
             }
 
