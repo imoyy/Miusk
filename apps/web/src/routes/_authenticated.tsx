@@ -32,6 +32,7 @@ import { useTheme } from '@/lib/theme'
 import { getCurrentUserFn, logoutFn } from '@/server/auth.functions'
 
 const SETTINGS_TAB_LABELS: Record<string, string> = {
+  appearance: '外观与主题',
   profile: '个人资料',
   password: '修改密码',
   sessions: '登录设备',
@@ -51,10 +52,10 @@ function getBreadcrumbMeta(pathname: string, search: Record<string, unknown>): B
     return { parent: { label: '访问与安全' }, current: '审计日志' }
   }
   if (pathname.startsWith('/settings')) {
-    const rawTab = typeof search.tab === 'string' ? search.tab : 'profile'
-    const tabLabel = SETTINGS_TAB_LABELS[rawTab] ?? '个人资料'
+    const rawTab = typeof search.tab === 'string' ? search.tab : 'appearance'
+    const tabLabel = SETTINGS_TAB_LABELS[rawTab] ?? '外观与主题'
     return {
-      parent: { label: '账户设置', to: '/settings' },
+      parent: { label: '设置', to: '/settings' },
       current: tabLabel,
     }
   }

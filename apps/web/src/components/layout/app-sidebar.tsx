@@ -4,32 +4,18 @@ import type { UserProfileResponse } from '@miusk/shared'
 import {
   ChevronsUpDownIcon,
   ClipboardListIcon,
-  KeyRoundIcon,
-  LaptopIcon,
   LayoutDashboardIcon,
-  LockIcon,
   LogOutIcon,
-  MonitorIcon,
-  MoonIcon,
   MusicIcon,
-  PaletteIcon,
-  SunIcon,
-  UserIcon,
+  SettingsIcon,
   UsersIcon,
 } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   Menu,
-  MenuGroup,
   MenuItem,
-  MenuLinkItem,
   MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
   MenuSeparator,
-  MenuSub,
-  MenuSubPopup,
-  MenuSubTrigger,
   MenuTrigger,
 } from '@/components/ui/menu'
 import {
@@ -47,8 +33,6 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { formatRoleLabel, getUserInitials } from '@/lib/format'
-import { useTheme } from '@/lib/theme'
-import type { ThemeMode } from '@/lib/theme'
 
 interface AppSidebarProps {
   user: UserProfileResponse
@@ -61,7 +45,6 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
     select: (state) => state.location.pathname,
   })
   const { setOpenMobile } = useSidebar()
-  const { theme, setTheme } = useTheme()
 
   const canManageUsers =
     hasRole(user, 'ADMIN') && hasPermission(user, 'USERS_MANAGE')
@@ -106,6 +89,16 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                 >
                   <LayoutDashboardIcon aria-hidden="true" />
                   <span>概览</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={pathname.startsWith('/settings')}
+                  render={<Link onClick={closeMobile} to="/settings" />}
+                  tooltip="设置"
+                >
+                  <SettingsIcon aria-hidden="true" />
+                  <span>设置</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -191,101 +184,6 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                     </span>
                   </div>
                 </div>
-
-                <MenuSeparator />
-
-                <MenuGroup>
-                  <MenuLinkItem
-                    render={
-                      <Link
-                        onClick={closeMobile}
-                        search={{ tab: 'profile' }}
-                        to="/settings"
-                      />
-                    }
-                  >
-                    <UserIcon aria-hidden="true" />
-                    个人资料
-                  </MenuLinkItem>
-                  <MenuLinkItem
-                    render={
-                      <Link
-                        onClick={closeMobile}
-                        search={{ tab: 'password' }}
-                        to="/settings"
-                      />
-                    }
-                  >
-                    <LockIcon aria-hidden="true" />
-                    修改密码
-                  </MenuLinkItem>
-                  <MenuLinkItem
-                    render={
-                      <Link
-                        onClick={closeMobile}
-                        search={{ tab: 'sessions' }}
-                        to="/settings"
-                      />
-                    }
-                  >
-                    <LaptopIcon aria-hidden="true" />
-                    登录设备
-                  </MenuLinkItem>
-                  <MenuLinkItem
-                    render={
-                      <Link
-                        onClick={closeMobile}
-                        search={{ tab: 'subsonic' }}
-                        to="/settings"
-                      />
-                    }
-                  >
-                    <KeyRoundIcon aria-hidden="true" />
-                    Subsonic 凭据
-                  </MenuLinkItem>
-                </MenuGroup>
-
-                <MenuSeparator />
-
-                <MenuSub>
-                  <MenuSubTrigger>
-                    <PaletteIcon aria-hidden="true" />
-                    外观
-                  </MenuSubTrigger>
-                  <MenuSubPopup className="w-40">
-                    <MenuRadioGroup
-                      onValueChange={(value) => {
-                        if (
-                          value === 'light' ||
-                          value === 'dark' ||
-                          value === 'system'
-                        ) {
-                          setTheme(value as ThemeMode)
-                        }
-                      }}
-                      value={theme}
-                    >
-                      <MenuRadioItem value="light">
-                        <span className="flex items-center gap-2">
-                          <SunIcon aria-hidden="true" className="size-3.5" />
-                          浅色
-                        </span>
-                      </MenuRadioItem>
-                      <MenuRadioItem value="dark">
-                        <span className="flex items-center gap-2">
-                          <MoonIcon aria-hidden="true" className="size-3.5" />
-                          深色
-                        </span>
-                      </MenuRadioItem>
-                      <MenuRadioItem value="system">
-                        <span className="flex items-center gap-2">
-                          <MonitorIcon aria-hidden="true" className="size-3.5" />
-                          跟随系统
-                        </span>
-                      </MenuRadioItem>
-                    </MenuRadioGroup>
-                  </MenuSubPopup>
-                </MenuSub>
 
                 <MenuSeparator />
 

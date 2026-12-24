@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | **Ktor 后端**（`src/main`、`src/test`、Gradle / Docker） | [src/AGENTS.md](src/AGENTS.md) | 装配顺序、Exposed 1.x / SQLite WAL、音乐库与扫描器、双轨鉴权、OpenAPI、测试隔离 |
 | **音频标签引擎**（`miusk-tagger/`） | [miusk-tagger/AGENTS.md](miusk-tagger/AGENTS.md) | 零依赖纯 Kotlin 音频标签解析库、双模式 Gradle 配置与解析规范 |
-| **Web 管理后台**（`apps/web`，`@miusk/web`） | [apps/web/AGENTS.md](apps/web/AGENTS.md) | TanStack Start `1.170.1`、双 Cookie 无感刷新、`@coss/ui` / `@base-ui/react` 规范与避坑 |
+| **Web 管理后台**（`apps/web`，`@miusk/web`） | [apps/web/AGENTS.md](apps/web/AGENTS.md) | TanStack Start `1.170.1`、双 Cookie 无感刷新、Monet 动态配色、`@coss/ui` / `@base-ui/react` 规范与避坑 |
 | **共享契约包**（`packages/shared`，`@miusk/shared`） | [packages/shared/AGENTS.md](packages/shared/AGENTS.md) | 与后端同步的 TS 类型、RBAC 判断函数、错误码与审计文案映射 |
 
 ## 本机环境现状与常用命令

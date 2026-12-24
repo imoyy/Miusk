@@ -1,5 +1,6 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { PageHeader } from '@/components/layout/page-header'
+import { AppearanceSection } from '@/components/settings/appearance-section'
 import { PasswordSection } from '@/components/settings/password-section'
 import { ProfileSection } from '@/components/settings/profile-section'
 import { SessionsSection } from '@/components/settings/sessions-section'
@@ -11,9 +12,15 @@ import {
   listSessionsFn,
 } from '@/server/auth.functions'
 
-export type SettingsTab = 'profile' | 'password' | 'sessions' | 'subsonic'
+export type SettingsTab =
+  | 'appearance'
+  | 'profile'
+  | 'password'
+  | 'sessions'
+  | 'subsonic'
 
 const VALID_TABS: readonly SettingsTab[] = [
+  'appearance',
   'profile',
   'password',
   'sessions',
@@ -24,7 +31,7 @@ function sanitizeTab(raw: unknown): SettingsTab {
   if (typeof raw === 'string' && VALID_TABS.includes(raw as SettingsTab)) {
     return raw as SettingsTab
   }
-  return 'profile'
+  return 'appearance'
 }
 
 export const Route = createFileRoute('/_authenticated/settings')({
@@ -54,7 +61,7 @@ function SettingsPage() {
   const { tab } = Route.useSearch()
   const router = useRouter()
 
-  const activeTab: SettingsTab = tab ?? 'profile'
+  const activeTab: SettingsTab = tab ?? 'appearance'
 
   const handleTabChange = (nextValue: string | number | null) => {
     const nextTab = sanitizeTab(nextValue)
@@ -68,8 +75,8 @@ function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        description="管理个人资料、登录安全、活跃设备与音乐客户端凭据"
-        title="账户设置"
+        description="管理外观主题、个人资料、登录安全、活跃设备与音乐客户端凭据"
+        title="设置"
       />
 
       <Tabs
@@ -79,6 +86,7 @@ function SettingsPage() {
       >
         <div className="overflow-x-auto border-b">
           <TabsList className="w-fit gap-1" variant="underline">
+            <TabsTab value="appearance">外观与主题</TabsTab>
             <TabsTab value="profile">个人资料</TabsTab>
             <TabsTab value="password">修改密码</TabsTab>
             <TabsTab value="sessions">
@@ -90,6 +98,10 @@ function SettingsPage() {
             <TabsTab value="subsonic">Subsonic 凭据</TabsTab>
           </TabsList>
         </div>
+
+        <TabsPanel value="appearance">
+          <AppearanceSection />
+        </TabsPanel>
 
         <TabsPanel value="profile">
           <ProfileSection user={user} />

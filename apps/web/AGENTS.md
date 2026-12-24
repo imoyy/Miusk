@@ -7,32 +7,17 @@
 - **框架**：TanStack Start `1.170.1` + TanStack Router + TanStack Query
 - **构建 / 样式**：Vite 8 + Tailwind CSS v4
 - **组件库**：`@coss/ui`（基于 `@base-ui/react`，已安装于 `src/components/ui/`；新增组件用 `bunx --bun shadcn@latest add @coss/<name>`，**严禁混入 Radix 原语**）
+- **动态配色**：`@material/material-color-utilities` `^0.4.0`（官方 Monet 引擎，`specVersion: '2025'`，默认 `RAINBOW`）
 - **校验与图标**：Zod + `lucide-react`
 - **共享契约**：`@miusk/shared`（`workspace:*`）
 
-## UI/UX 设计宪法（强制遵循）
+## UI/UX 设计指导
 
-> **在进行任何页面、布局、导航、样式、表单、表格、文案或交互改造前，必须先激活并阅读 [miusk-admin-ui](../../.agents/skills/miusk-admin-ui/SKILL.md) Skill**（及其 `references/` 下的导航架构、视觉系统与页面原型规范），并在需要核对组件 API 时同时参考 `coss` / `coss-particles` Skill。
+开展前端界面工作时，先阅读 miusk-admin-ui Skill，按需读取其 references 下的导航、视觉和页面结构说明。coss/Base UI 是实现组件的来源，不决定页面是否需要容器、说明文案或更多配置项。
 
-设计品位融合三大官方基准，核心目标是**克制、精密、安静、高效**：
+核心方向是直接、安静、耐用。先识别用户要完成的事和必要信息，再选择最少的布局和交互。Card、Frame 与 CardFrame 都需要具体理由，设置页和普通表单默认采用开放画布。为常用路径给出产品判断和可信默认值，不把实现支持的所有选项全部暴露。能由标签、值或状态读出的说明文案删掉，必要补充使用 Tooltip；输入标签、验证错误、格式约束和重要操作后果保持清楚可见。
 
-1. **coss ui（工艺与组件秩序）**：使用语义 Token、`--alpha()` 清晰边框、分层表面（`Sidebar` / `Frame` / `CardFrame` / `Popover`）与 Base UI 原生组合，拒绝手写魔改弹窗/菜单与“盒中套盒”的卡片堆砌。
-2. **Apple HIG（Clarity / Deference / Depth）**：侧边栏严格限制 **最多 2 层层级**；导航 Chrome 保持低饱和退后，把舞台让给数据与操作；钻取上下文通过面包屑、页内 Tabs、右侧 `Drawer` / `Dialog` 完成，避免全局导航来回跳变。
-3. **OpenAI Design Language（Radical Restraint）**：近乎单色的中性画布，**颜色只承载语义**（成功/警告/危险/信息），拒绝装饰性渐变与花哨配色；依靠字体层级、字重、字距与留白建立秩序，而非到处画边框；文案直白专业，不向用户泄露后端实现细节。
-
-### 理性导航架构（替代临时顶部平铺导航）
-
-自托管音乐流媒体后端后续会持续扩展（曲库、扫描/转码、播放器/客户端、用户与权限、API Key、审计日志、系统设置、插件等）。**禁止继续在顶部 Header 平铺所有页面按钮**，统一收敛为：
-
-- **全局壳（`/_authenticated`）**：可折叠左侧 `Sidebar`（支持桌面图标折叠与移动端 `Drawer` 抽屉，最多 2 层分组），顶部仅保留极简上下文栏（折叠触发器 + 面包屑 + `⌘K` 命令面板入口 + 主题切换/轻量操作）。
-- **个人与系统分离**：**个人设置**（资料、密码、登录设备、个人 Subsonic 应用密码 / API Key）收口到**侧栏底部账户菜单**；**系统管理**（用户管理、审计日志及未来系统配置/曲库/插件）放在主侧栏分组内，按 RBAC 权限显隐。
-- **页内二级导航**：使用 URL 同步的 `Tabs`（`?tab=...`）或 `SegmentedControl`；详情/轻量编辑优先右侧 `Drawer`，聚焦表单使用 `Dialog`，高危确认使用 `AlertDialog`。
-- **认证与错误页（`/login`、`/register`、`/forbidden`）**：独立居中单色画布，不渲染后台侧边栏。
-
-完整信息架构表、组件选型矩阵与页面原型见 `.agents/skills/miusk-admin-ui/references/`：
-- [navigation-ia.md](../../.agents/skills/miusk-admin-ui/references/navigation-ia.md) — 导航结构、RBAC 显隐与二级交互选型
-- [visual-system.md](../../.agents/skills/miusk-admin-ui/references/visual-system.md) — 排版（含中文字体回退）、色彩表面层级、留白与文案规范
-- [page-archetypes.md](../../.agents/skills/miusk-admin-ui/references/page-archetypes.md) — 壳层、概览、表格、设置、认证页原型与 coss Particle 映射
+当前导航与权限约定见 [navigation-ia.md](../../.agents/skills/miusk-admin-ui/references/navigation-ia.md)。实现页面时，按实际需要查阅 [visual-system.md](../../.agents/skills/miusk-admin-ui/references/visual-system.md) 与 [page-archetypes.md](../../.agents/skills/miusk-admin-ui/references/page-archetypes.md)。
 
 ## 常用命令（Windows PowerShell 5.1）
 
@@ -62,9 +47,9 @@ apps/web/
     ├── components/
     │   ├── ui/                  # @coss/ui 原语组件
     │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / page-header / auth-stage 等）
-    │   └── settings/            # 设置页分区组件（profile / password / sessions / subsonic）
+    │   └── settings/            # 设置页分区组件（appearance / profile / password / sessions / subsonic）
     ├── hooks/                   # @coss 相关 hooks
-    ├── lib/                     # utils / format / theme 等工具
+    ├── lib/                     # utils / format / monet / theme 等工具
     ├── integrations/            # TanStack Query 集成
     ├── server/
     │   ├── ktor-client.ts       # Ktor REST 请求封装与 KtorApiError
@@ -79,7 +64,7 @@ apps/web/
         ├── _authenticated.tsx   # 登录态布局路由 Guard 与侧边栏应用壳
         └── _authenticated/
             ├── dashboard.tsx    # 账户与系统概览
-            ├── settings.tsx     # 个人资料 / 改密 / 设备会话 / Subsonic 凭据
+            ├── settings.tsx     # 外观与主题 / 个人资料 / 改密 / 设备会话 / Subsonic 凭据
             ├── admin.users.tsx  # 管理员用户 CRUD
             └── admin.audit.tsx  # 管理员审计日志
 ```
@@ -110,19 +95,17 @@ apps/web/
   - `geist` 包未导出 `.`，字体引入保持 `@import "geist/css/mono.css";` 与 `@import "@fontsource-variable/inter";`。
   - **`html` 全局字体必须是 `--font-sans`（配合中文无衬线回退栈），严禁再挂 `font-mono`**；等宽字体仅用于 Token、API Key、前缀、IP、哈希、端点路径和 `<kbd>`/`<code>`。
   - `src/routes/__root.tsx` 保持 `<body className="relative ...">` 与 `<div className="isolate min-h-dvh">` 包装，确保 Base UI Portal 层叠正常。
-- **组件组合规范**：
-  - 表单控件一律使用 `Field` + `FieldLabel` + `Input`（显式声明 `type`）+ `FieldDescription` / `FieldError`；按钮显式声明 `type="button"` / `type="submit"`。
-  - `Dialog` 内含表单时：`DialogHeader` 放在表单外，`<Form className="contents">` 仅包裹 `DialogPanel` + `DialogFooter`。
-  - `Dialog` / `AlertDialog` / `Drawer` 的取消/关闭按钮统一使用 `variant="ghost"`；`variant="outline"` 留给打开叠加层的触发器或次级按钮。
-  - 从 `Menu` 打开的 `Dialog` / `AlertDialog` 必须作为 `Menu` 的**兄弟节点**受控渲染，禁止嵌套在 `MenuPopup` 内。
-  - `AlertDialog` 的异步确认按钮使用普通 `<Button loading={...}>`，不要用 `AlertDialogClose` 包裹异步提交。
-  - `Select` 采用 `items`-first 模式，触发器内必须包含 `SelectValue`。
-  - 轻量操作反馈（复制成功、保存成功、吊销完成等）优先使用 `@/components/ui/toast` 的 `toastManager` / `anchoredToastManager`（需在根壳挂载 `ToastProvider` / `AnchoredToastProvider`），而非在页面或卡片内堆积持久 `Alert`；空数据态统一使用 `@/components/ui/empty` 的 `Empty` 组件，加载态使用 `Skeleton`。
-  - 装饰性图标加 `aria-hidden="true"`，不使用数字 `size` prop。
-  - 业务代码中新增侧边/边缘抽屉一律使用 `Drawer`，不要引入已废弃的 `Sheet`。
+  - Monet 动态色彩改动需同步检查变量映射与主题初始化缓存，具体产品选项由 UI 设计判断决定。
+  - 表单控件使用可访问的标签与错误关联。仅当用途或格式需要补充解释时添加 FieldDescription；按钮显式声明 type。
+  - 对话框表单将标题与表单内容正确组合。菜单唤起的对话框作为菜单的兄弟节点受控渲染。异步确认期间由普通按钮承载提交。
+  - Select 使用 items-first 组合并包含 SelectValue。装饰性图标使用 aria-hidden 属性。
+  - 短暂操作反馈使用 Toast；持续且需要处理的状态留在页面。按内容需要使用 Empty 和 Skeleton，不要求附加重复说明文案。
+  - 侧边抽屉使用项目现有的 Drawer 实现。
+  - Dialog、AlertDialog 与 Drawer 的取消/关闭按钮使用 ghost 样式，outline 留给打开浮层的触发器或次级动作。
+  - Dialog 内含表单时，DialogHeader 放在表单外，Form 使用 contents 布局包裹 DialogPanel 与 DialogFooter。
+  - AlertDialog 异步确认使用普通 Button 承载 loading 状态，不用 AlertDialogClose 包裹异步提交。
 
 ## 当前待清理项
 
-1. **`__root.tsx` 无条件渲染 Devtools**：`<TanStackDevtools>` 应按 `import.meta.env.DEV` 控制。
-2. **`sidebar.tsx` 局域网 HTTP 隐患**：`src/components/ui/sidebar.tsx` 如直接调用 `cookieStore.set(...)`，在非 HTTPS 局域网 HTTP 环境下会报错，需保留降级处理。
-3. **模板残留与依赖归类**：`hooks/use-composer-editor.ts` 与 `lib/composer-*.ts` 为脚手架残留；`package.json` 中 `@tanstack/*devtools*` 应放在 `devDependencies`。
+1. src/components/ui/sidebar.tsx 的局域网 HTTP Cookie 持久化需要保留特性检测与回退处理。
+2. hooks/use-composer-editor.ts 与 lib/composer-*.ts 为脚手架残留；package.json 中的 TanStack Devtools 应放在开发依赖。

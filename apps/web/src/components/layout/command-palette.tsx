@@ -10,6 +10,7 @@ import {
   LockIcon,
   MonitorIcon,
   MoonIcon,
+  PaletteIcon,
   SunIcon,
   UserIcon,
   UsersIcon,
@@ -113,6 +114,15 @@ export function CommandPalette({
     }
 
     const accountItems: CommandEntry[] = [
+      {
+        id: 'settings-appearance',
+        label: '外观与主题',
+        keywords: 'settings theme monet appearance 设置 主题 配色 外观 彩虹',
+        icon: PaletteIcon,
+        onSelect: () => {
+          void router.navigate({ to: '/settings', search: { tab: 'appearance' } })
+        },
+      },
       {
         id: 'settings-profile',
         label: '个人资料',
