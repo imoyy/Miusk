@@ -12,6 +12,7 @@ import com.youmy.auth.SubsonicCrypto
 import com.youmy.auth.UserApiKeysTable
 import com.youmy.auth.UserSessionsTable
 import com.youmy.auth.UsersTable
+import com.youmy.common.ClientIpResolver
 import com.youmy.config.AppConfig
 import com.youmy.db.DatabaseFactory
 import com.youmy.library.AllLibraryTables
@@ -114,11 +115,13 @@ fun Application.module() {
         subsonicCrypto = subsonicCrypto,
     )
 
+    val clientIpResolver = ClientIpResolver(appConfig.http.trustedProxies)
+
     configureSerialization()
     configureMonitoring()
     configureStatusPages()
     configureHttp(appConfig)
-    configureRateLimiting(appConfig)
+    configureRateLimiting(appConfig, clientIpResolver)
     configureSecurity(
         config = appConfig,
         jwtService = jwtService,
@@ -127,6 +130,6 @@ fun Application.module() {
         apiKeyRepository = apiKeyRepository,
         subsonicCrypto = subsonicCrypto,
     )
-    configureRouting(appConfig, authService, libraryService)
+    configureRouting(appConfig, authService, libraryService, clientIpResolver)
     configureOpenApi(appConfig)
 }

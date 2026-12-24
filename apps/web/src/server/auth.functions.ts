@@ -118,36 +118,12 @@ export type ApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; error: ApiErrorResponse }
 
-const REFRESH_GRACE_MS = 5_000
-const MAX_RECENT_REFRESH_ENTRIES = 1_000
-
 type RefreshOutcome =
   | { status: 'ok'; response: AuthResponse }
   | { status: 'invalid' }
   | { status: 'unavailable' }
 
 const inFlightRefreshes = new Map<string, Promise<RefreshOutcome>>()
-const recentRefreshes = new Map<string, { response: AuthResponse; expiresAt: number }>()
-
-async function hashRefreshTokenKey(token: string): Promise<string> {
-  const bytes = new TextEncoder().encode(token)
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
-}
-
-function pruneRecentRefreshes(now: number): void {
-  if (recentRefreshes.size === 0) return
-  for (const [key, entry] of recentRefreshes) {
-    if (entry.expiresAt <= now) {
-      recentRefreshes.delete(key)
-    }
-  }
-  while (recentRefreshes.size > MAX_RECENT_REFRESH_ENTRIES) {
-    const oldestKey = recentRefreshes.keys().next().value
-    if (oldestKey === undefined) break
-    recentRefreshes.delete(oldestKey)
-  }
-}
 
 function toApiError(error: unknown): ApiErrorResponse {
   if (error instanceof KtorApiError) {
@@ -173,28 +149,13 @@ async function tryRefreshSession(): Promise<string | null> {
   const refreshToken = getRefreshToken()
   if (!refreshToken) return null
 
-  const now = Date.now()
-  pruneRecentRefreshes(now)
-  const key = await hashRefreshTokenKey(refreshToken)
-
-  // Reuse a just-completed rotation for concurrent requests carrying the same prior cookie.
-  const cached = recentRefreshes.get(key)
-  if (cached && cached.expiresAt > now) {
-    storeAuthSession(cached.response)
-    return cached.response.accessToken
-  }
-
-  let pending = inFlightRefreshes.get(key)
+  let pending = inFlightRefreshes.get(refreshToken)
   if (!pending) {
     pending = (async (): Promise<RefreshOutcome> => {
       try {
         const refreshed = await ktorFetch<AuthResponse>('/api/v1/auth/refresh', {
           method: 'POST',
           body: { refreshToken },
-        })
-        recentRefreshes.set(key, {
-          response: refreshed,
-          expiresAt: Date.now() + REFRESH_GRACE_MS,
         })
         return { status: 'ok', response: refreshed }
       } catch (error) {
@@ -203,10 +164,10 @@ async function tryRefreshSession(): Promise<string | null> {
         }
         return { status: 'unavailable' }
       } finally {
-        inFlightRefreshes.delete(key)
+        inFlightRefreshes.delete(refreshToken)
       }
     })()
-    inFlightRefreshes.set(key, pending)
+    inFlightRefreshes.set(refreshToken, pending)
   }
 
   const outcome = await pending

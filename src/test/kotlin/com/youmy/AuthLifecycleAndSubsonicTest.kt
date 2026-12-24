@@ -23,6 +23,7 @@ import com.youmy.auth.UserListResponse
 import com.youmy.auth.UserProfileResponse
 import com.youmy.auth.UserRole
 import com.youmy.common.ApiErrorResponse
+import com.youmy.common.ClientIpResolver
 import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
@@ -44,6 +45,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AuthLifecycleAndSubsonicTest {
@@ -528,4 +530,21 @@ class AuthLifecycleAndSubsonicTest {
                 assertEquals(HttpStatusCode.Unauthorized, otherClientStatus)
             }
         }
+
+    @Test
+    fun `client ip resolver parses ipv4 ipv6 cidr in memory and rejects malformed literals`() {
+        val resolver = ClientIpResolver(listOf("::1", "10.0.0.0/8", "fd00::/8"))
+        assertTrue(resolver.isTrusted("localhost"))
+        assertTrue(resolver.isTrusted("::1"))
+        assertTrue(resolver.isTrusted("[::1]"))
+        assertTrue(resolver.isTrusted("10.20.30.40"))
+        assertTrue(resolver.isTrusted("::ffff:10.20.30.40"))
+        assertTrue(resolver.isTrusted("fd12:3456::1"))
+        assertFalse(resolver.isTrusted("192.168.1.1"))
+        assertFalse(resolver.isTrusted("dead:beef:cafe"))
+        assertFalse(resolver.isTrusted("999.999.999.999"))
+        assertFalse(resolver.isTrusted("1.2.3.04"))
+        assertNull(resolver.parseLiteralAddress("dead:beef:cafe"))
+        assertNull(resolver.parseLiteralAddress("example.com"))
+    }
 }

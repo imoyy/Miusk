@@ -10,8 +10,10 @@ import kotlin.time.Duration.Companion.seconds
 
 val AUTH_PUBLIC_RATE_LIMIT = RateLimitName("auth-public")
 
-fun Application.configureRateLimiting(config: AppConfig) {
-    val ipResolver = ClientIpResolver(config.http.trustedProxies)
+fun Application.configureRateLimiting(
+    config: AppConfig,
+    ipResolver: ClientIpResolver = ClientIpResolver(config.http.trustedProxies),
+) {
     install(RateLimit) {
         register(AUTH_PUBLIC_RATE_LIMIT) {
             val limit = if (config.auth.rateLimitEnabled) config.auth.rateLimitMaxRequests else 100_000

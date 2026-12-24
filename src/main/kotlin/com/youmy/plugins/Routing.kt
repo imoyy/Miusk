@@ -19,6 +19,7 @@ fun Application.configureRouting(
     config: AppConfig,
     authService: AuthService,
     libraryService: LibraryService,
+    clientIpResolver: ClientIpResolver = ClientIpResolver(config.http.trustedProxies),
 ) {
     routing {
         /**
@@ -42,7 +43,6 @@ fun Application.configureRouting(
             )
         }
 
-        val clientIpResolver = ClientIpResolver(config.http.trustedProxies)
         configureAuthRoutes(authService, clientIpResolver)
         configureLibraryRoutes(libraryService)
         configureSubsonicRoutes()

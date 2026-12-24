@@ -48,11 +48,7 @@ function resolveForwardHeaders(): Record<string, string> {
     const existingXff = getRequestHeader('x-forwarded-for')?.trim()
     const directIp = getRequestIP({ xForwardedFor: false })?.trim()
     if (existingXff && directIp) {
-      const hops = existingXff.split(',').map((item) => item.trim()).filter(Boolean)
-      if (!hops.includes(directIp)) {
-        hops.push(directIp)
-      }
-      forwarded['X-Forwarded-For'] = hops.join(', ')
+      forwarded['X-Forwarded-For'] = `${existingXff}, ${directIp}`
     } else if (existingXff) {
       forwarded['X-Forwarded-For'] = existingXff
     } else if (directIp) {
