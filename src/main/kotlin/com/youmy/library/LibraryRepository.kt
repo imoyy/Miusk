@@ -3,7 +3,9 @@ package com.youmy.library
 import com.youmy.db.DatabaseManager
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -24,6 +26,14 @@ interface LibraryRepository {
         isReadonly: Boolean = false,
         isEnabled: Boolean = true,
     ): MusicLibrary
+    suspend fun existsByLocalRootUri(rootUri: String, excludeId: String? = null): Boolean
+    suspend fun update(
+        id: String,
+        name: String? = null,
+        rootUri: String? = null,
+        isReadonly: Boolean? = null,
+        isEnabled: Boolean? = null,
+    ): MusicLibrary?
     suspend fun updateLastScannedAt(id: String, timestampMs: Long)
     suspend fun deleteById(id: String): Boolean
 }
@@ -108,6 +118,37 @@ class ExposedLibraryRepository(
             createdAt = now,
             updatedAt = now,
         )
+    }
+
+    override suspend fun existsByLocalRootUri(rootUri: String, excludeId: String?): Boolean = db.dbRead {
+        val base = (MusicLibrariesTable.sourceType eq LibrarySourceType.LOCAL_FS.name) and
+            (MusicLibrariesTable.rootUri eq rootUri)
+        val condition = if (excludeId != null) base and (MusicLibrariesTable.id neq excludeId) else base
+        MusicLibrariesTable.selectAll().where { condition }.limit(1).any()
+    }
+
+    override suspend fun update(
+        id: String,
+        name: String?,
+        rootUri: String?,
+        isReadonly: Boolean?,
+        isEnabled: Boolean?,
+    ): MusicLibrary? {
+        val now = System.currentTimeMillis()
+        return db.dbWrite {
+            val updated = MusicLibrariesTable.update({ MusicLibrariesTable.id eq id }) {
+                if (name != null) it[MusicLibrariesTable.name] = name
+                if (rootUri != null) it[MusicLibrariesTable.rootUri] = rootUri
+                if (isReadonly != null) it[MusicLibrariesTable.isReadonly] = isReadonly
+                if (isEnabled != null) it[MusicLibrariesTable.isEnabled] = isEnabled
+                it[updatedAt] = now
+            }
+            if (updated == 0) {
+                null
+            } else {
+                MusicLibrariesTable.selectAll().where { MusicLibrariesTable.id eq id }.firstOrNull()?.toLibrary()
+            }
+        }
     }
 
     override suspend fun updateLastScannedAt(id: String, timestampMs: Long) {

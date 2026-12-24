@@ -417,3 +417,63 @@ data class SearchHit(
     val title: String,
     val subtitle: String,
 )
+
+data class PageResult<T>(
+    val items: List<T>,
+    val total: Long,
+)
+
+data class TrackArtistCredit(
+    val artistId: String,
+    val name: String,
+    val role: String,
+    val subRole: String?,
+    val position: Int,
+)
+
+data class AlbumArtistCredit(
+    val artistId: String,
+    val name: String,
+    val role: String,
+    val position: Int,
+)
+
+data class LibraryStats(
+    val libraryCount: Int,
+    val trackCount: Long,
+    val albumCount: Long,
+    val artistCount: Long,
+    val genreCount: Long,
+    val totalDurationMs: Long,
+    val totalFileSizeBytes: Long,
+)
+
+data class TrackQueryFilter(
+    val libraryId: String? = null,
+    val albumId: String? = null,
+    val artistId: String? = null,
+    val genreId: String? = null,
+    val query: String? = null,
+    val includeMissing: Boolean = false,
+    val sort: String = "title",
+    val descending: Boolean = false,
+    val limit: Int = 50,
+    val offset: Long = 0L,
+)
+
+data class AlbumQueryFilter(
+    val artistId: String? = null,
+    val genreId: String? = null,
+    val year: Int? = null,
+    val sort: String = "title",
+    val descending: Boolean = false,
+    val limit: Int = 50,
+    val offset: Long = 0L,
+)
+
+data class ArtistQueryFilter(
+    val sort: String = "name",
+    val descending: Boolean = false,
+    val limit: Int = 50,
+    val offset: Long = 0L,
+)

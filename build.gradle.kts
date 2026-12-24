@@ -39,6 +39,7 @@ dependencies {
     implementation(ktorLibs.server.callId)
     implementation(ktorLibs.server.defaultHeaders)
     implementation(ktorLibs.server.partialContent)
+    implementation(ktorLibs.server.sse)
     implementation(ktorLibs.server.auth)
     implementation(ktorLibs.server.auth.jwt)
     implementation(ktorLibs.server.rateLimit)

@@ -8,6 +8,7 @@ import io.ktor.server.application.install
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.plugins.defaultheaders.DefaultHeaders
 import io.ktor.server.plugins.partialcontent.PartialContent
+import io.ktor.server.sse.SSE
 
 fun Application.configureHttp(config: AppConfig) {
     install(CORS) {
@@ -23,11 +24,15 @@ fun Application.configureHttp(config: AppConfig) {
         allowHeader(HttpHeaders.ContentType)
         allowHeader(HttpHeaders.Accept)
         allowHeader(HttpHeaders.Range)
+        allowHeader(HttpHeaders.IfNoneMatch)
+        allowHeader(HttpHeaders.IfRange)
         allowHeader(HttpHeaders.XRequestId)
 
         exposeHeader(HttpHeaders.ContentLength)
         exposeHeader(HttpHeaders.ContentRange)
         exposeHeader(HttpHeaders.AcceptRanges)
+        exposeHeader(HttpHeaders.ETag)
+        exposeHeader(HttpHeaders.CacheControl)
         exposeHeader(HttpHeaders.XRequestId)
 
         val hosts = config.cors.allowedHosts
@@ -61,4 +66,6 @@ fun Application.configureHttp(config: AppConfig) {
     install(PartialContent) {
         maxRangeCount = 10
     }
+
+    install(SSE)
 }

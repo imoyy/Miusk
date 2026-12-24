@@ -1,0 +1,111 @@
+package com.youmy.library
+
+import com.youmy.library.scanner.AudioFileLockManager
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.writeFully
+import io.ktor.utils.io.writer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import java.net.URLEncoder
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.charset.StandardCharsets
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+/**
+ * Streams a local audio file (or a byte range slice for Ktor PartialContent) using chunked reads.
+ * Acquires the path-keyed read lock only during each synchronous FileChannel.read() call so the lock
+ * is never held across coroutine suspension points.
+ */
+class LockedFileAudioContent(
+    private val path: Path,
+    override val contentType: ContentType,
+    override val contentLength: Long,
+    private val lockManager: AudioFileLockManager,
+    private val coroutineScope: CoroutineScope,
+    etag: String,
+    lastModifiedMs: Long,
+    fileName: String,
+) : OutgoingContent.ReadChannelContent() {
+    override val headers: Headers = Headers.build {
+        append(HttpHeaders.AcceptRanges, "bytes")
+        append(HttpHeaders.ETag, etag)
+        append(HttpHeaders.CacheControl, "private, max-age=3600")
+        append(HttpHeaders.LastModified, formatHttpDate(lastModifiedMs))
+        append(HttpHeaders.ContentDisposition, buildInlineDisposition(fileName))
+    }
+
+    override fun readFrom(): ByteReadChannel =
+        if (contentLength <= 0L) ByteReadChannel.Empty else readFrom(0L until contentLength)
+
+    override fun readFrom(range: LongRange): ByteReadChannel {
+        if (contentLength <= 0L || range.isEmpty()) return ByteReadChannel.Empty
+        val start = range.first.coerceAtLeast(0L)
+        val endInclusive = range.last.coerceAtMost(contentLength - 1L)
+        if (start > endInclusive) return ByteReadChannel.Empty
+
+        return coroutineScope.writer(Dispatchers.IO) {
+            FileChannel.open(path, StandardOpenOption.READ).use { fc ->
+                val array = ByteArray(CHUNK_SIZE)
+                val buffer = ByteBuffer.wrap(array)
+                var pos = start
+                while (pos <= endInclusive) {
+                    val toRead = minOf(CHUNK_SIZE.toLong(), endInclusive - pos + 1L).toInt()
+                    buffer.clear()
+                    buffer.limit(toRead)
+                    val read = lockManager.withReadLock(path) {
+                        fc.read(buffer, pos)
+                    }
+                    if (read <= 0) break
+                    channel.writeFully(array, 0, read)
+                    pos += read.toLong()
+                }
+            }
+        }.channel
+    }
+
+    companion object {
+        private const val CHUNK_SIZE = 64 * 1024
+
+        internal fun formatHttpDate(epochMs: Long): String =
+            DateTimeFormatter.RFC_1123_DATE_TIME.format(Instant.ofEpochMilli(epochMs).atZone(ZoneOffset.UTC))
+
+        internal fun buildInlineDisposition(fileName: String): String {
+            val asciiFallback = fileName.map { ch ->
+                if (ch.code in 0x20..0x7E && ch != '"' && ch != '\\') ch else '_'
+            }.joinToString("").ifBlank { "audio" }
+            val encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8)
+                .replace("+", "%20")
+            return """inline; filename="$asciiFallback"; filename*=UTF-8''$encoded"""
+        }
+    }
+}
+
+/**
+ * Header-only response for HEAD /api/v1/tracks/{id}/stream carrying accurate Content-Length.
+ */
+class AudioHeadContent(
+    override val contentType: ContentType,
+    override val contentLength: Long,
+    etag: String,
+    lastModifiedMs: Long,
+    fileName: String,
+) : OutgoingContent.NoContent() {
+    override val status: HttpStatusCode = HttpStatusCode.OK
+    override val headers: Headers = Headers.build {
+        append(HttpHeaders.AcceptRanges, "bytes")
+        append(HttpHeaders.ETag, etag)
+        append(HttpHeaders.CacheControl, "private, max-age=3600")
+        append(HttpHeaders.LastModified, LockedFileAudioContent.formatHttpDate(lastModifiedMs))
+        append(HttpHeaders.ContentDisposition, LockedFileAudioContent.buildInlineDisposition(fileName))
+    }
+}

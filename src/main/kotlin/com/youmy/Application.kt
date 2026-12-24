@@ -20,6 +20,7 @@ import com.youmy.library.ExposedLibraryCatalogRepository
 import com.youmy.library.ExposedLibraryRepository
 import com.youmy.library.ExposedLibrarySettingsRepository
 import com.youmy.library.ExposedScanJobRepository
+import com.youmy.library.LibraryService
 import com.youmy.library.SqlLikeSearchIndex
 import com.youmy.library.SqliteFts5SearchIndex
 import com.youmy.library.scanner.AudioFileLockManager
@@ -75,6 +76,17 @@ fun Application.module() {
         fileLockManager = fileLockManager,
         eventBus = scanEventBus,
     )
+    val libraryService = LibraryService(
+        libraryRepository = libraryRepository,
+        settingsRepository = librarySettingsRepository,
+        catalogRepository = libraryCatalogRepository,
+        scanJobRepository = scanJobRepository,
+        artworkStore = artworkStore,
+        searchIndex = searchIndex,
+        scannerEngine = scannerEngine,
+        scanEventBus = scanEventBus,
+        fileLockManager = fileLockManager,
+    )
     runBlocking {
         searchIndex.initSchema()
         libraryRepository.ensureDefaultLocalLibrary(appConfig.paths.musicDir)
@@ -115,6 +127,6 @@ fun Application.module() {
         apiKeyRepository = apiKeyRepository,
         subsonicCrypto = subsonicCrypto,
     )
-    configureRouting(appConfig, authService)
+    configureRouting(appConfig, authService, libraryService)
     configureOpenApi(appConfig)
 }
