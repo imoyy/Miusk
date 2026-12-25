@@ -20,7 +20,7 @@ export interface MonetSeedPreset {
 
 export const DEFAULT_MONET_CONFIG: MonetConfig = {
   enabled: true,
-  seedColor: '#4f6df5',
+  seedColor: '#2e7d5b',
   contrastLevel: 0,
 }
 

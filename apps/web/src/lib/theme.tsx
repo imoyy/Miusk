@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import type { ReactNode } from 'react'
+import { applyFavicon } from '@/lib/favicon'
 import {
   DEFAULT_MONET_CONFIG,
   DEFAULT_MONET_VARS_DARK,
@@ -79,6 +80,7 @@ function applyThemeClass(resolved: ResolvedTheme): void {
 function persistMonetVars(config: MonetConfig, resolved: ResolvedTheme): void {
   if (!config.enabled) {
     applyMonetCssVars(null)
+    applyFavicon(null)
     try {
       window.localStorage.setItem(MONET_CONFIG_STORAGE_KEY, JSON.stringify(config))
       window.localStorage.setItem(MONET_VARS_CACHE_KEY, 'disabled')
@@ -91,6 +93,11 @@ function persistMonetVars(config: MonetConfig, resolved: ResolvedTheme): void {
   const lightVars = generateMonetCssVars(config, false)
   const darkVars = generateMonetCssVars(config, true)
   applyMonetCssVars(resolved === 'dark' ? darkVars : lightVars)
+  // 标签栏深浅由浏览器决定，深色模式的浅主题色在浅色标签栏上看不清，因此固定用浅色模式的配色。
+  applyFavicon({
+    body: lightVars['--primary'],
+    eyes: lightVars['--primary-foreground'],
+  })
   try {
     window.localStorage.setItem(MONET_CONFIG_STORAGE_KEY, JSON.stringify(config))
     window.localStorage.setItem(
