@@ -17,6 +17,7 @@ const AuthShapes = lazy(() => import('@/components/layout/auth-shapes'))
 
 interface AuthStageProps {
   title: string
+  titleAction?: ReactNode
   description?: ReactNode
   children: ReactNode
   maxWidth?: 'sm' | 'md'
@@ -25,6 +26,7 @@ interface AuthStageProps {
 /** 认证与阻断页左右分屏：左侧无框表单，右侧是以品牌猫脸为主体、随主题色变化、可点击弹动的图形。 */
 export function AuthStage({
   title,
+  titleAction,
   description,
   children,
   maxWidth = 'sm',
@@ -75,9 +77,12 @@ export function AuthStage({
           )}
         >
           <div className="flex flex-col gap-2">
-            <h1 className="font-heading font-semibold text-3xl tracking-tight">
-              {title}
-            </h1>
+            <div className="flex items-center justify-between gap-4">
+              <h1 className="min-w-0 font-heading font-semibold text-3xl tracking-tight">
+                {title}
+              </h1>
+              {titleAction && <div className="shrink-0">{titleAction}</div>}
+            </div>
             {description && (
               <p className="text-muted-foreground text-sm leading-relaxed">
                 {description}

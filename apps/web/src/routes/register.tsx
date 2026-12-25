@@ -110,6 +110,13 @@ function RegisterPage() {
       }
       maxWidth="sm"
       title={isFirstRun ? '初始化管理员' : '注册 Miusk'}
+      titleAction={
+        !isFirstRun && (
+          <Button render={<Link to="/login" />} size="sm" variant="secondary">
+            返回登录
+          </Button>
+        )
+      }
     >
       <div className="flex flex-col gap-5">
         {authStatus.backendUnavailable && (
@@ -232,18 +239,6 @@ function RegisterPage() {
               </Button>
             </Form>
           </>
-        )}
-
-        {!isFirstRun && (
-          <p className="text-muted-foreground text-sm">
-            已有账户？
-            <Link
-              className="ms-1 font-medium text-foreground underline-offset-4 hover:underline"
-              to="/login"
-            >
-              返回登录
-            </Link>
-          </p>
         )}
       </div>
     </AuthStage>

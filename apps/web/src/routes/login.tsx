@@ -8,6 +8,7 @@ import {
 import { useServerFn } from '@tanstack/react-start'
 import { formatAuthError } from '@miusk/shared'
 import AlertCircleIcon from '~icons/material-symbols/error-outline-rounded'
+import PasskeyIcon from '~icons/material-symbols/passkey-rounded'
 import type { FormEvent } from 'react'
 import { AuthStage } from '@/components/layout/auth-stage'
 import { PasswordInput } from '@/components/layout/password-input'
@@ -16,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { toastManager } from '@/components/ui/toast'
 import { formatClientError } from '@/lib/format'
 import {
   getAuthStatusFn,
@@ -90,8 +92,36 @@ function LoginPage() {
     }
   }
 
+  const handlePasskeyLogin = () => {
+    toastManager.add({
+      title: '通行密钥暂未开放',
+      description: '当前实例尚未接入 Passkey 登录，请先使用密码登录。',
+      type: 'info',
+    })
+  }
+
+  const canRegister = Boolean(
+    authStatus.status &&
+      (!authStatus.status.initialized ||
+        authStatus.status.registrationEnabled),
+  )
+
   return (
-    <AuthStage maxWidth="sm" title="登录 Miusk">
+    <AuthStage
+      maxWidth="sm"
+      title="登录 Miusk"
+      titleAction={
+        canRegister && (
+          <Button
+            render={<Link to="/register" />}
+            size="sm"
+            variant="secondary"
+          >
+            {authStatus.status?.initialized ? '注册' : '创建管理员'}
+          </Button>
+        )
+      }
+    >
       <div className="flex flex-col gap-5">
         {authStatus.backendUnavailable && (
           <Alert variant="warning">
@@ -134,24 +164,21 @@ function LoginPage() {
             />
           </Field>
 
-          <Button className="mt-2 w-full" loading={isPending} type="submit">
-            登录
-          </Button>
-        </Form>
-
-        {authStatus.status &&
-          (!authStatus.status.initialized ||
-            authStatus.status.registrationEnabled) && (
-          <p className="text-muted-foreground text-sm">
-            {authStatus.status.initialized ? '没有账户？' : '首次使用？'}
-            <Link
-              className="ms-1 font-medium text-foreground underline-offset-4 hover:underline"
-              to="/register"
+          <div className="mt-2 flex flex-col gap-2.5">
+            <Button className="w-full" loading={isPending} type="submit">
+              登录
+            </Button>
+            <Button
+              className="w-full"
+              onClick={handlePasskeyLogin}
+              type="button"
+              variant="secondary"
             >
-              {authStatus.status.initialized ? '注册' : '创建管理员账户'}
-            </Link>
-          </p>
-        )}
+              <PasskeyIcon aria-hidden="true" />
+              使用通行密钥登录
+            </Button>
+          </div>
+        </Form>
       </div>
     </AuthStage>
   )
