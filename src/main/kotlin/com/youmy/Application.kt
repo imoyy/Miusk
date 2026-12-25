@@ -35,6 +35,7 @@ import com.youmy.plugins.configureRouting
 import com.youmy.plugins.configureSecurity
 import com.youmy.plugins.configureSerialization
 import com.youmy.plugins.configureStatusPages
+import com.youmy.subsonic.SubsonicService
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
 import kotlinx.coroutines.runBlocking
@@ -87,6 +88,11 @@ fun Application.module() {
         scanEventBus = scanEventBus,
         fileLockManager = fileLockManager,
     )
+    val subsonicService = SubsonicService(
+        catalogRepository = libraryCatalogRepository,
+        searchIndex = searchIndex,
+        libraryService = libraryService,
+    )
     try {
         runBlocking {
             scanJobRepository.recoverInterruptedJobs()
@@ -138,6 +144,6 @@ fun Application.module() {
         apiKeyRepository = apiKeyRepository,
         subsonicCrypto = subsonicCrypto,
     )
-    configureRouting(appConfig, authService, libraryService, clientIpResolver)
+    configureRouting(appConfig, authService, libraryService, subsonicService, clientIpResolver)
     configureOpenApi(appConfig)
 }

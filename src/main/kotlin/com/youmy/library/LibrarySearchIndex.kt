@@ -172,7 +172,7 @@ class SqliteFts5SearchIndex(
     override suspend fun search(query: String, entityType: SearchEntityType?, limit: Int): List<SearchHit> {
         val sanitized = sanitizeSearchQuery(query)
         if (sanitized.isEmpty()) return emptyList()
-        val safeLimit = limit.coerceIn(1, 200)
+        val safeLimit = limit.coerceIn(1, 1000)
 
         val tokens = sanitized.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return emptyList()
@@ -243,7 +243,7 @@ class SqlLikeSearchIndex(
         if (sanitized.isEmpty()) return emptyList()
         val tokens = sanitized.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return emptyList()
-        return likeFallbackSearch(db, tokens, entityType, limit.coerceIn(1, 200))
+        return likeFallbackSearch(db, tokens, entityType, limit.coerceIn(1, 1000))
     }
 }
 

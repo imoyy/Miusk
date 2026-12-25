@@ -2,12 +2,13 @@ package com.youmy.plugins
 
 import com.youmy.auth.AuthService
 import com.youmy.auth.configureAuthRoutes
-import com.youmy.auth.configureSubsonicRoutes
 import com.youmy.common.ClientIpResolver
 import com.youmy.common.HealthResponse
 import com.youmy.config.AppConfig
 import com.youmy.library.LibraryService
 import com.youmy.library.configureLibraryRoutes
+import com.youmy.subsonic.SubsonicService
+import com.youmy.subsonic.configureSubsonicRoutes
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.response.respond
@@ -19,6 +20,7 @@ fun Application.configureRouting(
     config: AppConfig,
     authService: AuthService,
     libraryService: LibraryService,
+    subsonicService: SubsonicService,
     clientIpResolver: ClientIpResolver = ClientIpResolver(config.http.trustedProxies),
 ) {
     routing {
@@ -45,6 +47,6 @@ fun Application.configureRouting(
 
         configureAuthRoutes(authService, clientIpResolver)
         configureLibraryRoutes(libraryService)
-        configureSubsonicRoutes()
+        configureSubsonicRoutes(subsonicService)
     }
 }

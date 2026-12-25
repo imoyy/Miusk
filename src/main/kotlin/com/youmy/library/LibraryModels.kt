@@ -455,9 +455,13 @@ data class TrackQueryFilter(
 )
 
 data class AlbumQueryFilter(
+    val libraryId: String? = null,
     val artistId: String? = null,
     val genreId: String? = null,
+    val genreName: String? = null,
     val year: Int? = null,
+    val fromYear: Int? = null,
+    val toYear: Int? = null,
     val sort: String = "title",
     val descending: Boolean = false,
     val limit: Int = 50,
@@ -465,6 +469,7 @@ data class AlbumQueryFilter(
 )
 
 data class ArtistQueryFilter(
+    val libraryId: String? = null,
     val sort: String = "name",
     val descending: Boolean = false,
     val limit: Int = 50,
