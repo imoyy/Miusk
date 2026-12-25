@@ -123,7 +123,10 @@ type RefreshOutcome =
   | { status: 'invalid' }
   | { status: 'unavailable' }
 
-const inFlightRefreshes = new Map<string, Promise<RefreshOutcome>>()
+// 轮换后，同一次 SSR 的后续调用和稍晚到达的并发请求仍携带旧 Cookie，
+// 短暂保留成功结果供其复用，避免被后端判为令牌重放。
+const REFRESH_REUSE_WINDOW_MS = 30_000
+const recentRefreshes = new Map<string, Promise<RefreshOutcome>>()
 
 function toApiError(error: unknown): ApiErrorResponse {
   if (error instanceof KtorApiError) {
@@ -149,7 +152,7 @@ async function tryRefreshSession(): Promise<string | null> {
   const refreshToken = getRefreshToken()
   if (!refreshToken) return null
 
-  let pending = inFlightRefreshes.get(refreshToken)
+  let pending = recentRefreshes.get(refreshToken)
   if (!pending) {
     pending = (async (): Promise<RefreshOutcome> => {
       try {
@@ -157,17 +160,17 @@ async function tryRefreshSession(): Promise<string | null> {
           method: 'POST',
           body: { refreshToken },
         })
+        setTimeout(() => recentRefreshes.delete(refreshToken), REFRESH_REUSE_WINDOW_MS)
         return { status: 'ok', response: refreshed }
       } catch (error) {
+        recentRefreshes.delete(refreshToken)
         if (error instanceof KtorApiError && (error.status === 401 || error.status === 403)) {
           return { status: 'invalid' }
         }
         return { status: 'unavailable' }
-      } finally {
-        inFlightRefreshes.delete(refreshToken)
       }
     })()
-    inFlightRefreshes.set(refreshToken, pending)
+    recentRefreshes.set(refreshToken, pending)
   }
 
   const outcome = await pending
