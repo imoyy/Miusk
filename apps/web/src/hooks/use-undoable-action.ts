@@ -11,7 +11,6 @@ export interface UndoableActionOptions {
 }
 
 interface PendingEntry {
-  timerId: number
   toastId: string
   settled: boolean
   commit: (fromTeardown: boolean) => void
@@ -46,19 +45,19 @@ export function useUndoableAction() {
     }: UndoableActionOptions) => {
       const existing = pendingRef.current.get(id)
       if (existing) {
-        window.clearTimeout(existing.timerId)
-        toastManager.close(existing.toastId)
+        existing.settled = true
         pendingRef.current.delete(id)
+        if (existing.toastId) {
+          toastManager.close(existing.toastId)
+        }
       }
 
       const entry: PendingEntry = {
-        timerId: 0,
         toastId: '',
         settled: false,
         commit: (fromTeardown: boolean) => {
           if (entry.settled) return
           entry.settled = true
-          window.clearTimeout(entry.timerId)
           pendingRef.current.delete(id)
           // 先关闭带“撤销”按钮的提示，确保提交后不再显示撤销入口。
           if (entry.toastId) {
@@ -80,16 +79,19 @@ export function useUndoableAction() {
         },
       }
 
+      // 以 Toast 自身生命周期作为唯一计时源：悬停/聚焦时自动暂停，滑走或倒计时结束时触发 onClose 提交。
       const toastId = toastManager.add({
         title,
         description,
         timeout: delayMs,
+        onClose: () => {
+          entry.commit(false)
+        },
         actionProps: {
           children: '撤销',
           onClick: () => {
             if (entry.settled) return
             entry.settled = true
-            window.clearTimeout(entry.timerId)
             pendingRef.current.delete(id)
             toastManager.close(entry.toastId)
             showItem(id)
@@ -98,9 +100,6 @@ export function useUndoableAction() {
       })
 
       entry.toastId = toastId
-      entry.timerId = window.setTimeout(() => {
-        entry.commit(false)
-      }, delayMs)
 
       pendingRef.current.set(id, entry)
       setHiddenIds((prev) => {
@@ -118,7 +117,6 @@ export function useUndoableAction() {
       const entry = pendingRef.current.get(id)
       if (!entry || entry.settled) return
       entry.settled = true
-      window.clearTimeout(entry.timerId)
       pendingRef.current.delete(id)
       if (entry.toastId) {
         toastManager.close(entry.toastId)
@@ -134,7 +132,6 @@ export function useUndoableAction() {
     for (const entry of entries) {
       if (entry.settled) continue
       entry.settled = true
-      window.clearTimeout(entry.timerId)
       if (entry.toastId) {
         toastManager.close(entry.toastId)
       }
