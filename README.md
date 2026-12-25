@@ -61,3 +61,18 @@ docker compose up -d --build
 - `MIUSK_CORS_ALLOWED_HOSTS`、`MIUSK_CORS_ALLOW_CREDENTIALS`：CORS 规则
 - `MIUSK_OPENAPI_ENABLED`：是否暴露 `/openapi` 与 `/swagger`
 - `LOG_LEVEL`：Logback 日志级别
+
+## OpenSubsonic 音频播放
+
+`/rest/stream` 默认发送原文件，支持 HTTP Range。客户端可通过以下参数请求实时转码，参数也适用于 `/rest/stream.view`。
+
+| 参数 | 行为 |
+| --- | --- |
+| `format=raw` | 始终直出，忽略码率和转码偏移 |
+| `format=mp3` 或 `format=opus` | 输出 MP3 或 Ogg Opus。源格式和码率已符合要求且没有偏移时，直接发送原文件 |
+| `maxBitRate` | 单位为 kbps，0 表示不限制。仅要求限速时，超出上限或码率未知才转码，优先选 MP3 |
+| `timeOffset` | 从指定的整数秒开始转码。支持时服务器声明 `transcodeOffset` v1 |
+
+转码默认使用 192 kbps，目标范围为 8–320 kbps，MP3 取不超过上限的可用档位。转码流按需生成，使用 `timeOffset` 跳转，不提供字节范围或预估长度。下载原文件可使用 `/rest/download` 或 `/rest/download.view`。
+
+Docker 镜像包含 FFmpeg。本地运行可用 `MIUSK_FFMPEG_PATH` 指定可执行文件，默认从 PATH 查找 `ffmpeg`。启动时检测 `libmp3lame` 和 `libopus`。通过 `MIUSK_TRANSCODE_CONCURRENCY` 控制同时转码数，默认 2，设为 0 可关闭。编码器不可用或名额已满时，需转码的请求返回 Subsonic 错误，原文件播放和下载仍可用。

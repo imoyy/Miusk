@@ -9,6 +9,7 @@ import com.youmy.common.HealthResponse
 import com.youmy.config.AppConfig
 import com.youmy.library.LibraryService
 import com.youmy.library.configureLibraryRoutes
+import com.youmy.media.FfmpegTranscoder
 import com.youmy.subsonic.SubsonicService
 import com.youmy.subsonic.configureSubsonicRoutes
 import io.ktor.http.HttpStatusCode
@@ -51,6 +52,6 @@ fun Application.configureRouting(
         configureAuthRoutes(authService, clientIpResolver)
         configureLibraryRoutes(libraryService)
         configureCollectionRoutes(collectionService)
-        configureSubsonicRoutes(subsonicService)
+        configureSubsonicRoutes(subsonicService, FfmpegTranscoder(config.transcode))
     }
 }

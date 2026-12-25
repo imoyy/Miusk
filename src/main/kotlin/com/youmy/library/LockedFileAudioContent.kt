@@ -35,13 +35,14 @@ class LockedFileAudioContent(
     etag: String,
     lastModifiedMs: Long,
     fileName: String,
+    attachment: Boolean = false,
 ) : OutgoingContent.ReadChannelContent() {
     override val headers: Headers = Headers.build {
         append(HttpHeaders.AcceptRanges, "bytes")
         append(HttpHeaders.ETag, etag)
         append(HttpHeaders.CacheControl, "private, max-age=3600")
         append(HttpHeaders.LastModified, formatHttpDate(lastModifiedMs))
-        append(HttpHeaders.ContentDisposition, buildInlineDisposition(fileName))
+        append(HttpHeaders.ContentDisposition, buildDisposition(fileName, attachment))
     }
 
     override fun readFrom(): ByteReadChannel =
@@ -84,13 +85,14 @@ class LockedFileAudioContent(
         internal fun formatHttpDate(epochMs: Long): String =
             GMTDate(epochMs).toHttpDate()
 
-        internal fun buildInlineDisposition(fileName: String): String {
+        internal fun buildDisposition(fileName: String, attachment: Boolean): String {
+            val disposition = if (attachment) "attachment" else "inline"
             val asciiFallback = fileName.map { ch ->
                 if (ch.code in 0x20..0x7E && ch != '"' && ch != '\\') ch else '_'
             }.joinToString("").ifBlank { "audio" }
             val encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8)
                 .replace("+", "%20")
-            return """inline; filename="$asciiFallback"; filename*=UTF-8''$encoded"""
+            return """$disposition; filename="$asciiFallback"; filename*=UTF-8''$encoded"""
         }
     }
 }
@@ -104,6 +106,7 @@ class AudioHeadContent(
     etag: String,
     lastModifiedMs: Long,
     fileName: String,
+    attachment: Boolean = false,
 ) : OutgoingContent.NoContent() {
     override val status: HttpStatusCode = HttpStatusCode.OK
     override val headers: Headers = Headers.build {
@@ -111,6 +114,6 @@ class AudioHeadContent(
         append(HttpHeaders.ETag, etag)
         append(HttpHeaders.CacheControl, "private, max-age=3600")
         append(HttpHeaders.LastModified, LockedFileAudioContent.formatHttpDate(lastModifiedMs))
-        append(HttpHeaders.ContentDisposition, LockedFileAudioContent.buildInlineDisposition(fileName))
+        append(HttpHeaders.ContentDisposition, LockedFileAudioContent.buildDisposition(fileName, attachment))
     }
 }

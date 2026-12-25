@@ -17,7 +17,7 @@ RUN ./gradlew buildFatJar --no-daemon
 FROM eclipse-temurin:21-jre-noble AS runtime
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system miusk \
     && useradd --system --gid miusk --no-create-home miusk \
@@ -52,6 +52,8 @@ ENV PORT=8080 \
     MIUSK_AUTH_RATE_LIMIT_ENABLED=true \
     MIUSK_AUTH_RATE_LIMIT_MAX=20 \
     MIUSK_AUTH_RATE_LIMIT_WINDOW_SECONDS=60 \
+    MIUSK_FFMPEG_PATH=ffmpeg \
+    MIUSK_TRANSCODE_CONCURRENCY=2 \
     MIUSK_SCAN_CONCURRENCY=4 \
     MIUSK_SCAN_BATCH_SIZE=150 \
     MIUSK_SCAN_MISSING_GRACE_HOURS=24 \

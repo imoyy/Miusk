@@ -6,13 +6,14 @@ import com.youmy.auth.subsonicParams
 import com.youmy.common.NotFoundApiException
 import com.youmy.common.ValidationException
 import com.youmy.library.ArtworkStore
-import com.youmy.library.AudioHeadContent
-import com.youmy.library.LockedFileAudioContent
+import com.youmy.media.FfmpegTranscoder
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.install
+import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.http.content.LocalFileContent
@@ -26,7 +27,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import java.nio.file.Files
 
-fun Route.configureSubsonicRoutes(subsonicService: SubsonicService) {
+fun Route.configureSubsonicRoutes(subsonicService: SubsonicService, transcoder: FfmpegTranscoder) {
     route("/rest") {
         authenticate(SUBSONIC_AUTH_NAME) {
             /**
@@ -40,7 +41,9 @@ fun Route.configureSubsonicRoutes(subsonicService: SubsonicService) {
              * Declares supported OpenSubsonic protocol extensions.
              */
             subsonicGetPost("/getOpenSubsonicExtensions") {
-                call.respondSubsonicExtensions(subsonicService.supportedExtensions())
+                val extensions = subsonicService.supportedExtensions().toMutableList()
+                if (transcoder.formats.isNotEmpty()) extensions.add(SubsonicExtension("transcodeOffset", listOf(1)))
+                call.respondSubsonicExtensions(extensions)
             }
 
             /**
@@ -428,49 +431,21 @@ fun Route.configureSubsonicRoutes(subsonicService: SubsonicService) {
                 },
             )
 
-            /**
-             * Streams audio bytes with HTTP Range support (206 Partial Content).
-             */
-            subsonicMediaEndpoint(
-                path = "/stream",
-                getHandler = {
-                    handleSubsonic(call) {
-                        val trackId = call.subsonicParams()["id"]?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: throw SubsonicApiException(10, "Required parameter 'id' is missing")
-                        val stream = subsonicService.resolveStream(trackId)
-                        val contentType = parseContentTypeSafe(stream.mimeType, ContentType.Application.OctetStream)
-                        call.respond(
-                            LockedFileAudioContent(
-                                path = stream.path,
-                                contentType = contentType,
-                                contentLength = stream.fileSize,
-                                lockManager = subsonicService.fileLockManager,
-                                coroutineScope = call,
-                                etag = stream.etag,
-                                lastModifiedMs = stream.lastModifiedMs,
-                                fileName = stream.fileName,
-                            ),
-                        )
+            fun Route.audioEndpoint(path: String, download: Boolean) {
+                route(path) {
+                    install(HttpRequestLifecycle) { cancelCallOnClose = true }
+                    suspend fun serve(call: ApplicationCall) = handleSubsonic(call) {
+                        call.respondAudio(subsonicService, transcoder, download)
                     }
-                },
-                headHandler = {
-                    handleSubsonic(call) {
-                        val trackId = call.subsonicParams()["id"]?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: throw SubsonicApiException(10, "Required parameter 'id' is missing")
-                        val stream = subsonicService.resolveStream(trackId)
-                        val contentType = parseContentTypeSafe(stream.mimeType, ContentType.Application.OctetStream)
-                        call.respond(
-                            AudioHeadContent(
-                                contentType = contentType,
-                                contentLength = stream.fileSize,
-                                etag = stream.etag,
-                                lastModifiedMs = stream.lastModifiedMs,
-                                fileName = stream.fileName,
-                            ),
-                        )
-                    }
-                },
-            )
+                    get { serve(call) }
+                    post { serve(call) }
+                    head { serve(call) }
+                }
+            }
+            audioEndpoint("/stream", download = false)
+            audioEndpoint("/stream.view", download = false)
+            audioEndpoint("/download", download = true)
+            audioEndpoint("/download.view", download = true)
         }
     }
 }

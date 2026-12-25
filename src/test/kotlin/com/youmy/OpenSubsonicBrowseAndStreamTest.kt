@@ -4,13 +4,19 @@ import com.youmy.auth.AuthResponse
 import com.youmy.auth.CreateApiKeyRequest
 import com.youmy.auth.CreatedApiKeyResponse
 import com.youmy.auth.RegisterRequest
+import com.youmy.config.TranscodeConfig
 import com.youmy.library.CreateLibraryRequest
 import com.youmy.library.LibraryListResponse
 import com.youmy.library.LibraryResponse
 import com.youmy.library.ScanJobDetailResponse
 import com.youmy.library.ScanJobResponse
 import com.youmy.library.ScanStatus
+import com.youmy.library.TrackPageResponse
 import com.youmy.library.TriggerScanRequest
+import com.youmy.media.AudioFormat
+import com.youmy.media.FfmpegTranscoder
+import com.youmy.media.TranscodeException
+import com.youmy.media.TranscodeRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
@@ -25,12 +31,19 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assume.assumeTrue
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -42,8 +55,10 @@ import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OpenSubsonicBrowseAndStreamTest {
@@ -77,6 +92,7 @@ class OpenSubsonicBrowseAndStreamTest {
             testMiuskApplication(
                 dataDir = tempDir.resolve("data"),
                 overrides = mapOf(
+                    "miusk.transcode.ffmpegPath" to tempDir.resolve("missing-ffmpeg").toString(),
                     "miusk.paths.musicDir" to musicDir1.toAbsolutePath().toString(),
                     "miusk.paths.cacheDir" to cacheDir.toAbsolutePath().toString(),
                 ),
@@ -115,6 +131,7 @@ class OpenSubsonicBrowseAndStreamTest {
                     .map { it.jsonObject["name"]!!.jsonPrimitive.content }
                 assertTrue("apiKeyAuthentication" in extNames)
                 assertTrue("formPost" in extNames)
+                assertTrue("transcodeOffset" !in extNames)
 
                 // getArtists JSON: A, J, and # (for 周杰伦)
                 val artistsJson = parseSubsonicJson(
@@ -320,6 +337,14 @@ class OpenSubsonicBrowseAndStreamTest {
                 assertEquals(trackA1Bytes.size.toString(), headStream.headers[HttpHeaders.ContentLength])
                 assertEquals("bytes", headStream.headers[HttpHeaders.AcceptRanges])
 
+                val raw = client.get("/rest/stream?apiKey=$apiKey&id=$firstSongId&format=raw&maxBitRate=64")
+                assertContentEquals(trackA1Bytes, raw.readRawBytes())
+                val download = client.get("/rest/download.view?apiKey=$apiKey&id=$firstSongId&format=opus")
+                assertTrue(download.headers[HttpHeaders.ContentDisposition]!!.startsWith("attachment"))
+                assertContentEquals(trackA1Bytes, download.readRawBytes())
+                val unavailable = client.get("/rest/stream?apiKey=$apiKey&id=$firstSongId&format=mp3&f=json")
+                assertEquals(0, parseSubsonicJson(unavailable.bodyAsText(), false)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+
                 val missingStream = client.get("/rest/stream?apiKey=$apiKey&f=json&id=missing-track")
                 assertEquals(HttpStatusCode.OK, missingStream.status)
                 assertEquals(
@@ -329,6 +354,91 @@ class OpenSubsonicBrowseAndStreamTest {
                 )
             }
         }
+
+    @Test
+    fun `stream transcodes WAV to MP3 and Opus and seeks by seconds`() = withTempDataDir { temp ->
+        val ffmpeg = System.getenv("MIUSK_FFMPEG_PATH") ?: "ffmpeg"
+        val encoder = FfmpegTranscoder(TranscodeConfig(ffmpeg, 1))
+        assumeTrue("Needs libmp3lame and libopus", encoder.formats.containsAll(AudioFormat.entries))
+        val music = Files.createDirectories(temp.resolve("music"))
+        Files.write(music.resolve("test song.wav"), buildTestWav("Song", "Artist", "Album", "2024", "Pop", 44100 * 4 * 3))
+        testMiuskApplication(temp.resolve("data"), mapOf(
+            "miusk.paths.musicDir" to music.toString(),
+            "miusk.transcode.ffmpegPath" to ffmpeg,
+            "miusk.transcode.concurrency" to "1",
+        )) {
+            val client = jsonClient()
+            val token = client.post("/api/v1/auth/register") {
+                contentType(ContentType.Application.Json)
+                setBody(RegisterRequest("listener", "StrongPass123!"))
+            }.body<AuthResponse>().accessToken
+            val key = client.post("/api/v1/auth/api-keys") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(CreateApiKeyRequest(name = "Player"))
+            }.body<CreatedApiKeyResponse>().rawKey
+            val library = client.get("/api/v1/libraries") { bearerAuth(token) }.body<LibraryListResponse>().libraries.single()
+            scanAndWait(client, token, library.id)
+            val id = client.get("/api/v1/tracks") { bearerAuth(token) }.body<TrackPageResponse>().items.single().id
+            val params = "apiKey=$key&id=$id&maxBitRate=96"
+            val extensions = client.get("/rest/getOpenSubsonicExtensions?apiKey=$key&f=json")
+            assertTrue(parseSubsonicJson(extensions.bodyAsText())["openSubsonicExtensions"]!!.jsonArray.any {
+                it.jsonObject["name"]!!.jsonPrimitive.content == "transcodeOffset"
+            })
+
+            val head = client.head("/rest/stream?$params&format=opus")
+            assertEquals("audio/ogg; codecs=opus", head.headers[HttpHeaders.ContentType])
+            assertEquals("none", head.headers[HttpHeaders.AcceptRanges])
+            assertNull(head.headers[HttpHeaders.ETag])
+
+            val mp3 = client.get("/rest/stream.view?$params") { header(HttpHeaders.Range, "bytes=128-") }
+            assertEquals(HttpStatusCode.OK, mp3.status)
+            assertEquals("audio/mpeg", mp3.headers[HttpHeaders.ContentType])
+            assertNull(mp3.headers[HttpHeaders.ContentRange])
+            val bytes = mp3.readRawBytes()
+            assertEquals(0xff, bytes.first().toInt() and 0xff)
+            assertTrue(bytes.size in 35_000..38_000)
+            val opus = client.post("/rest/stream") {
+                contentType(ContentType.Application.FormUrlEncoded)
+                setBody("$params&format=opus&timeOffset=2")
+            }
+            assertEquals("audio/ogg; codecs=opus", opus.headers[HttpHeaders.ContentType])
+            val ogg = opus.readRawBytes()
+            assertEquals("OggS", ogg.decodeToString(0, 4))
+            assertTrue("OpusHead" in ogg.decodeToString(0, 64))
+            assertTrue(ogg.size in 11_000..14_000)
+
+            Files.write(music.resolve("test song.wav"), byteArrayOf(1, 2, 3))
+            val invalid = client.get("/rest/stream?$params&format=mp3&f=json")
+            val error = parseSubsonicJson(invalid.bodyAsText(), expectOk = false)["error"]!!.jsonObject
+            assertEquals(0, error["code"]!!.jsonPrimitive.int)
+        }
+    }
+
+    @Test
+    fun `cancelling a stream releases its encoder slot`() = withTempDataDir { temp ->
+        val ffmpeg = System.getenv("MIUSK_FFMPEG_PATH") ?: "ffmpeg"
+        val encoder = FfmpegTranscoder(TranscodeConfig(ffmpeg, 1))
+        assumeTrue("Needs libmp3lame", AudioFormat.MP3 in encoder.formats)
+        val source = temp.resolve("track.wav")
+        Files.write(source, buildTestWav("Song", "Artist", "Album", "2024", "Pop", 44100 * 4 * 5))
+        val request = TranscodeRequest(AudioFormat.MP3, 320, 0)
+        runBlocking {
+            withTimeout(10_000) {
+                val started = CompletableDeferred<Unit>()
+                val active = launch {
+                    encoder.stream(source, request) {
+                        started.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+                started.await()
+                assertFailsWith<TranscodeException> { encoder.stream(source, request) { error("Unexpected slot") } }
+                active.cancelAndJoin()
+                encoder.stream(source, request) { assertTrue(it.readBytes().isNotEmpty()) }
+            }
+        }
+    }
 
     private suspend fun scanAndWait(client: HttpClient, token: String, libraryId: String) {
         val job = client.post("/api/v1/libraries/$libraryId/scan") {
@@ -376,6 +486,7 @@ class OpenSubsonicBrowseAndStreamTest {
         album: String,
         year: String,
         genre: String,
+        pcmBytes: Int = 400,
     ): ByteArray {
         fun chunk(id: String, payload: ByteArray): ByteArray {
             val pad = payload.size and 1
@@ -396,7 +507,7 @@ class OpenSubsonicBrowseAndStreamTest {
             putShort(16)
         }.array()
 
-        val pcmData = ByteArray(400)
+        val pcmData = ByteArray(pcmBytes)
         val infoOut = ByteArrayOutputStream().apply {
             write("INFO".toByteArray(Charsets.US_ASCII))
             write(chunk("INAM", title.toByteArray(Charsets.UTF_8)))

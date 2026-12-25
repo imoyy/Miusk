@@ -11,6 +11,9 @@ import io.ktor.server.plugins.NotFoundException
 import io.ktor.server.plugins.callid.callId
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
+import io.ktor.util.cio.ChannelWriteException
+import io.ktor.utils.io.ConnectionClosedException
+import kotlinx.coroutines.CancellationException
 
 fun Application.configureStatusPages() {
     install(StatusPages) {
@@ -49,6 +52,8 @@ fun Application.configureStatusPages() {
         }
 
         exception<Throwable> { call, cause ->
+            if (cause is CancellationException && cause.cause is ConnectionClosedException) return@exception
+            if (cause is ChannelWriteException && call.response.isCommitted) return@exception
             call.application.log.error("Unhandled exception [callId=${call.callId}]", cause)
             call.respond(
                 status = HttpStatusCode.InternalServerError,

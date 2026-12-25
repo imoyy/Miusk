@@ -10,6 +10,7 @@ data class AppConfig(
     val database: DatabaseConfig,
     val auth: AuthConfig,
     val library: LibraryConfig,
+    val transcode: TranscodeConfig,
 ) {
     companion object {
         private val DEFAULT_ARTIST_SEPARATORS = listOf(
@@ -125,6 +126,12 @@ data class AppConfig(
                     ?: 60L)
                     .coerceAtLeast(1L),
             ),
+            transcode = TranscodeConfig(
+                ffmpegPath = config.propertyOrNull("miusk.transcode.ffmpegPath")?.getString()?.trim()
+                    ?.takeIf { it.isNotEmpty() } ?: "ffmpeg",
+                concurrency = (config.propertyOrNull("miusk.transcode.concurrency")?.getString()?.toIntOrNull() ?: 2)
+                    .coerceIn(0, 32),
+            ),
             library = LibraryConfig(
                 scanConcurrency = (config.propertyOrNull("miusk.library.scanConcurrency")
                     ?.getString()
@@ -200,6 +207,11 @@ data class AuthConfig(
     val rateLimitEnabled: Boolean,
     val rateLimitMaxRequests: Int,
     val rateLimitWindowSeconds: Long,
+)
+
+data class TranscodeConfig(
+    val ffmpegPath: String,
+    val concurrency: Int,
 )
 
 data class LibraryConfig(

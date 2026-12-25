@@ -20,6 +20,8 @@ import java.nio.file.attribute.BasicFileAttributes
 data class ResolvedAudioStream(
     val path: Path,
     val fileSize: Long,
+    val bitrateKbps: Int,
+    val durationMs: Long,
     val lastModifiedMs: Long,
     val mimeType: String,
     val fileName: String,
@@ -366,6 +368,8 @@ class LibraryService(
             ResolvedAudioStream(
                 path = realFile,
                 fileSize = fileSize,
+                bitrateKbps = track.bitrateKbps,
+                durationMs = track.durationMs,
                 lastModifiedMs = lastModifiedMs,
                 mimeType = track.mimeType,
                 fileName = fileName,
