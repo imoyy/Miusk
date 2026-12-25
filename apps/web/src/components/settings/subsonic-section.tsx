@@ -15,7 +15,7 @@ import Trash2Icon from '~icons/material-symbols/delete-outline-rounded'
 import type { FormEvent } from 'react'
 import { CopyButton } from '@/components/layout/copy-button'
 import { PageSection } from '@/components/layout/page-section'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
   AlertDialogClose,
@@ -69,6 +69,60 @@ import {
   setSubsonicPasswordFn,
 } from '@/server/auth.functions'
 
+interface SecretRevealDialogContentProps {
+  title: string
+  description: string
+  label: string
+  value: string
+  copyLabel: string
+  copyToastMessage: string
+}
+
+function SecretRevealDialogContent({
+  title,
+  description,
+  label,
+  value,
+  copyLabel,
+  copyToastMessage,
+}: SecretRevealDialogContentProps) {
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
+      <DialogPanel className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5 rounded-[20px] bg-background px-4 py-3.5">
+          <span className="text-muted-foreground text-xs">{label}</span>
+          <code className="block select-all break-all font-mono font-medium text-foreground text-sm leading-relaxed tracking-wide">
+            {value}
+          </code>
+        </div>
+        <Alert variant="warning">
+          <ShieldAlertIcon aria-hidden="true" />
+          <AlertDescription>
+            仅显示一次，关闭后无法再次查看。
+          </AlertDescription>
+        </Alert>
+      </DialogPanel>
+      <DialogFooter>
+        <DialogClose render={<Button type="button" variant="ghost" />}>
+          完成
+        </DialogClose>
+        <CopyButton
+          key={value}
+          label={copyLabel}
+          size="default"
+          toastMessage={copyToastMessage}
+          value={value}
+          variant="default"
+        />
+      </DialogFooter>
+    </>
+  )
+}
+
 interface SubsonicSectionProps {
   subsonicStatus: SubsonicCredentialStatusResponse
   apiKeys: ApiKeyInfoResponse[]
@@ -113,6 +167,7 @@ export function SubsonicSection({
     setCustomSubsonicPassword('')
     setCustomPasswordError(null)
     setPasswordError(null)
+    setRevealedSubsonicPassword(null)
     setPasswordDialogOpen(true)
   }
 
@@ -124,6 +179,7 @@ export function SubsonicSection({
   const openCreateKeyDialog = () => {
     setApiKeyName('')
     setCreateKeyError(null)
+    setRevealedApiKey(null)
     setCreateKeyDialogOpen(true)
   }
 
@@ -148,12 +204,10 @@ export function SubsonicSection({
         setPasswordError(formatAuthError(result.error))
         return
       }
-      setPasswordDialogOpen(false)
       setRevealedSubsonicPassword(result.data.subsonicPassword)
       setCustomSubsonicPassword('')
       toastManager.add({
         title: '应用密码已更新',
-        description: '请立即复制并保存到音乐客户端。',
         type: 'success',
       })
       await router.invalidate()
@@ -167,7 +221,6 @@ export function SubsonicSection({
   }
 
   const handleClearSubsonicPassword = async () => {
-    setRevealedSubsonicPassword(null)
     setSubsonicPending(true)
     try {
       const result = await doClearSubsonicPassword()
@@ -207,12 +260,10 @@ export function SubsonicSection({
         setCreateKeyError(formatAuthError(result.error))
         return
       }
-      setCreateKeyDialogOpen(false)
       setRevealedApiKey(result.data.rawKey)
       setApiKeyName('')
       toastManager.add({
         title: 'API Key 已创建',
-        description: '密钥明文仅显示一次，请立即复制保存。',
         type: 'success',
       })
       await router.invalidate()
@@ -262,74 +313,56 @@ export function SubsonicSection({
         description="用于 Symfonium、Feishin、音流等音乐客户端，与登录密码相互独立。"
         title="Subsonic 应用密码"
       >
-        <div className="flex flex-col gap-3">
-          {revealedSubsonicPassword && (
-            <Alert variant="info">
-              <ShieldAlertIcon aria-hidden="true" />
-              <AlertTitle>仅显示一次，离开后无法再次查看</AlertTitle>
-              <AlertDescription className="mt-1 flex flex-wrap items-center gap-2">
-                <code className="rounded-md bg-background px-2.5 py-1 font-mono text-foreground text-xs">
-                  {revealedSubsonicPassword}
-                </code>
-                <CopyButton
-                  toastMessage="应用密码已复制到剪贴板"
-                  value={revealedSubsonicPassword}
-                />
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <SegmentedList>
-            <SegmentedListActionItem
-              description={
-                subsonicStatus.hasSubsonicPassword
-                  ? '已配置，点击重新生成或自定义'
-                  : '未配置，点击生成或设置'
-              }
-              icon={<KeyRoundIcon />}
-              onClick={openPasswordDialog}
-              title="应用密码"
-              trailing={
-                <span className="inline-flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        'size-1.5 rounded-full',
-                        subsonicStatus.hasSubsonicPassword
-                          ? 'bg-success'
-                          : 'bg-muted-foreground/40',
-                      )}
-                    />
-                    <span
-                      className={
-                        subsonicStatus.hasSubsonicPassword
-                          ? 'font-medium text-foreground'
-                          : 'text-muted-foreground'
-                      }
-                    >
-                      {subsonicStatus.hasSubsonicPassword ? '已配置' : '未配置'}
-                    </span>
+        <SegmentedList>
+          <SegmentedListActionItem
+            description={
+              subsonicStatus.hasSubsonicPassword
+                ? '已配置，点击重新生成或自定义'
+                : '未配置，点击生成或设置'
+            }
+            icon={<KeyRoundIcon />}
+            onClick={openPasswordDialog}
+            title="应用密码"
+            trailing={
+              <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'size-1.5 rounded-full',
+                      subsonicStatus.hasSubsonicPassword
+                        ? 'bg-success'
+                        : 'bg-muted-foreground/40',
+                    )}
+                  />
+                  <span
+                    className={
+                      subsonicStatus.hasSubsonicPassword
+                        ? 'font-medium text-foreground'
+                        : 'text-muted-foreground'
+                    }
+                  >
+                    {subsonicStatus.hasSubsonicPassword ? '已配置' : '未配置'}
                   </span>
-                  <ChevronRightIcon aria-hidden="true" className="size-4" />
+                </span>
+                <ChevronRightIcon aria-hidden="true" className="size-4" />
+              </span>
+            }
+          />
+
+          {subsonicStatus.hasSubsonicPassword && (
+            <SegmentedListActionItem
+              description="清除后使用该密码的音乐客户端将无法登录"
+              icon={<Trash2Icon className="text-destructive-foreground" />}
+              onClick={() => setConfirmClearOpen(true)}
+              title={
+                <span className="text-destructive-foreground">
+                  清除应用密码
                 </span>
               }
             />
-
-            {subsonicStatus.hasSubsonicPassword && (
-              <SegmentedListActionItem
-                description="清除后使用该密码的音乐客户端将无法登录"
-                icon={<Trash2Icon className="text-destructive-foreground" />}
-                onClick={() => setConfirmClearOpen(true)}
-                title={
-                  <span className="text-destructive-foreground">
-                    清除应用密码
-                  </span>
-                }
-              />
-            )}
-          </SegmentedList>
-        </div>
+          )}
+        </SegmentedList>
       </PageSection>
 
       {/* API Key */}
@@ -338,22 +371,6 @@ export function SubsonicSection({
         title="API Key"
       >
         <div className="flex flex-col gap-3">
-          {revealedApiKey && (
-            <Alert variant="info">
-              <ShieldAlertIcon aria-hidden="true" />
-              <AlertTitle>密钥明文仅显示一次，离开后无法再次查看</AlertTitle>
-              <AlertDescription className="mt-1 flex flex-wrap items-center gap-2">
-                <code className="break-all rounded-md bg-background px-2.5 py-1 font-mono text-foreground text-xs">
-                  {revealedApiKey}
-                </code>
-                <CopyButton
-                  toastMessage="API Key 已复制到剪贴板"
-                  value={revealedApiKey}
-                />
-              </AlertDescription>
-            </Alert>
-          )}
-
           <div className="flex items-center justify-between gap-3">
             <span className="text-muted-foreground text-xs tabular-nums">
               {apiKeys.length > 0 ? `共 ${apiKeys.length} 个密钥` : ''}
@@ -468,99 +485,139 @@ export function SubsonicSection({
       </PageSection>
 
       {/* 设置 Subsonic 应用密码弹窗 */}
-      <Dialog onOpenChange={setPasswordDialogOpen} open={passwordDialogOpen}>
+      <Dialog
+        disablePointerDismissal={Boolean(revealedSubsonicPassword)}
+        onOpenChange={setPasswordDialogOpen}
+        onOpenChangeComplete={(open) => {
+          if (!open) setRevealedSubsonicPassword(null)
+        }}
+        open={passwordDialogOpen}
+      >
         <DialogPopup>
-          <DialogHeader>
-            <DialogTitle>设置 Subsonic 应用密码</DialogTitle>
-            <DialogDescription>
-              设置后原应用密码将失效，新密码仅显示一次。
-            </DialogDescription>
-          </DialogHeader>
-          <Form className="contents" onSubmit={handleSetSubsonicPassword}>
-            <DialogPanel className="flex flex-col gap-4">
-              {passwordError && (
-                <Alert variant="error">
-                  <AlertCircleIcon aria-hidden="true" />
-                  <AlertDescription>{passwordError}</AlertDescription>
-                </Alert>
-              )}
-              <Field invalid={Boolean(customPasswordError)}>
-                <FieldLabel htmlFor="subsonic-password">
-                  自定义应用密码（选填）
-                </FieldLabel>
-                <Input
-                  aria-invalid={customPasswordError ? 'true' : undefined}
-                  autoComplete="off"
-                  id="subsonic-password"
-                  maxLength={64}
-                  name="subsonicPassword"
-                  onChange={(event) => {
-                    setCustomSubsonicPassword(event.target.value)
-                    if (customPasswordError) setCustomPasswordError(null)
-                  }}
-                  placeholder="留空则自动生成随机强密码"
-                  type="text"
-                  value={customSubsonicPassword}
-                />
-                {customPasswordError ? (
-                  <FieldError match={true}>{customPasswordError}</FieldError>
-                ) : (
-                  <FieldDescription>8–64 位字符。</FieldDescription>
-                )}
-              </Field>
-            </DialogPanel>
-            <DialogFooter>
-              <DialogClose render={<Button type="button" variant="ghost" />}>
-                取消
-              </DialogClose>
-              <Button loading={subsonicPending} type="submit">
-                {customSubsonicPassword.trim() ? '保存密码' : '生成随机密码'}
-              </Button>
-            </DialogFooter>
-          </Form>
+          {revealedSubsonicPassword ? (
+            <SecretRevealDialogContent
+              copyLabel="复制密码"
+              copyToastMessage="应用密码已复制到剪贴板"
+              description="请立即复制并保存到音乐客户端。"
+              label="应用密码"
+              title="应用密码已更新"
+              value={revealedSubsonicPassword}
+            />
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>设置 Subsonic 应用密码</DialogTitle>
+                <DialogDescription>
+                  设置后原应用密码将失效，新密码仅显示一次。
+                </DialogDescription>
+              </DialogHeader>
+              <Form className="contents" onSubmit={handleSetSubsonicPassword}>
+                <DialogPanel className="flex flex-col gap-4">
+                  {passwordError && (
+                    <Alert variant="error">
+                      <AlertCircleIcon aria-hidden="true" />
+                      <AlertDescription>{passwordError}</AlertDescription>
+                    </Alert>
+                  )}
+                  <Field invalid={Boolean(customPasswordError)}>
+                    <FieldLabel htmlFor="subsonic-password">
+                      自定义应用密码（选填）
+                    </FieldLabel>
+                    <Input
+                      aria-invalid={customPasswordError ? 'true' : undefined}
+                      autoComplete="off"
+                      id="subsonic-password"
+                      maxLength={64}
+                      name="subsonicPassword"
+                      onChange={(event) => {
+                        setCustomSubsonicPassword(event.target.value)
+                        if (customPasswordError) setCustomPasswordError(null)
+                      }}
+                      placeholder="留空则自动生成随机强密码"
+                      type="text"
+                      value={customSubsonicPassword}
+                    />
+                    {customPasswordError ? (
+                      <FieldError match={true}>{customPasswordError}</FieldError>
+                    ) : (
+                      <FieldDescription>8–64 位字符。</FieldDescription>
+                    )}
+                  </Field>
+                </DialogPanel>
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="ghost" />}>
+                    取消
+                  </DialogClose>
+                  <Button loading={subsonicPending} type="submit">
+                    {customSubsonicPassword.trim() ? '保存密码' : '生成随机密码'}
+                  </Button>
+                </DialogFooter>
+              </Form>
+            </>
+          )}
         </DialogPopup>
       </Dialog>
 
       {/* 创建 API Key 弹窗 */}
-      <Dialog onOpenChange={setCreateKeyDialogOpen} open={createKeyDialogOpen}>
+      <Dialog
+        disablePointerDismissal={Boolean(revealedApiKey)}
+        onOpenChange={setCreateKeyDialogOpen}
+        onOpenChangeComplete={(open) => {
+          if (!open) setRevealedApiKey(null)
+        }}
+        open={createKeyDialogOpen}
+      >
         <DialogPopup>
-          <DialogHeader>
-            <DialogTitle>创建 API Key</DialogTitle>
-            <DialogDescription>
-              密钥明文创建后仅显示一次。
-            </DialogDescription>
-          </DialogHeader>
-          <Form className="contents" onSubmit={handleCreateApiKey}>
-            <DialogPanel className="flex flex-col gap-4">
-              {createKeyError && (
-                <Alert variant="error">
-                  <AlertCircleIcon aria-hidden="true" />
-                  <AlertDescription>{createKeyError}</AlertDescription>
-                </Alert>
-              )}
-              <Field>
-                <FieldLabel htmlFor="api-key-name">密钥名称</FieldLabel>
-                <Input
-                  id="api-key-name"
-                  maxLength={64}
-                  name="name"
-                  onChange={(event) => setApiKeyName(event.target.value)}
-                  placeholder="例如：手机 Symfonium"
-                  required
-                  type="text"
-                  value={apiKeyName}
-                />
-              </Field>
-            </DialogPanel>
-            <DialogFooter>
-              <DialogClose render={<Button type="button" variant="ghost" />}>
-                取消
-              </DialogClose>
-              <Button loading={createKeyPending} type="submit">
-                创建
-              </Button>
-            </DialogFooter>
-          </Form>
+          {revealedApiKey ? (
+            <SecretRevealDialogContent
+              copyLabel="复制密钥"
+              copyToastMessage="API Key 已复制到剪贴板"
+              description="请立即复制并妥善保存。"
+              label="API Key"
+              title="API Key 已创建"
+              value={revealedApiKey}
+            />
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>创建 API Key</DialogTitle>
+                <DialogDescription>
+                  密钥明文创建后仅显示一次。
+                </DialogDescription>
+              </DialogHeader>
+              <Form className="contents" onSubmit={handleCreateApiKey}>
+                <DialogPanel className="flex flex-col gap-4">
+                  {createKeyError && (
+                    <Alert variant="error">
+                      <AlertCircleIcon aria-hidden="true" />
+                      <AlertDescription>{createKeyError}</AlertDescription>
+                    </Alert>
+                  )}
+                  <Field>
+                    <FieldLabel htmlFor="api-key-name">密钥名称</FieldLabel>
+                    <Input
+                      id="api-key-name"
+                      maxLength={64}
+                      name="name"
+                      onChange={(event) => setApiKeyName(event.target.value)}
+                      placeholder="例如：手机 Symfonium"
+                      required
+                      type="text"
+                      value={apiKeyName}
+                    />
+                  </Field>
+                </DialogPanel>
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="ghost" />}>
+                    取消
+                  </DialogClose>
+                  <Button loading={createKeyPending} type="submit">
+                    创建
+                  </Button>
+                </DialogFooter>
+              </Form>
+            </>
+          )}
         </DialogPopup>
       </Dialog>
 
