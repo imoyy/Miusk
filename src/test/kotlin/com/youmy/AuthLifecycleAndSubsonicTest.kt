@@ -265,6 +265,12 @@ class AuthLifecycleAndSubsonicTest {
                 assertTrue(logs.any { it.eventType == "PASSWORD_CHANGED" })
                 assertTrue(logs.any { it.eventType == "LOGOUT" })
                 assertTrue(logs.any { it.eventType == "TOKEN_REFRESHED" })
+
+                val withoutRefresh = client.get("/api/v1/admin/audit-logs?limit=50&includeTokenRefresh=false") {
+                    bearerAuth(reLogin.accessToken)
+                }.body<AuditLogListResponse>().logs
+                assertTrue(withoutRefresh.any { it.eventType == "LOGOUT" })
+                assertTrue(withoutRefresh.none { it.eventType == "TOKEN_REFRESHED" })
             }
         }
 

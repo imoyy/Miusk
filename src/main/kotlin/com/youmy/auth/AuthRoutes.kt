@@ -300,9 +300,11 @@ fun Route.configureAuthRoutes(
                  */
                 get("/audit-logs") {
                     val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
+                    val includeTokenRefresh =
+                        call.request.queryParameters["includeTokenRefresh"]?.toBooleanStrictOrNull() ?: true
                     call.respond(
                         status = HttpStatusCode.OK,
-                        message = authService.listAuditLogs(limit),
+                        message = authService.listAuditLogs(limit, includeTokenRefresh),
                     )
                 }
             }

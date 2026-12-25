@@ -3,6 +3,7 @@ package com.youmy.auth
 import com.youmy.db.DatabaseManager
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.util.UUID
@@ -19,7 +20,7 @@ interface AuditLogRepository {
         detail: String? = null,
     )
 
-    suspend fun listRecent(limit: Int = 100): List<AuthAuditLog>
+    suspend fun listRecent(limit: Int = 100, includeTokenRefresh: Boolean = true): List<AuthAuditLog>
 }
 
 class ExposedAuditLogRepository(
@@ -54,9 +55,16 @@ class ExposedAuditLogRepository(
         }
     }
 
-    override suspend fun listRecent(limit: Int): List<AuthAuditLog> = dbManager.dbRead {
+    override suspend fun listRecent(
+        limit: Int,
+        includeTokenRefresh: Boolean,
+    ): List<AuthAuditLog> = dbManager.dbRead {
         val effectiveLimit = limit.coerceIn(1, 200)
-        AuthAuditLogsTable.selectAll()
+        val query = AuthAuditLogsTable.selectAll()
+        if (!includeTokenRefresh) {
+            query.where { AuthAuditLogsTable.eventType neq "TOKEN_REFRESHED" }
+        }
+        query
             .orderBy(AuthAuditLogsTable.createdAt to SortOrder.DESC)
             .limit(effectiveLimit)
             .map { it.toAuditLog() }

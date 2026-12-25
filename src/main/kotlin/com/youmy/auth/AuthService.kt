@@ -545,8 +545,11 @@ class AuthService(
         return MessageResponse("User deleted")
     }
 
-    suspend fun listAuditLogs(limit: Int = 100): AuditLogListResponse = AuditLogListResponse(
-        logs = auditLogRepository.listRecent(limit).map { it.toResponse() },
+    suspend fun listAuditLogs(
+        limit: Int = 100,
+        includeTokenRefresh: Boolean = true,
+    ): AuditLogListResponse = AuditLogListResponse(
+        logs = auditLogRepository.listRecent(limit, includeTokenRefresh).map { it.toResponse() },
     )
 
     suspend fun getSubsonicStatus(principal: UserPrincipal): SubsonicCredentialStatusResponse {
