@@ -9,20 +9,9 @@ import {
   hexFromArgb,
 } from '@material/material-color-utilities'
 
-export type MonetVariant =
-  | 'rainbow'
-  | 'tonal_spot'
-  | 'expressive'
-  | 'vibrant'
-  | 'neutral'
-  | 'content'
-  | 'fidelity'
-  | 'monochrome'
-
 export interface MonetConfig {
   enabled: boolean
   seedColor: string
-  variant: MonetVariant
   contrastLevel: number
 }
 
@@ -31,16 +20,9 @@ export interface MonetSeedPreset {
   hex: string
 }
 
-export interface MonetVariantOption {
-  value: MonetVariant
-  label: string
-  description: string
-}
-
 export const DEFAULT_MONET_CONFIG: MonetConfig = {
   enabled: true,
   seedColor: '#4f6df5',
-  variant: 'rainbow',
   contrastLevel: 0,
 }
 
@@ -54,60 +36,6 @@ export const MONET_SEED_PRESETS: readonly MonetSeedPreset[] = [
   { name: '紫罗兰', hex: '#7c5cdb' },
   { name: '岩灰', hex: '#64748b' },
 ]
-
-export const MONET_VARIANT_OPTIONS: readonly MonetVariantOption[] = [
-  {
-    value: 'rainbow',
-    label: '彩虹（Rainbow）',
-    description: '默认风格。以中性画布搭配鲜明的主题色强调（官方 0.4.0 自动按 2021 规范回退）。',
-  },
-  {
-    value: 'tonal_spot',
-    label: '柔和色斑（Tonal Spot）',
-    description: 'SPEC 2025 经典平衡风格，中性表面带柔和同色相染色。',
-  },
-  {
-    value: 'expressive',
-    label: '表现力（Expressive）',
-    description: 'SPEC 2025 富有活力的多色相协调搭配。',
-  },
-  {
-    value: 'vibrant',
-    label: '鲜明（Vibrant）',
-    description: 'SPEC 2025 更高彩度的主色与辅助强调色。',
-  },
-  {
-    value: 'neutral',
-    label: '中性（Neutral）',
-    description: 'SPEC 2025 极低彩度，适合安静克制的控制台体验。',
-  },
-  {
-    value: 'content',
-    label: '内容忠实（Content）',
-    description: '紧密贴合种子色或封面主色（自动按 2021 规范回退）。',
-  },
-  {
-    value: 'fidelity',
-    label: '高保真（Fidelity）',
-    description: '最大程度保留原始种子色的色相与明度（自动按 2021 规范回退）。',
-  },
-  {
-    value: 'monochrome',
-    label: '单色（Monochrome）',
-    description: '纯灰阶动态对比方案（自动按 2021 规范回退）。',
-  },
-]
-
-const VARIANT_ENUM_MAP: Record<MonetVariant, Variant> = {
-  rainbow: Variant.RAINBOW,
-  tonal_spot: Variant.TONAL_SPOT,
-  expressive: Variant.EXPRESSIVE,
-  vibrant: Variant.VIBRANT,
-  neutral: Variant.NEUTRAL,
-  content: Variant.CONTENT,
-  fidelity: Variant.FIDELITY,
-  monochrome: Variant.MONOCHROME,
-}
 
 const VALID_HEX_REGEX = /^#[0-9a-fA-F]{6}$/
 
@@ -126,6 +54,8 @@ export const MONET_CSS_VAR_KEYS = [
   '--muted-foreground',
   '--accent',
   '--accent-foreground',
+  '--selected',
+  '--selected-foreground',
   '--border',
   '--input',
   '--ring',
@@ -166,10 +96,6 @@ export function isValidHexColor(value: string): boolean {
   return VALID_HEX_REGEX.test(value.trim())
 }
 
-export function isMonetVariant(value: unknown): value is MonetVariant {
-  return typeof value === 'string' && value in VARIANT_ENUM_MAP
-}
-
 export function sanitizeContrastLevel(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return DEFAULT_MONET_CONFIG.contrastLevel
@@ -191,9 +117,6 @@ export function sanitizeMonetConfig(raw: unknown): MonetConfig {
       typeof obj.seedColor === 'string'
         ? normalizeHexColor(obj.seedColor)
         : DEFAULT_MONET_CONFIG.seedColor,
-    variant: isMonetVariant(obj.variant)
-      ? obj.variant
-      : DEFAULT_MONET_CONFIG.variant,
     contrastLevel: sanitizeContrastLevel(obj.contrastLevel),
   }
 }
@@ -212,35 +135,36 @@ export function generateMonetCssVars(
 
   const scheme = new DynamicScheme({
     sourceColorHct: Hct.fromInt(sourceArgb),
-    variant: VARIANT_ENUM_MAP[config.variant],
+    variant: Variant.EXPRESSIVE,
     isDark,
     contrastLevel,
     specVersion: '2025',
     platform: 'phone',
   })
 
-  const surface = hexFromArgb(scheme.surface)
   const onSurface = hexFromArgb(scheme.onSurface)
   const onSurfaceVariant = hexFromArgb(scheme.onSurfaceVariant)
-  const surfaceLowest = hexFromArgb(scheme.surfaceContainerLowest)
+  const surfaceBright = hexFromArgb(scheme.surfaceBright)
   const surfaceLow = hexFromArgb(scheme.surfaceContainerLow)
   const surfaceContainer = hexFromArgb(scheme.surfaceContainer)
   const surfaceHigh = hexFromArgb(scheme.surfaceContainerHigh)
   const primary = hexFromArgb(scheme.primary)
   const onPrimary = hexFromArgb(scheme.onPrimary)
   const primaryContainer = hexFromArgb(scheme.primaryContainer)
+  const onPrimaryContainer = hexFromArgb(scheme.onPrimaryContainer)
   const secondary = hexFromArgb(scheme.secondary)
-  const secondaryContainer = hexFromArgb(scheme.secondaryContainer)
-  const onSecondaryContainer = hexFromArgb(scheme.onSecondaryContainer)
   const tertiary = hexFromArgb(scheme.tertiary)
   const tertiaryContainer = hexFromArgb(scheme.tertiaryContainer)
   const outline = hexFromArgb(scheme.outline)
   const outlineVariant = hexFromArgb(scheme.outlineVariant)
   const error = hexFromArgb(scheme.error)
 
-  const card = isDark ? surfaceLow : surfaceLowest
-  const popover = isDark ? surfaceContainer : surfaceLowest
-  const sidebar = isDark ? surfaceLowest : surfaceLow
+  // 页面用较深的底，列表项和面板用较亮的 surfaceBright，靠深浅而非边框分层。
+  const card = surfaceBright
+  const sidebar = isDark ? surfaceLow : surfaceHigh
+  // 不用 EXPRESSIVE 的 secondaryContainer：它与主题色不同色相，会多出一种鲜艳颜色。
+  const tonal = `color-mix(in srgb, ${primary} 14%, transparent)`
+  const hover = `color-mix(in srgb, ${onSurface} 8%, transparent)`
   const border = isDark
     ? `color-mix(in srgb, ${outlineVariant} 56%, transparent)`
     : `color-mix(in srgb, ${outlineVariant} 72%, transparent)`
@@ -252,20 +176,22 @@ export function generateMonetCssVars(
     : `color-mix(in srgb, ${outlineVariant} 64%, transparent)`
 
   return {
-    '--background': surface,
+    '--background': surfaceContainer,
     '--foreground': onSurface,
     '--card': card,
     '--card-foreground': onSurface,
-    '--popover': popover,
+    '--popover': card,
     '--popover-foreground': onSurface,
     '--primary': primary,
     '--primary-foreground': onPrimary,
-    '--secondary': secondaryContainer,
-    '--secondary-foreground': onSecondaryContainer,
+    '--secondary': tonal,
+    '--secondary-foreground': onSurface,
     '--muted': surfaceHigh,
     '--muted-foreground': onSurfaceVariant,
-    '--accent': secondaryContainer,
-    '--accent-foreground': onSecondaryContainer,
+    '--accent': hover,
+    '--accent-foreground': onSurface,
+    '--selected': primaryContainer,
+    '--selected-foreground': onPrimaryContainer,
     '--border': border,
     '--input': input,
     '--ring': primary,
@@ -273,8 +199,8 @@ export function generateMonetCssVars(
     '--sidebar-foreground': onSurfaceVariant,
     '--sidebar-primary': primary,
     '--sidebar-primary-foreground': onPrimary,
-    '--sidebar-accent': secondaryContainer,
-    '--sidebar-accent-foreground': onSecondaryContainer,
+    '--sidebar-accent': hover,
+    '--sidebar-accent-foreground': onSurface,
     '--sidebar-border': sidebarBorder,
     '--sidebar-ring': primary,
     '--code': card,

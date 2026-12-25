@@ -119,8 +119,8 @@ function AuthenticatedLayout() {
 
         <SidebarInset className="min-w-0">
           <header className="sticky top-0 z-10 flex h-13 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md md:rounded-t-xl sm:px-6">
-            <SidebarTrigger />
-            <Separator className="me-1 h-4" orientation="vertical" />
+            <SidebarTrigger className="md:hidden" />
+            <Separator className="me-1 h-4 md:hidden" orientation="vertical" />
 
             <Breadcrumb className="min-w-0">
               <BreadcrumbList className="flex-nowrap">

@@ -30,6 +30,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  SidebarTrigger,
   useSidebar,
 } from '@/components/ui/sidebar'
 import { formatRoleLabel, getUserInitials } from '@/lib/format'
@@ -53,28 +54,17 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
 
   return (
     <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              render={<Link onClick={closeMobile} to="/dashboard" />}
-              size="lg"
-              tooltip="Miusk 控制台"
-            >
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <MusicIcon aria-hidden="true" className="size-4" />
-              </div>
-              <div className="flex min-w-0 flex-col leading-tight">
-                <span className="truncate font-heading font-semibold text-foreground text-sm">
-                  Miusk
-                </span>
-                <span className="truncate text-muted-foreground text-xs">
-                  管理控制台
-                </span>
-              </div>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+      {/* 切换按钮固定在第一行最左侧，展开和收起时都不移动 */}
+      <SidebarHeader className="h-12 flex-row items-center overflow-hidden">
+        <SidebarTrigger className="max-md:hidden" />
+        <Link
+          className="flex min-w-0 items-center gap-2 rounded-lg px-1 font-heading font-semibold text-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
+          onClick={closeMobile}
+          to="/dashboard"
+        >
+          <MusicIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
+          <span className="truncate">Miusk</span>
+        </Link>
       </SidebarHeader>
 
       <SidebarContent>

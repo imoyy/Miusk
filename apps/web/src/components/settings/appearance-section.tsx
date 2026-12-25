@@ -9,7 +9,6 @@ import {
 } from 'lucide-react'
 import type { ChangeEvent } from 'react'
 import { Button } from '@/components/ui/button'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import {
   Frame,
   FrameDescription,
@@ -23,21 +22,12 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from '@/components/ui/segmented-control'
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { toastManager } from '@/components/ui/toast'
 import {
   MONET_SEED_PRESETS,
-  MONET_VARIANT_OPTIONS,
   extractSeedColorFromImageFile,
-  isMonetVariant,
   isValidHexColor,
 } from '@/lib/monet'
 import { useTheme } from '@/lib/theme'
@@ -74,11 +64,6 @@ const PREVIEW_SWATCHES: ReadonlyArray<{
   { label: '危险', swatchClassName: 'bg-destructive' },
 ]
 
-const VARIANT_SELECT_ITEMS = MONET_VARIANT_OPTIONS.map((option) => ({
-  value: option.value,
-  label: option.label,
-}))
-
 export function AppearanceSection() {
   const { theme, setTheme, monet, setMonet, resetMonet } = useTheme()
   const [hexDraft, setHexDraft] = useState(monet.seedColor)
@@ -88,10 +73,6 @@ export function AppearanceSection() {
   useEffect(() => {
     setHexDraft(monet.seedColor)
   }, [monet.seedColor])
-
-  const activeVariantOption =
-    MONET_VARIANT_OPTIONS.find((item) => item.value === monet.variant) ??
-    MONET_VARIANT_OPTIONS[0]
 
   const handleHexInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextValue = event.target.value
@@ -214,37 +195,6 @@ export function AppearanceSection() {
               monetDisabled && 'pointer-events-none opacity-50',
             )}
           >
-            {/* 色彩风格 */}
-            <Field className="max-w-md">
-              <FieldLabel htmlFor="monet-variant">色彩风格</FieldLabel>
-              <Select
-                disabled={monetDisabled}
-                items={VARIANT_SELECT_ITEMS}
-                onValueChange={(value) => {
-                  if (isMonetVariant(value)) {
-                    setMonet({ variant: value })
-                  }
-                }}
-                value={monet.variant}
-              >
-                <SelectTrigger id="monet-variant">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectPopup>
-                  {MONET_VARIANT_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-              {activeVariantOption && (
-                <FieldDescription>
-                  {activeVariantOption.description}
-                </FieldDescription>
-              )}
-            </Field>
-
             {/* 种子色 */}
             <div className="flex flex-col gap-2.5">
               <span className="font-medium text-sm">种子色</span>
