@@ -12,6 +12,54 @@ data class SubsonicExtension(
     val versions: List<Int>,
 )
 
+data class SubsonicLicense(
+    val valid: Boolean = true,
+    val email: String? = null,
+    val licenseExpires: String = "2099-12-31T23:59:59Z",
+)
+
+data class SubsonicUser(
+    val username: String,
+    val email: String? = null,
+    val scrobblingEnabled: Boolean = true,
+    val adminRole: Boolean,
+    val settingsRole: Boolean,
+    val downloadRole: Boolean = true,
+    val uploadRole: Boolean = false,
+    val playlistRole: Boolean = true,
+    val coverArtRole: Boolean,
+    val commentRole: Boolean = false,
+    val podcastRole: Boolean = false,
+    val streamRole: Boolean = true,
+    val jukeboxRole: Boolean = false,
+    val shareRole: Boolean = false,
+    val videoConversionRole: Boolean = false,
+)
+
+data class SubsonicMusicFolder(
+    val id: String,
+    val name: String,
+)
+
+data class SubsonicGenre(
+    val value: String,
+    val songCount: Int,
+    val albumCount: Int,
+)
+
+data class SubsonicLyricsLine(
+    val start: Long? = null,
+    val value: String,
+)
+
+data class SubsonicStructuredLyrics(
+    val displayArtist: String? = null,
+    val displayTitle: String? = null,
+    val lang: String = "und",
+    val synced: Boolean,
+    val lines: List<SubsonicLyricsLine>,
+)
+
 data class SubsonicArtistRef(
     val id: String,
     val name: String,
@@ -32,8 +80,10 @@ data class SubsonicArtistId3(
     val name: String,
     val coverArt: String? = null,
     val albumCount: Int,
+    val starred: String? = null,
     val musicBrainzId: String? = null,
     val sortName: String? = null,
+    val albums: List<SubsonicAlbumId3>? = null,
 )
 
 data class SubsonicArtistIndex(
@@ -65,6 +115,9 @@ data class SubsonicChild(
     val path: String,
     val discNumber: Int? = null,
     val created: String,
+    val starred: String? = null,
+    val playCount: Int? = null,
+    val played: String? = null,
     val albumId: String? = null,
     val artistId: String? = null,
     val type: String = "music",
@@ -94,6 +147,9 @@ data class SubsonicAlbumId3(
     val songCount: Int,
     val duration: Int,
     val created: String,
+    val starred: String? = null,
+    val playCount: Int? = null,
+    val played: String? = null,
     val year: Int? = null,
     val genre: String? = null,
     val isCompilation: Boolean = false,
@@ -109,6 +165,26 @@ data class SubsonicSearchResult3(
     val artists: List<SubsonicArtistId3>,
     val albums: List<SubsonicAlbumId3>,
     val songs: List<SubsonicChild>,
+)
+
+data class SubsonicStarred2(
+    val artists: List<SubsonicArtistId3>,
+    val albums: List<SubsonicAlbumId3>,
+    val songs: List<SubsonicChild>,
+)
+
+data class SubsonicPlaylist(
+    val id: String,
+    val name: String,
+    val comment: String? = null,
+    val owner: String,
+    val public: Boolean,
+    val songCount: Int,
+    val duration: Int,
+    val created: String,
+    val changed: String,
+    val coverArt: String? = null,
+    val entries: List<SubsonicChild>? = null,
 )
 
 enum class SubsonicAlbumListType(val wireName: String) {

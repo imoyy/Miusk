@@ -12,6 +12,9 @@ import com.youmy.auth.SubsonicCrypto
 import com.youmy.auth.UserApiKeysTable
 import com.youmy.auth.UserSessionsTable
 import com.youmy.auth.UsersTable
+import com.youmy.collection.AllCollectionTables
+import com.youmy.collection.CollectionService
+import com.youmy.collection.ExposedCollectionRepository
 import com.youmy.common.ClientIpResolver
 import com.youmy.config.AppConfig
 import com.youmy.db.DatabaseFactory
@@ -53,6 +56,7 @@ fun Application.module() {
         UserApiKeysTable,
         AuthAuditLogsTable,
         *AllLibraryTables,
+        *AllCollectionTables,
     )
 
     val libraryRepository = ExposedLibraryRepository(databaseManager)
@@ -88,11 +92,6 @@ fun Application.module() {
         scanEventBus = scanEventBus,
         fileLockManager = fileLockManager,
     )
-    val subsonicService = SubsonicService(
-        catalogRepository = libraryCatalogRepository,
-        searchIndex = searchIndex,
-        libraryService = libraryService,
-    )
     try {
         runBlocking {
             scanJobRepository.recoverInterruptedJobs()
@@ -115,6 +114,19 @@ fun Application.module() {
     val sessionRepository = ExposedSessionRepository(databaseManager)
     val apiKeyRepository = ExposedApiKeyRepository(databaseManager)
     val auditLogRepository = ExposedAuditLogRepository(databaseManager)
+    val collectionRepository = ExposedCollectionRepository(databaseManager)
+    val collectionService = CollectionService(
+        collectionRepository = collectionRepository,
+        catalogRepository = libraryCatalogRepository,
+    )
+    val subsonicService = SubsonicService(
+        libraryRepository = libraryRepository,
+        catalogRepository = libraryCatalogRepository,
+        searchIndex = searchIndex,
+        libraryService = libraryService,
+        userRepository = userRepository,
+        collectionRepository = collectionRepository,
+    )
     val passwordHasher = BCryptPasswordHasher(appConfig.auth.bcryptCost)
     val jwtService = JwtService(appConfig.auth, appConfig.paths)
     val subsonicCrypto = SubsonicCrypto(appConfig.auth, appConfig.paths)
@@ -144,6 +156,13 @@ fun Application.module() {
         apiKeyRepository = apiKeyRepository,
         subsonicCrypto = subsonicCrypto,
     )
-    configureRouting(appConfig, authService, libraryService, subsonicService, clientIpResolver)
+    configureRouting(
+        config = appConfig,
+        authService = authService,
+        libraryService = libraryService,
+        collectionService = collectionService,
+        subsonicService = subsonicService,
+        clientIpResolver = clientIpResolver,
+    )
     configureOpenApi(appConfig)
 }

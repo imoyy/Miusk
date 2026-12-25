@@ -1,5 +1,6 @@
 package com.youmy.auth
 
+import com.youmy.collection.deleteUserCollections
 import com.youmy.common.ConflictException
 import com.youmy.common.ForbiddenException
 import com.youmy.common.NotFoundApiException
@@ -323,6 +324,7 @@ class ExposedUserRepository(
             }
         }
 
+        deleteUserCollections(targetUserId)
         UserSessionsTable.deleteWhere { UserSessionsTable.userId eq targetUserId }
         UserApiKeysTable.deleteWhere { UserApiKeysTable.userId eq targetUserId }
         UsersTable.deleteWhere { UsersTable.id eq targetUserId }

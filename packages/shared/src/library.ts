@@ -354,6 +354,8 @@ const LIBRARY_ERROR_MESSAGES: Record<string, string> = {
   ALBUM_NOT_FOUND: '未找到目标专辑',
   ARTIST_NOT_FOUND: '未找到目标艺术家',
   ARTWORK_NOT_FOUND: '未找到目标封面图片',
+  PLAYLIST_NOT_FOUND: '未找到目标歌单',
+  PLAYLIST_FORBIDDEN: '无权访问或修改该歌单',
 }
 
 export function formatLibraryError(error: ApiErrorResponse): string {

@@ -1,5 +1,8 @@
 package com.youmy.library
 
+import com.youmy.collection.FavoriteEntityType
+import com.youmy.collection.deleteFavorites
+import com.youmy.collection.deleteTrackCollections
 import com.youmy.db.DatabaseManager
 import org.jetbrains.exposed.v1.core.LikePattern
 import org.jetbrains.exposed.v1.core.Op
@@ -42,7 +45,7 @@ interface LibraryCatalogRepository {
     suspend fun getAlbumById(id: String): AlbumRecord?
     suspend fun getArtistById(id: String): ArtistRecord?
     suspend fun getTracksByIds(ids: List<String>): List<TrackRecord>
-    suspend fun getAlbumsByIds(ids: List<String>): List<AlbumRecord>
+    suspend fun getAlbumsByIds(ids: List<String>, libraryId: String? = null): List<AlbumRecord>
     suspend fun getArtistsByIds(ids: List<String>): List<ArtistRecord>
     suspend fun getTrackCredits(trackId: String): List<TrackArtistCredit>
     suspend fun getCreditsByTrackIds(trackIds: List<String>): Map<String, List<TrackArtistCredit>>
@@ -337,7 +340,13 @@ class ExposedLibraryCatalogRepository(
             .map { it[TracksTable.id] }
 
         if (expiredIds.isEmpty()) return@dbWrite emptyList()
-        expiredIds.chunked(500).forEach { chunk ->
+        deleteTracks(expiredIds)
+        expiredIds
+    }
+
+    private fun JdbcTransaction.deleteTracks(trackIds: List<String>) {
+        trackIds.chunked(500).forEach { chunk ->
+            deleteTrackCollections(chunk)
             TrackArtistsTable.deleteWhere { TrackArtistsTable.trackId inList chunk }
             TrackGenresTable.deleteWhere { TrackGenresTable.trackId inList chunk }
             LyricsTable.deleteWhere { LyricsTable.trackId inList chunk }
@@ -348,8 +357,7 @@ class ExposedLibraryCatalogRepository(
             }
             TracksTable.deleteWhere { TracksTable.id inList chunk }
         }
-        if (usesFts) syncSearchIndex(SearchEntityType.TRACK, expiredIds)
-        expiredIds
+        if (usesFts) syncSearchIndex(SearchEntityType.TRACK, trackIds)
     }
 
     override suspend fun refreshAggregates() {
@@ -360,6 +368,7 @@ class ExposedLibraryCatalogRepository(
                 .where { AlbumsTable.id notInSubQuery referencedAlbumIds }
                 .map { it[AlbumsTable.id] }
             orphanAlbumIds.chunked(500).forEach { chunk ->
+                deleteFavorites(FavoriteEntityType.ALBUM, chunk)
                 AlbumArtistsTable.deleteWhere { AlbumArtistsTable.albumId inList chunk }
                 AlbumGenresTable.deleteWhere { AlbumGenresTable.albumId inList chunk }
                 ExternalMetadataLinksTable.deleteWhere {
@@ -380,6 +389,7 @@ class ExposedLibraryCatalogRepository(
                 }
                 .map { it[ArtistsTable.id] }
             orphanArtistIds.chunked(500).forEach { chunk ->
+                deleteFavorites(FavoriteEntityType.ARTIST, chunk)
                 ExternalMetadataLinksTable.deleteWhere {
                     (ExternalMetadataLinksTable.entityType eq ExternalEntityType.ARTIST.name) and
                         (ExternalMetadataLinksTable.entityId inList chunk)
@@ -465,33 +475,33 @@ class ExposedLibraryCatalogRepository(
         ArtistsTable.selectAll().where { ArtistsTable.id eq id }.firstOrNull()?.toArtist()
     }
 
-    override suspend fun getTracksByIds(ids: List<String>): List<TrackRecord> {
-        if (ids.isEmpty()) return emptyList()
-        return db.dbRead {
-            val map = TracksTable.selectAll()
-                .where { (TracksTable.id inList ids) and TracksTable.missingSince.isNull() }
-                .associate { it[TracksTable.id] to it.toTrack() }
-            ids.mapNotNull { map[it] }
-        }
+    override suspend fun getTracksByIds(ids: List<String>): List<TrackRecord> = loadByIds(ids, TrackRecord::id) { chunk ->
+        TracksTable.selectAll()
+            .where { (TracksTable.id inList chunk) and TracksTable.missingSince.isNull() }
+            .map { it.toTrack() }
     }
 
-    override suspend fun getAlbumsByIds(ids: List<String>): List<AlbumRecord> {
-        if (ids.isEmpty()) return emptyList()
-        return db.dbRead {
-            val map = AlbumsTable.selectAll()
-                .where { AlbumsTable.id inList ids }
-                .associate { it[AlbumsTable.id] to it.toAlbum() }
-            ids.mapNotNull { map[it] }
+    override suspend fun getAlbumsByIds(ids: List<String>, libraryId: String?): List<AlbumRecord> =
+        loadByIds(ids, AlbumRecord::id) { chunk ->
+            val condition = AlbumsTable.id inList chunk
+            AlbumsTable.selectAll()
+                .where { if (libraryId == null) condition else condition and albumInLibrary(libraryId) }
+                .map { it.toAlbum() }
         }
+
+    override suspend fun getArtistsByIds(ids: List<String>): List<ArtistRecord> = loadByIds(ids, ArtistRecord::id) { chunk ->
+        ArtistsTable.selectAll().where { ArtistsTable.id inList chunk }.map { it.toArtist() }
     }
 
-    override suspend fun getArtistsByIds(ids: List<String>): List<ArtistRecord> {
+    private suspend fun <T : Any> loadByIds(
+        ids: List<String>,
+        key: (T) -> String,
+        load: (List<String>) -> List<T>,
+    ): List<T> {
         if (ids.isEmpty()) return emptyList()
         return db.dbRead {
-            val map = ArtistsTable.selectAll()
-                .where { ArtistsTable.id inList ids }
-                .associate { it[ArtistsTable.id] to it.toArtist() }
-            ids.mapNotNull { map[it] }
+            val records = ids.distinct().chunked(500).flatMap(load).associateBy(key)
+            ids.mapNotNull(records::get)
         }
     }
 
@@ -718,6 +728,30 @@ class ExposedLibraryCatalogRepository(
             conditions += (TracksTable.id inSubQuery genreTracksSubQuery)
         }
 
+        val trimmedGenreName = filter.genreName?.trim().orEmpty()
+        if (trimmedGenreName.isNotEmpty()) {
+            val matchedGenreId = GenresTable
+                .select(GenresTable.id)
+                .where { GenresTable.normalizedName eq trimmedGenreName.lowercase() }
+                .firstOrNull()
+                ?.get(GenresTable.id)
+                ?: return@dbRead PageResult(emptyList(), 0L)
+            val genreTracksSubQuery = TrackGenresTable
+                .select(TrackGenresTable.trackId)
+                .where { TrackGenresTable.genreId eq matchedGenreId }
+            conditions += (TracksTable.id inSubQuery genreTracksSubQuery)
+        }
+
+        if (filter.fromYear != null && filter.toYear != null) {
+            val minYear = minOf(filter.fromYear, filter.toYear)
+            val maxYear = maxOf(filter.fromYear, filter.toYear)
+            conditions += (TracksTable.year greaterEq minYear) and (TracksTable.year lessEq maxYear)
+        } else if (filter.fromYear != null) {
+            conditions += (TracksTable.year greaterEq filter.fromYear)
+        } else if (filter.toYear != null) {
+            conditions += (TracksTable.year lessEq filter.toYear)
+        }
+
         val trimmedQuery = filter.query?.trim().orEmpty()
         if (trimmedQuery.isNotEmpty()) {
             val pattern = LikePattern("%${escapeLikePattern(trimmedQuery.lowercase())}%", escapeChar = '\\')
@@ -741,6 +775,7 @@ class ExposedLibraryCatalogRepository(
             "createdat", "recent" -> arrayOf(TracksTable.createdAt to dir, TracksTable.sortTitle to SortOrder.ASC)
             "tracknumber", "track" -> arrayOf(TracksTable.discNumber to dir, TracksTable.trackNumber to dir, TracksTable.sortTitle to SortOrder.ASC)
             "bitrate" -> arrayOf(TracksTable.bitrateKbps to dir, TracksTable.sortTitle to SortOrder.ASC)
+            "random" -> arrayOf(Random() to SortOrder.ASC)
             else -> arrayOf(TracksTable.sortTitle to dir)
         }
 
@@ -754,18 +789,16 @@ class ExposedLibraryCatalogRepository(
         PageResult(items = items, total = total)
     }
 
+    private fun albumInLibrary(libraryId: String): Op<Boolean> {
+        val albumIds = TracksTable.select(TracksTable.albumId).where {
+            (TracksTable.libraryId eq libraryId) and TracksTable.missingSince.isNull() and TracksTable.albumId.isNotNull()
+        }
+        return AlbumsTable.id inSubQuery albumIds
+    }
+
     override suspend fun queryAlbums(filter: AlbumQueryFilter): PageResult<AlbumRecord> = db.dbRead {
         val conditions = mutableListOf<Op<Boolean>>()
-        if (filter.libraryId != null) {
-            val libraryAlbumIds = TracksTable
-                .select(TracksTable.albumId)
-                .where {
-                    (TracksTable.libraryId eq filter.libraryId) and
-                        TracksTable.missingSince.isNull() and
-                        TracksTable.albumId.isNotNull()
-                }
-            conditions += (AlbumsTable.id inSubQuery libraryAlbumIds)
-        }
+        if (filter.libraryId != null) conditions += albumInLibrary(filter.libraryId)
 
         if (filter.year != null) conditions += (AlbumsTable.year eq filter.year)
         if (filter.fromYear != null && filter.toYear != null) {
@@ -890,19 +923,7 @@ class ExposedLibraryCatalogRepository(
                 .where { TracksTable.libraryId eq libraryId }
                 .map { it[TracksTable.id] }
 
-            trackIds.chunked(500).forEach { chunk ->
-                TrackArtistsTable.deleteWhere { TrackArtistsTable.trackId inList chunk }
-                TrackGenresTable.deleteWhere { TrackGenresTable.trackId inList chunk }
-                LyricsTable.deleteWhere { LyricsTable.trackId inList chunk }
-                TrackFingerprintsTable.deleteWhere { TrackFingerprintsTable.trackId inList chunk }
-                ExternalMetadataLinksTable.deleteWhere {
-                    (ExternalMetadataLinksTable.entityType eq ExternalEntityType.TRACK.name) and
-                        (ExternalMetadataLinksTable.entityId inList chunk)
-                }
-                TracksTable.deleteWhere { TracksTable.id inList chunk }
-            }
-
-            if (usesFts) syncSearchIndex(SearchEntityType.TRACK, trackIds)
+            deleteTracks(trackIds)
             ScanIssuesTable.deleteWhere { ScanIssuesTable.libraryId eq libraryId }
             ScanJobsTable.deleteWhere { ScanJobsTable.libraryId eq libraryId }
             trackIds
