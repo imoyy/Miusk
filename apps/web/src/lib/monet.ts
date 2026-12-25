@@ -25,9 +25,9 @@ export const DEFAULT_MONET_CONFIG: MonetConfig = {
 }
 
 export const MONET_SEED_PRESETS: readonly MonetSeedPreset[] = [
+  { name: '苔绿', hex: '#2e7d5b' },
   { name: '靛蓝', hex: '#4f6df5' },
   { name: '青瓷', hex: '#0d8a96' },
-  { name: '苔绿', hex: '#2e7d5b' },
   { name: '琥珀', hex: '#c97b2c' },
   { name: '珊瑚', hex: '#d95b43' },
   { name: '玫瑰', hex: '#c94c7a' },

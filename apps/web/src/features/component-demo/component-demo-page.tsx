@@ -183,7 +183,7 @@ function ComponentDemoShell() {
         <SidebarHeader className="h-16 flex-row items-center overflow-hidden">
           <SidebarTrigger className="max-md:hidden" />
           <div className="flex min-w-0 items-center gap-2 px-1 font-heading font-semibold text-foreground text-sm group-data-[collapsible=icon]:hidden">
-            <Logo className="size-4.5" />
+            <Logo />
             <span className="truncate">Miusk</span>
           </div>
         </SidebarHeader>

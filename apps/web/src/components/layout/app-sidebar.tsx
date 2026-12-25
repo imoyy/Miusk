@@ -67,7 +67,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
           onClick={closeMobile}
           to="/dashboard"
         >
-          <Logo className="size-4.5" />
+          <Logo />
           <span className="truncate">Miusk</span>
         </Link>
       </SidebarHeader>

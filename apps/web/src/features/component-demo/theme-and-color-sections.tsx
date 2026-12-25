@@ -214,8 +214,8 @@ export function ThemeToolbarSection() {
 
 export function ColorPickerDemoSection() {
   const { setMonet } = useTheme()
-  const [solidColor, setSolidColor] = useState('#4f6df5')
-  const [alphaColor, setAlphaColor] = useState('#4f6df5cc')
+  const [solidColor, setSolidColor] = useState('#2e7d5b')
+  const [alphaColor, setAlphaColor] = useState('#2e7d5bcc')
 
   const applyAsThemeColor = () => {
     setMonet({ enabled: true, seedColor: solidColor })
