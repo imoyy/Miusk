@@ -38,6 +38,7 @@
 | 短暂的结果反馈 | `toastManager.add`（`ui/toast`），`type` 决定图标与颜色 | 自写浮层，或给整条提示铺状态色 |
 | 可撤销的轻量操作 | `useUndoableAction`（`hooks/use-undoable-action`） | 弹出确认框或已提交后仍显示“撤销” |
 | 品牌图形 | `Logo`（`components/layout/logo`） | 图标库里的音符 |
+| 定制分段双色块图标 | `@/components/icons`（按 `layout` / `navigation` / `appearance` / `media` 分域，24×24 无描边双色块 + `ease-spring` 状态动效） | 细描边多元素方框图标 |
 | 404、加载失败、加载中 | `route-fallbacks`（`components/layout/route-fallbacks`），已在路由中默认启用 | 各页面自写报错文字 |
 | 认证与阻断页分屏 | `AuthStage`（`components/layout/auth-stage`） | 居中小卡片 |
 

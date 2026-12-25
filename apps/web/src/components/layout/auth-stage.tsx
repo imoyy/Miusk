@@ -1,6 +1,5 @@
-import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded'
-import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
 import type { ReactNode } from 'react'
+import { ThemeToggleIcon } from '@/components/icons'
 import { Logo } from '@/components/layout/logo'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/lib/theme'
@@ -40,11 +39,10 @@ export function AuthStage({
             type="button"
             variant="ghost"
           >
-            {resolvedTheme === 'dark' ? (
-              <SunIcon aria-hidden="true" />
-            ) : (
-              <MoonIcon aria-hidden="true" />
-            )}
+            <ThemeToggleIcon
+              className="size-5"
+              mode={resolvedTheme === 'dark' ? 'light' : 'dark'}
+            />
           </Button>
         </header>
 

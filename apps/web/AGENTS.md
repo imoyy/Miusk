@@ -54,6 +54,7 @@ apps/web/
     ├── routeTree.gen.ts         # 自动生成的路由树（勿手改）
     ├── components/
     │   ├── color-picker.tsx     # 自维护取色器（ColorPicker / ColorSwatch）
+    │   ├── icons/               # 自维护分段双色块定制图标（按 layout / navigation / appearance / media 分域）
     │   ├── ui/                  # 基础组件（coss 与自维护，清单见 component-style.md）
     │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / top-bar / page-section / auth-stage / logo / route-fallbacks 等）
     │   └── settings/            # 设置页分区组件（appearance / profile / password / sessions / subsonic）

@@ -3,9 +3,8 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
-import LeftPanelCloseIcon from "~icons/material-symbols/left-panel-close-outline-rounded";
-import LeftPanelOpenIcon from "~icons/material-symbols/left-panel-open-outline-rounded";
 import * as React from "react";
+import { SidebarPanelIcon } from "@/components/icons";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -314,11 +313,7 @@ export function SidebarTrigger({
       variant="ghost"
       {...props}
     >
-      {isOpen ? (
-        <LeftPanelCloseIcon aria-hidden="true" />
-      ) : (
-        <LeftPanelOpenIcon aria-hidden="true" />
-      )}
+      <SidebarPanelIcon className="size-5" open={isOpen} />
       <span className="sr-only">切换侧边栏</span>
     </Button>
   );

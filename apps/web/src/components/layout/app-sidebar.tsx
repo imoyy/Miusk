@@ -2,15 +2,13 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { hasPermission, hasRole } from '@miusk/shared'
 import type { UserProfileResponse } from '@miusk/shared'
 import ChevronsUpDownIcon from '~icons/material-symbols/unfold-more-rounded'
-import ClipboardListIcon from '~icons/material-symbols/fact-check-outline-rounded'
-import ClipboardListFilledIcon from '~icons/material-symbols/fact-check-rounded'
-import LayoutDashboardIcon from '~icons/material-symbols/dashboard-outline-rounded'
-import LayoutDashboardFilledIcon from '~icons/material-symbols/dashboard-rounded'
 import LogOutIcon from '~icons/material-symbols/logout-rounded'
-import SettingsIcon from '~icons/material-symbols/settings-outline-rounded'
-import SettingsFilledIcon from '~icons/material-symbols/settings-rounded'
-import UsersIcon from '~icons/material-symbols/group-outline-rounded'
-import UsersFilledIcon from '~icons/material-symbols/group-rounded'
+import {
+  AuditLogIcon,
+  DashboardIcon,
+  SettingsIcon,
+  UsersIcon,
+} from '@/components/icons'
 import { Logo } from '@/components/layout/logo'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
@@ -84,11 +82,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                   render={<Link onClick={closeMobile} to="/dashboard" />}
                   tooltip="概览"
                 >
-                  {isDashboardActive ? (
-                    <LayoutDashboardFilledIcon aria-hidden="true" />
-                  ) : (
-                    <LayoutDashboardIcon aria-hidden="true" />
-                  )}
+                  <DashboardIcon active={isDashboardActive} />
                   <span>概览</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -98,11 +92,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                   render={<Link onClick={closeMobile} to="/settings" />}
                   tooltip="设置"
                 >
-                  {isSettingsActive ? (
-                    <SettingsFilledIcon aria-hidden="true" />
-                  ) : (
-                    <SettingsIcon aria-hidden="true" />
-                  )}
+                  <SettingsIcon active={isSettingsActive} />
                   <span>设置</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -121,11 +111,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                     render={<Link onClick={closeMobile} to="/admin/users" />}
                     tooltip="用户管理"
                   >
-                    {isUsersActive ? (
-                      <UsersFilledIcon aria-hidden="true" />
-                    ) : (
-                      <UsersIcon aria-hidden="true" />
-                    )}
+                    <UsersIcon active={isUsersActive} />
                     <span>用户管理</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -135,11 +121,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                     render={<Link onClick={closeMobile} to="/admin/audit" />}
                     tooltip="审计日志"
                   >
-                    {isAuditActive ? (
-                      <ClipboardListFilledIcon aria-hidden="true" />
-                    ) : (
-                      <ClipboardListIcon aria-hidden="true" />
-                    )}
+                    <AuditLogIcon active={isAuditActive} />
                     <span>审计日志</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

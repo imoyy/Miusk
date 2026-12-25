@@ -2,16 +2,17 @@ import { useEffect, useMemo } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { hasPermission, hasRole } from '@miusk/shared'
 import type { UserProfileResponse } from '@miusk/shared'
-import ClipboardListIcon from '~icons/material-symbols/fact-check-outline-rounded'
 import KeyRoundIcon from '~icons/material-symbols/key-outline-rounded'
-import LayoutDashboardIcon from '~icons/material-symbols/dashboard-outline-rounded'
 import MonitorIcon from '~icons/material-symbols/desktop-windows-outline-rounded'
-import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded'
-import PaletteIcon from '~icons/material-symbols/palette-outline-rounded'
-import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
 import UserIcon from '~icons/material-symbols/person-outline-rounded'
-import UsersIcon from '~icons/material-symbols/group-outline-rounded'
 import type { ComponentType, SVGProps } from 'react'
+import {
+  AuditLogIcon,
+  DashboardIcon,
+  PaletteIcon,
+  ThemeToggleIcon,
+  UsersIcon,
+} from '@/components/icons'
 import {
   Command,
   CommandCollection,
@@ -29,6 +30,14 @@ import {
 } from '@/components/ui/command'
 import { Kbd } from '@/components/ui/kbd'
 import { useTheme } from '@/lib/theme'
+
+function LightThemeIcon(props: SVGProps<SVGSVGElement>) {
+  return <ThemeToggleIcon {...props} mode="light" />
+}
+
+function DarkThemeIcon(props: SVGProps<SVGSVGElement>) {
+  return <ThemeToggleIcon {...props} mode="dark" />
+}
 
 interface CommandEntry {
   id: string
@@ -79,7 +88,7 @@ export function CommandPalette({
         id: 'nav-dashboard',
         label: '概览',
         keywords: 'dashboard home 首页 仪表盘',
-        icon: LayoutDashboardIcon,
+        icon: DashboardIcon,
         onSelect: () => {
           void router.navigate({ to: '/dashboard' })
         },
@@ -101,7 +110,7 @@ export function CommandPalette({
           id: 'nav-audit',
           label: '审计日志',
           keywords: 'audit logs 安全 记录 事件',
-          icon: ClipboardListIcon,
+          icon: AuditLogIcon,
           onSelect: () => {
             void router.navigate({ to: '/admin/audit' })
           },
@@ -145,14 +154,14 @@ export function CommandPalette({
         id: 'theme-light',
         label: '切换到浅色外观',
         keywords: 'light theme 亮色 白天',
-        icon: SunIcon,
+        icon: LightThemeIcon,
         onSelect: () => setTheme('light'),
       },
       {
         id: 'theme-dark',
         label: '切换到深色外观',
         keywords: 'dark theme 暗色 夜间',
-        icon: MoonIcon,
+        icon: DarkThemeIcon,
         onSelect: () => setTheme('dark'),
       },
       {

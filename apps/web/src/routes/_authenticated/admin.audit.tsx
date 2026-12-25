@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { formatAuditEventType, hasPermission, hasRole } from '@miusk/shared'
 import type { AuditLogResponse } from '@miusk/shared'
-import ClipboardListIcon from '~icons/material-symbols/fact-check-outline-rounded'
 import RefreshCwIcon from '~icons/material-symbols/refresh-rounded'
 import SearchIcon from '~icons/material-symbols/search-rounded'
 import XIcon from '~icons/material-symbols/close-rounded'
+import { AuditLogIcon } from '@/components/icons'
 import { CopyButton } from '@/components/layout/copy-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -191,7 +191,7 @@ function AdminAuditPage() {
             <Empty className="py-12 md:py-16">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
-                  <ClipboardListIcon aria-hidden="true" />
+                  <AuditLogIcon />
                 </EmptyMedia>
                 <EmptyTitle className="text-base">
                   {hasFilters ? '没有匹配的审计记录' : '暂无审计日志'}

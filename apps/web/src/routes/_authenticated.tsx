@@ -7,9 +7,8 @@ import {
   useRouterState,
 } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded'
 import SearchIcon from '~icons/material-symbols/search-rounded'
-import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
+import { ThemeToggleIcon } from '@/components/icons'
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { CommandPalette } from '@/components/layout/command-palette'
 import { FullPageError } from '@/components/layout/route-fallbacks'
@@ -126,11 +125,10 @@ function AuthenticatedLayout() {
               type="button"
               variant="ghost"
             >
-              {resolvedTheme === 'dark' ? (
-                <SunIcon aria-hidden="true" />
-              ) : (
-                <MoonIcon aria-hidden="true" />
-              )}
+              <ThemeToggleIcon
+                className="size-5"
+                mode={resolvedTheme === 'dark' ? 'light' : 'dark'}
+              />
             </Button>
           </TopBar>
 

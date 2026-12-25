@@ -1,11 +1,10 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { formatAuditEventType, hasPermission, hasRole } from '@miusk/shared'
 import ChevronRightIcon from '~icons/material-symbols/chevron-right-rounded'
-import ClipboardListIcon from '~icons/material-symbols/fact-check-outline-rounded'
 import KeyRoundIcon from '~icons/material-symbols/key-outline-rounded'
 import ShieldCheckIcon from '~icons/material-symbols/verified-user-outline-rounded'
 import UserIcon from '~icons/material-symbols/person-outline-rounded'
-import UsersIcon from '~icons/material-symbols/group-outline-rounded'
+import { AuditLogIcon, UsersIcon } from '@/components/icons'
 import {
   Empty,
   EmptyDescription,
@@ -177,7 +176,7 @@ function DashboardPage() {
                   <Empty className="py-10 md:py-10">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
-                        <ClipboardListIcon aria-hidden="true" />
+                        <AuditLogIcon />
                       </EmptyMedia>
                       <EmptyTitle className="text-base">暂无动态</EmptyTitle>
                       <EmptyDescription>

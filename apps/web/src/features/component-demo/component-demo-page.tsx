@@ -3,21 +3,23 @@ import { Link } from '@tanstack/react-router'
 import type { ComponentType, SVGProps } from 'react'
 import ArrowDropDownCircleIcon from '~icons/material-symbols/arrow-drop-down-circle-outline-rounded'
 import ArrowLeftIcon from '~icons/material-symbols/arrow-back-rounded'
-import Columns2Icon from '~icons/material-symbols/view-column-outline-rounded'
 import DialogsIcon from '~icons/material-symbols/dialogs-outline-rounded'
 import LabelIcon from '~icons/material-symbols/label-outline-rounded'
-import LayoutPanelLeftIcon from '~icons/material-symbols/view-sidebar-outline-rounded'
-import ListIcon from '~icons/material-symbols/format-list-bulleted-rounded'
 import MenuIcon from '~icons/material-symbols/menu-rounded'
-import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded'
 import MousePointerClickIcon from '~icons/material-symbols/ads-click-rounded'
-import PaletteIcon from '~icons/material-symbols/palette-outline-rounded'
 import PipetteIcon from '~icons/material-symbols/colorize-rounded'
-import Rows3Icon from '~icons/material-symbols/view-agenda-outline-rounded'
-import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
-import Table2Icon from '~icons/material-symbols/table-rows-outline-rounded'
 import TextFieldsIcon from '~icons/material-symbols/text-fields-rounded'
 import ToggleRightIcon from '~icons/material-symbols/toggle-on-outline-rounded'
+import {
+  ButtonGroupIcon,
+  MusicLibraryIcon,
+  PageSectionIcon,
+  PaletteIcon,
+  SegmentedListIcon,
+  SegmentedTableIcon,
+  SidebarPanelIcon,
+  ThemeToggleIcon,
+} from '@/components/icons'
 import { Logo } from '@/components/layout/logo'
 import { TopBar } from '@/components/layout/top-bar'
 import { Button } from '@/components/ui/button'
@@ -49,6 +51,7 @@ import {
   ButtonGroupDemoSection,
   SwitchDemoSection,
 } from './controls-sections'
+import { IconsDemoSection } from './icons-section'
 import {
   FeedbackDemoSection,
   InputDemoSection,
@@ -81,6 +84,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
     label: '主题',
     items: [
       { id: 'theme', label: '主题与色彩角色', icon: PaletteIcon },
+      { id: 'icons', label: '定制图标', icon: MusicLibraryIcon },
       { id: 'color-picker', label: '取色器', icon: PipetteIcon },
     ],
   },
@@ -88,7 +92,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
     label: '基础控件',
     items: [
       { id: 'button', label: '按钮', icon: MousePointerClickIcon },
-      { id: 'button-group', label: '按钮组', icon: Columns2Icon },
+      { id: 'button-group', label: '按钮组', icon: ButtonGroupIcon },
       { id: 'switch', label: '开关', icon: ToggleRightIcon },
       { id: 'input', label: '输入与搜索', icon: TextFieldsIcon },
       {
@@ -103,8 +107,8 @@ const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: '数据与列表',
     items: [
-      { id: 'segmented-list', label: '分段列表', icon: ListIcon },
-      { id: 'table', label: '分段表格', icon: Table2Icon },
+      { id: 'segmented-list', label: '分段列表', icon: SegmentedListIcon },
+      { id: 'table', label: '分段表格', icon: SegmentedTableIcon },
     ],
   },
   {
@@ -114,8 +118,8 @@ const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: '布局与导航',
     items: [
-      { id: 'page-section', label: '页面分区', icon: Rows3Icon },
-      { id: 'sidebar', label: '侧边栏', icon: LayoutPanelLeftIcon },
+      { id: 'page-section', label: '页面分区', icon: PageSectionIcon },
+      { id: 'sidebar', label: '侧边栏', icon: SidebarPanelIcon },
     ],
   },
 ]
@@ -239,17 +243,19 @@ function ComponentDemoShell() {
             type="button"
             variant="ghost"
           >
-            {resolvedTheme === 'dark' ? (
-              <SunIcon aria-hidden="true" />
-            ) : (
-              <MoonIcon aria-hidden="true" />
-            )}
+            <ThemeToggleIcon
+              className="size-5"
+              mode={resolvedTheme === 'dark' ? 'light' : 'dark'}
+            />
           </Button>
         </TopBar>
 
         <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-10 px-4 py-6 pb-16 sm:px-6 lg:px-8">
           <div className="scroll-mt-20" id="theme">
             <ThemeToolbarSection />
+          </div>
+          <div className="scroll-mt-20" id="icons">
+            <IconsDemoSection />
           </div>
           <div className="scroll-mt-20" id="color-picker">
             <ColorPickerDemoSection />

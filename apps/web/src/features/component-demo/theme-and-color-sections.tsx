@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import MonitorIcon from '~icons/material-symbols/desktop-windows-outline-rounded'
-import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded'
-import PaletteIcon from '~icons/material-symbols/palette-outline-rounded'
 import RotateCcwIcon from '~icons/material-symbols/restart-alt-rounded'
-import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
+import { PaletteIcon, ThemeToggleIcon } from '@/components/icons'
 import { ColorPicker, ColorSwatch } from '@/components/color-picker'
 import { PageSection } from '@/components/layout/page-section'
 import { Button } from '@/components/ui/button'
@@ -91,7 +89,8 @@ function toContrastValue(level: number): ContrastValue {
 }
 
 export function ThemeToolbarSection() {
-  const { theme, setTheme, monet, setMonet, resetMonet } = useTheme()
+  const { theme, resolvedTheme, setTheme, monet, setMonet, resetMonet } =
+    useTheme()
 
   const handleReset = () => {
     resetMonet()
@@ -108,7 +107,7 @@ export function ThemeToolbarSection() {
     >
       <SegmentedList>
         <SegmentedListItem
-          icon={<SunIcon aria-hidden="true" />}
+          icon={<ThemeToggleIcon mode={resolvedTheme} />}
           title="外观模式"
           trailing={
             <ConnectedButtonGroup<ThemeMode>
@@ -118,11 +117,11 @@ export function ThemeToolbarSection() {
               value={theme}
             >
               <ConnectedButtonGroupItem value="light">
-                <SunIcon aria-hidden="true" />
+                <ThemeToggleIcon mode="light" />
                 浅色
               </ConnectedButtonGroupItem>
               <ConnectedButtonGroupItem value="dark">
-                <MoonIcon aria-hidden="true" />
+                <ThemeToggleIcon mode="dark" />
                 深色
               </ConnectedButtonGroupItem>
               <ConnectedButtonGroupItem value="system">
@@ -136,7 +135,7 @@ export function ThemeToolbarSection() {
         <SegmentedListSwitchItem
           checked={monet.enabled}
           description="关闭后恢复中性配色"
-          icon={<PaletteIcon aria-hidden="true" />}
+          icon={<PaletteIcon active={monet.enabled} />}
           onCheckedChange={(enabled) => setMonet({ enabled })}
           title="动态色彩"
         />

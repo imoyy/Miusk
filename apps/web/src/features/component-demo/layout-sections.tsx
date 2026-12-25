@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import PanelLeftIcon from '~icons/material-symbols/left-panel-open-outline-rounded'
 import KeyboardIcon from '~icons/material-symbols/keyboard-outline-rounded'
 import NavigationIcon from '~icons/material-symbols/near-me-outline-rounded'
+import { SidebarPanelIcon } from '@/components/icons'
 import { PageSection } from '@/components/layout/page-section'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -65,7 +65,7 @@ export function SidebarDemoSection() {
               ? '当前为移动端抽屉模式'
               : '点击按钮或侧栏左上角触发器切换'
           }
-          icon={<PanelLeftIcon aria-hidden="true" />}
+          icon={<SidebarPanelIcon open={state === 'expanded'} />}
           title="展开 / 折叠状态"
           trailing={
             <>

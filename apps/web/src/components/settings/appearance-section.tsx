@@ -1,11 +1,9 @@
 import ContrastIcon from '~icons/material-symbols/contrast'
 import MonitorIcon from '~icons/material-symbols/desktop-windows-outline-rounded'
-import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded'
-import PaletteIcon from '~icons/material-symbols/palette-outline-rounded'
 import RotateCcwIcon from '~icons/material-symbols/restart-alt-rounded'
-import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
 import SunMoonIcon from '~icons/material-symbols/brightness-6-outline-rounded'
 import SwatchBookIcon from '~icons/material-symbols/style-outline-rounded'
+import { PaletteIcon, ThemeToggleIcon } from '@/components/icons'
 import { ColorPicker, ColorSwatch } from '@/components/color-picker'
 import { PageSection } from '@/components/layout/page-section'
 import { Button } from '@/components/ui/button'
@@ -65,11 +63,11 @@ export function AppearanceSection() {
                 value={theme}
               >
                 <ConnectedButtonGroupItem value="light">
-                  <SunIcon aria-hidden="true" />
+                  <ThemeToggleIcon mode="light" />
                   <span>浅色</span>
                 </ConnectedButtonGroupItem>
                 <ConnectedButtonGroupItem value="dark">
-                  <MoonIcon aria-hidden="true" />
+                  <ThemeToggleIcon mode="dark" />
                   <span>深色</span>
                 </ConnectedButtonGroupItem>
                 <ConnectedButtonGroupItem value="system">
@@ -83,7 +81,7 @@ export function AppearanceSection() {
           <SegmentedListSwitchItem
             checked={monet.enabled}
             description="界面配色跟随所选主题色"
-            icon={<PaletteIcon />}
+            icon={<PaletteIcon active={monet.enabled} />}
             onCheckedChange={(enabled) => setMonet({ enabled })}
             title="动态色彩"
           />
