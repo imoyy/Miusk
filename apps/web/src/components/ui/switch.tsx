@@ -13,10 +13,13 @@ import { cn } from "@/lib/utils";
 export function SwitchThumb({
   checked,
   className,
+  showUncheckedIcon = false,
   travel,
 }: {
   checked: boolean;
   className?: string;
+  /** 关闭状态是否显示 × 图标，默认不显示。 */
+  showUncheckedIcon?: boolean;
   /** 开启时移动的距离，单位 px。 */
   travel: number;
 }): React.ReactElement {
@@ -39,18 +42,26 @@ export function SwitchThumb({
         aria-hidden="true"
         className={cn("text-primary", !checked && "opacity-0")}
       />
-      <XIcon
-        aria-hidden="true"
-        className={cn("text-card", checked && "opacity-0")}
-      />
+      {showUncheckedIcon && (
+        <XIcon
+          aria-hidden="true"
+          className={cn("text-card", checked && "opacity-0")}
+        />
+      )}
     </m.span>
   );
 }
 
+export interface SwitchProps extends SwitchPrimitive.Root.Props {
+  /** 关闭状态是否显示 × 图标，默认不显示。 */
+  showUncheckedIcon?: boolean;
+}
+
 export function Switch({
   className,
+  showUncheckedIcon = false,
   ...props
-}: SwitchPrimitive.Root.Props): React.ReactElement {
+}: SwitchProps): React.ReactElement {
   return (
     <SwitchPrimitive.Root
       className={cn(
@@ -65,6 +76,7 @@ export function Switch({
           <SwitchThumb
             checked={checked}
             className="size-6 group-active/switch:not-group-data-disabled/switch:scale-110 [&>svg]:size-4"
+            showUncheckedIcon={showUncheckedIcon}
             travel={20}
           />
         )}

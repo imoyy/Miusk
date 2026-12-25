@@ -86,7 +86,7 @@
 - 行内从左到右：图标、标题与说明、右侧控件或状态。标题用正文字号并稍加重，说明小一号且颜色较浅。
 - 单行最小高度 56px，两行 72px，左右内边距 16px。说明较长时自然换行增高。
 - 可点击的行整行响应：悬停时叠一层淡色并把圆角放大到 12px，按下或选中时变为 16px。
-- 开关行点整行即可切换。开关内显示勾或叉图标，开启时为主题色实底，关闭时为描边。
+- 开关行点整行即可切换。开启时为主题色实底并显示勾图标，关闭时为描边（默认不显示叉图标，可通过 `showUncheckedIcon` 开启）。
 
 ## 分段表格
 
@@ -117,7 +117,7 @@
 弹出菜单与层叠展开子菜单统一使用 `src/components/ui/menu.tsx`：
 
 - 外层容器 `rounded-[24px]`、`p-1.5`、`gap-0.5`；菜单项为同心圆角 `rounded-[18px]`，按下时收小到 `10px`（`duration-250 ease-spring`）。
-- `MenuRadioItem` 与默认 `MenuCheckboxItem` 的对勾放在右侧，选中项使用 `bg-selected text-selected-foreground` 主题色胶囊底。`MenuCheckboxItem` 的 `variant="switch"` 使用与 `ui/switch.tsx` 一致的带勾/叉图标小开关。
+- `MenuRadioItem` 与默认 `MenuCheckboxItem` 的对勾放在右侧，选中项使用 `bg-selected text-selected-foreground` 主题色胶囊底。`MenuCheckboxItem` 的 `variant="switch"` 使用与 `ui/switch.tsx` 一致的小开关。
 - `MenuSubTrigger` 默认 `openOnHover={false}`，点击或键盘触发后展开层叠子菜单；`MenuSubPopup` 以略宽、更高阴影的 `rounded-[24px]` 卡片就地盖在触发行上，顶部渲染可点击的标题栏（带向下的箭头）用于收起当前子菜单。`MenuSub` 自动复用直接子级 `MenuSubTrigger` 的内容，也可通过 `header` 覆盖或传 `false` 隐藏。
 
 ## 浮层与提示

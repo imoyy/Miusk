@@ -359,7 +359,7 @@ export function SwitchDemoSection() {
 
   return (
     <PageSection
-      description="Switch：开启为主题色实底与勾图标，关闭为描边与叉图标。"
+      description="Switch：开启为主题色实底与勾图标，关闭为描边（默认不显示叉图标，可通过 showUncheckedIcon 开启）。"
       title="开关"
     >
       <div className="flex flex-col gap-0.5">

@@ -153,6 +153,8 @@ export interface SegmentedListSwitchItemProps extends RowContentProps {
   checked: boolean;
   onCheckedChange: NonNullable<SwitchPrimitive.Root.Props["onCheckedChange"]>;
   disabled?: boolean;
+  /** 关闭状态是否显示 × 图标，默认不显示。 */
+  showUncheckedIcon?: boolean;
   className?: string;
 }
 
@@ -164,6 +166,7 @@ export function SegmentedListSwitchItem({
   checked,
   onCheckedChange,
   disabled,
+  showUncheckedIcon,
   className,
 }: SegmentedListSwitchItemProps): React.ReactElement {
   const titleId = React.useId();
@@ -195,6 +198,7 @@ export function SegmentedListSwitchItem({
           checked={checked}
           disabled={disabled}
           onCheckedChange={onCheckedChange}
+          showUncheckedIcon={showUncheckedIcon}
         />
       </label>
     </li>
