@@ -180,7 +180,7 @@ body {
   --primary: var(--color-neutral-800);
   --primary-foreground: var(--color-neutral-50);
   --ring: var(--color-neutral-400);
-  --secondary: --alpha(var(--color-black) / 4%);
+  --secondary: --alpha(var(--color-black) / 7%);
   --secondary-foreground: var(--color-neutral-800);
   --chart-1: var(--color-orange-600);
   --chart-2: var(--color-teal-600);
@@ -212,8 +212,8 @@ body {
   --warning-foreground: var(--color-amber-400);
   --accent: --alpha(var(--color-white) / 4%);
   --accent-foreground: var(--color-neutral-100);
-  --selected: var(--color-neutral-300);
-  --selected-foreground: var(--color-neutral-900);
+  --selected: var(--color-neutral-700);
+  --selected-foreground: var(--color-neutral-50);
   --background: color-mix(in srgb, var(--color-neutral-950) 95%, var(--color-white));
   --border: --alpha(var(--color-white) / 6%);
   --card: color-mix(in srgb, var(--background) 90%, var(--color-white));

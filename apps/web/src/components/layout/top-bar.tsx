@@ -11,7 +11,7 @@ interface TopBarProps {
 /** 应用顶栏。页面标题只在这里出现，也是该页唯一的 h1。 */
 export function TopBar({ title, children }: TopBarProps) {
   return (
-    <header className="sticky top-0 z-10 shrink-0 border-b bg-background/85 backdrop-blur-md md:rounded-t-xl">
+    <header className="sticky top-0 z-10 shrink-0 border-b bg-background/90 backdrop-blur-md">
       {/* 与正文同宽，标题和内容左对齐 */}
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-8">
         <SidebarTrigger className="md:hidden" />

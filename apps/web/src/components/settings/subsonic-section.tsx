@@ -6,6 +6,7 @@ import type {
   ApiKeyInfoResponse,
   SubsonicCredentialStatusResponse,
 } from '@miusk/shared'
+import AlertCircleIcon from '~icons/material-symbols/error-outline-rounded'
 import ChevronRightIcon from '~icons/material-symbols/chevron-right-rounded'
 import KeyRoundIcon from '~icons/material-symbols/key-outline-rounded'
 import PlusIcon from '~icons/material-symbols/add-rounded'
@@ -42,7 +43,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import {
@@ -71,11 +72,13 @@ import {
 interface SubsonicSectionProps {
   subsonicStatus: SubsonicCredentialStatusResponse
   apiKeys: ApiKeyInfoResponse[]
+  loadedAt: number
 }
 
 export function SubsonicSection({
   subsonicStatus,
   apiKeys,
+  loadedAt,
 }: SubsonicSectionProps) {
   const router = useRouter()
   const doSetSubsonicPassword = useServerFn(setSubsonicPasswordFn)
@@ -85,6 +88,9 @@ export function SubsonicSection({
 
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
   const [customSubsonicPassword, setCustomSubsonicPassword] = useState('')
+  const [customPasswordError, setCustomPasswordError] = useState<string | null>(
+    null,
+  )
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [revealedSubsonicPassword, setRevealedSubsonicPassword] = useState<
     string | null
@@ -100,12 +106,19 @@ export function SubsonicSection({
 
   const [revokeKeyTarget, setRevokeKeyTarget] =
     useState<ApiKeyInfoResponse | null>(null)
+  const [revokeDialogOpen, setRevokeDialogOpen] = useState(false)
   const [revokeKeyPending, setRevokeKeyPending] = useState(false)
 
   const openPasswordDialog = () => {
     setCustomSubsonicPassword('')
+    setCustomPasswordError(null)
     setPasswordError(null)
     setPasswordDialogOpen(true)
+  }
+
+  const openRevokeDialog = (item: ApiKeyInfoResponse) => {
+    setRevokeKeyTarget(item)
+    setRevokeDialogOpen(true)
   }
 
   const openCreateKeyDialog = () => {
@@ -119,11 +132,17 @@ export function SubsonicSection({
   ) => {
     event.preventDefault()
     setPasswordError(null)
+    setCustomPasswordError(null)
+    const trimmed = customSubsonicPassword.trim()
+    if (trimmed.length > 0 && (trimmed.length < 8 || trimmed.length > 64)) {
+      setCustomPasswordError('应用密码需为 8–64 位字符')
+      return
+    }
     setRevealedSubsonicPassword(null)
     setSubsonicPending(true)
     try {
       const result = await doSetSubsonicPassword({
-        data: { password: customSubsonicPassword.trim() || undefined },
+        data: { password: trimmed || undefined },
       })
       if (!result.ok) {
         setPasswordError(formatAuthError(result.error))
@@ -219,7 +238,7 @@ export function SubsonicSection({
         })
         return
       }
-      setRevokeKeyTarget(null)
+      setRevokeDialogOpen(false)
       toastManager.add({
         title: 'API Key 已吊销',
         type: 'success',
@@ -364,11 +383,11 @@ export function SubsonicSection({
           ) : (
             <Table variant="segmented">
               <TableHeader>
-                <TableRow className="border-0">
+                <TableRow>
                   <TableHead>名称</TableHead>
                   <TableHead className="hidden lg:table-cell">前缀</TableHead>
                   <TableHead>状态</TableHead>
-                  <TableHead className="hidden sm:table-cell lg:max-xl:hidden">
+                  <TableHead className="hidden xl:table-cell">
                     最近使用
                   </TableHead>
                   <TableHead className="text-end">操作</TableHead>
@@ -379,7 +398,7 @@ export function SubsonicSection({
                   const isExpired =
                     !item.revokedAt &&
                     item.expiresAt != null &&
-                    item.expiresAt <= Date.now()
+                    item.expiresAt <= loadedAt
                   const statusLabel = item.revokedAt
                     ? '已吊销'
                     : isExpired
@@ -392,7 +411,7 @@ export function SubsonicSection({
                       : 'bg-success'
                   const isInactive = Boolean(item.revokedAt) || isExpired
                   return (
-                    <TableRow className="border-0" key={item.id}>
+                    <TableRow key={item.id}>
                       <TableCell className="font-medium">
                         <span
                           className="block max-w-32 truncate leading-normal lg:max-w-40 xl:max-w-60"
@@ -421,14 +440,14 @@ export function SubsonicSection({
                           </span>
                         </span>
                       </TableCell>
-                      <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums sm:table-cell lg:max-xl:hidden">
+                      <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums xl:table-cell">
                         {formatDateTime(item.lastUsedAt, '从未使用')}
                       </TableCell>
                       <TableCell className="text-end">
                         <TableRowControls>
                           {!isInactive && (
                             <Button
-                              onClick={() => setRevokeKeyTarget(item)}
+                              onClick={() => openRevokeDialog(item)}
                               size="xs"
                               type="button"
                               variant="destructive-outline"
@@ -461,28 +480,33 @@ export function SubsonicSection({
             <DialogPanel className="flex flex-col gap-4">
               {passwordError && (
                 <Alert variant="error">
-                  <ShieldAlertIcon aria-hidden="true" />
+                  <AlertCircleIcon aria-hidden="true" />
                   <AlertDescription>{passwordError}</AlertDescription>
                 </Alert>
               )}
-              <Field>
+              <Field invalid={Boolean(customPasswordError)}>
                 <FieldLabel htmlFor="subsonic-password">
                   自定义应用密码（选填）
                 </FieldLabel>
                 <Input
+                  aria-invalid={customPasswordError ? 'true' : undefined}
                   autoComplete="off"
                   id="subsonic-password"
                   maxLength={64}
-                  minLength={8}
                   name="subsonicPassword"
-                  onChange={(event) =>
+                  onChange={(event) => {
                     setCustomSubsonicPassword(event.target.value)
-                  }
+                    if (customPasswordError) setCustomPasswordError(null)
+                  }}
                   placeholder="留空则自动生成随机强密码"
                   type="text"
                   value={customSubsonicPassword}
                 />
-                <FieldDescription>8–64 位字符。</FieldDescription>
+                {customPasswordError ? (
+                  <FieldError match={true}>{customPasswordError}</FieldError>
+                ) : (
+                  <FieldDescription>8–64 位字符。</FieldDescription>
+                )}
               </Field>
             </DialogPanel>
             <DialogFooter>
@@ -510,7 +534,7 @@ export function SubsonicSection({
             <DialogPanel className="flex flex-col gap-4">
               {createKeyError && (
                 <Alert variant="error">
-                  <ShieldAlertIcon aria-hidden="true" />
+                  <AlertCircleIcon aria-hidden="true" />
                   <AlertDescription>{createKeyError}</AlertDescription>
                 </Alert>
               )}
@@ -567,10 +591,8 @@ export function SubsonicSection({
 
       {/* 吊销 API Key 确认 */}
       <AlertDialog
-        onOpenChange={(open) => {
-          if (!open) setRevokeKeyTarget(null)
-        }}
-        open={revokeKeyTarget !== null}
+        onOpenChange={setRevokeDialogOpen}
+        open={revokeDialogOpen}
       >
         <AlertDialogPopup>
           <AlertDialogHeader>

@@ -20,7 +20,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import {
   SegmentedList,
@@ -39,12 +39,14 @@ export function PasswordSection() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [pending, setPending] = useState(false)
+  const [confirmError, setConfirmError] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const openDialog = () => {
     setCurrentPassword('')
     setNewPassword('')
     setConfirmNewPassword('')
+    setConfirmError(null)
     setErrorMessage(null)
     setDialogOpen(true)
   }
@@ -52,8 +54,9 @@ export function PasswordSection() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setErrorMessage(null)
+    setConfirmError(null)
     if (newPassword !== confirmNewPassword) {
-      setErrorMessage('两次输入的新密码不一致。')
+      setConfirmError('两次输入的新密码不一致')
       return
     }
     setPending(true)
@@ -133,27 +136,37 @@ export function PasswordSection() {
                   maxLength={72}
                   minLength={8}
                   name="newPassword"
-                  onChange={(event) => setNewPassword(event.target.value)}
+                  onChange={(event) => {
+                    setNewPassword(event.target.value)
+                    if (confirmError) setConfirmError(null)
+                  }}
                   required
                   value={newPassword}
                 />
                 <FieldDescription>8–72 位字符。</FieldDescription>
               </Field>
 
-              <Field>
+              <Field invalid={Boolean(confirmError)}>
                 <FieldLabel htmlFor="confirm-new-password">
                   确认新密码
                 </FieldLabel>
                 <PasswordInput
+                  aria-invalid={confirmError ? 'true' : undefined}
                   autoComplete="new-password"
                   id="confirm-new-password"
                   maxLength={72}
                   minLength={8}
                   name="confirmNewPassword"
-                  onChange={(event) => setConfirmNewPassword(event.target.value)}
+                  onChange={(event) => {
+                    setConfirmNewPassword(event.target.value)
+                    if (confirmError) setConfirmError(null)
+                  }}
                   required
                   value={confirmNewPassword}
                 />
+                {confirmError && (
+                  <FieldError match={true}>{confirmError}</FieldError>
+                )}
               </Field>
             </DialogPanel>
             <DialogFooter>

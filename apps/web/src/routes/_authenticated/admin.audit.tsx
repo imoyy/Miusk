@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { formatAuditEventType, hasPermission, hasRole } from '@miusk/shared'
 import type { AuditLogResponse } from '@miusk/shared'
@@ -54,6 +54,9 @@ import { listAuditLogsFn } from '@/server/auth.functions'
 type ResultFilter = 'ALL' | 'SUCCESS' | 'FAILED'
 
 export const Route = createFileRoute('/_authenticated/admin/audit')({
+  validateSearch: (search: Record<string, unknown>): { logId?: string } => ({
+    logId: typeof search.logId === 'string' && search.logId ? search.logId : undefined,
+  }),
   beforeLoad: ({ context }) => {
     const allowed =
       hasRole(context.user, 'ADMIN') &&
@@ -68,7 +71,8 @@ export const Route = createFileRoute('/_authenticated/admin/audit')({
   component: AdminAuditPage,
 })
 
-function TruncatedText({ children }: { children: string }) {
+function TruncatedText({ children }: { children: string | null | undefined }) {
+  if (!children) return <span>—</span>
   return (
     <span
       className="block max-w-24 truncate leading-normal lg:max-w-32 xl:max-w-40"
@@ -81,12 +85,28 @@ function TruncatedText({ children }: { children: string }) {
 
 function AdminAuditPage() {
   const { logs } = Route.useLoaderData()
+  const { logId } = Route.useSearch()
   const router = useRouter()
 
   const [searchQuery, setSearchQuery] = useState('')
   const [resultFilter, setResultFilter] = useState<ResultFilter>('ALL')
   const [selectedLog, setSelectedLog] = useState<AuditLogResponse | null>(null)
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+
+  useEffect(() => {
+    if (!logId) return
+    const target = logs.find((item) => item.id === logId)
+    if (target) {
+      setSelectedLog(target)
+      setDrawerOpen(true)
+    }
+  }, [logId, logs])
+
+  const openDrawer = (log: AuditLogResponse) => {
+    setSelectedLog(log)
+    setDrawerOpen(true)
+  }
 
   const hasFilters = searchQuery.trim().length > 0 || resultFilter !== 'ALL'
 
@@ -219,7 +239,7 @@ function AdminAuditPage() {
         ) : (
           <Table variant="segmented">
             <TableHeader>
-              <TableRow className="border-0">
+              <TableRow>
                 <TableHead>事件</TableHead>
                 <TableHead>结果</TableHead>
                 <TableHead className="hidden sm:table-cell">操作者</TableHead>
@@ -230,15 +250,14 @@ function AdminAuditPage() {
             </TableHeader>
             <TableBody>
               {filteredLogs.map((log) => {
-                const isSelected = selectedLog?.id === log.id
+                const isSelected = drawerOpen && selectedLog?.id === log.id
                 return (
                   <TableRow
-                    className="border-0"
                     data-state={isSelected ? 'selected' : undefined}
                     key={log.id}
                   >
                     <TableCell className="font-medium text-sm">
-                      <TableRowAction onClick={() => setSelectedLog(log)}>
+                      <TableRowAction onClick={() => openDrawer(log)}>
                         {formatAuditEventType(log.eventType)}
                       </TableRowAction>
                     </TableCell>
@@ -249,6 +268,7 @@ function AdminAuditPage() {
                           className={cn(
                             'size-1.5 rounded-full',
                             log.success ? 'bg-success' : 'bg-destructive',
+                            isSelected && 'ring-2 ring-popover/80',
                           )}
                         />
                         <span
@@ -265,7 +285,7 @@ function AdminAuditPage() {
                       </span>
                     </TableCell>
                     <TableCell className="hidden text-sm sm:table-cell">
-                      <TruncatedText>{log.actorUsername ?? '—'}</TruncatedText>
+                      <TruncatedText>{log.actorUsername}</TruncatedText>
                     </TableCell>
                     <TableCell
                       className={cn(
@@ -275,7 +295,7 @@ function AdminAuditPage() {
                           : 'text-muted-foreground',
                       )}
                     >
-                      <TruncatedText>{log.targetUsername ?? '—'}</TruncatedText>
+                      <TruncatedText>{log.targetUsername}</TruncatedText>
                     </TableCell>
                     <TableCell
                       className={cn(
@@ -285,7 +305,7 @@ function AdminAuditPage() {
                           : 'text-muted-foreground',
                       )}
                     >
-                      <TruncatedText>{log.ipAddress ?? '—'}</TruncatedText>
+                      <TruncatedText>{log.ipAddress}</TruncatedText>
                     </TableCell>
                     <TableCell
                       className={cn(
@@ -313,9 +333,12 @@ function AdminAuditPage() {
       {/* 详情抽屉 */}
       <Drawer
         onOpenChange={(open) => {
-          if (!open) setSelectedLog(null)
+          setDrawerOpen(open)
+          if (!open && logId) {
+            void router.navigate({ to: '/admin/audit', search: {}, replace: true })
+          }
         }}
-        open={selectedLog !== null}
+        open={drawerOpen}
         position="right"
       >
         <DrawerPopup showCloseButton variant="inset">

@@ -7,7 +7,8 @@ import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import { FullPageError, NotFoundPage } from '@/components/layout/route-fallbacks'
-import { AnchoredToastProvider, ToastProvider } from '@/components/ui/toast'
+import { ToastProvider } from '@/components/ui/toast'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { THEME_INIT_SCRIPT, ThemeProvider } from '@/lib/theme'
 import { MotionProvider } from '../integrations/motion/provider'
 import TanStackQueryDevtools from '../integrations/tanstack-query/devtools'
@@ -76,9 +77,11 @@ function RootDocument({ children }: { children: ReactNode }) {
         <div className="isolate min-h-dvh">
           <ThemeProvider>
             <MotionProvider>
-              <ToastProvider position="bottom-right">
-                <AnchoredToastProvider>{children}</AnchoredToastProvider>
-              </ToastProvider>
+              <TooltipProvider>
+                <ToastProvider position="bottom-right">
+                  {children}
+                </ToastProvider>
+              </TooltipProvider>
             </MotionProvider>
           </ThemeProvider>
         </div>

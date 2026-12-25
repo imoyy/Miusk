@@ -33,7 +33,7 @@ const SIDEBAR_WIDTH_ICON: string = "3rem";
 const SIDEBAR_KEYBOARD_SHORTCUT: string = "b";
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-2xl p-2 text-left text-sm outline-hidden ring-sidebar-ring transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-selected data-[active=true]:font-medium data-[active=true]:text-selected-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:w-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0",
+  "peer/menu-button flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-2xl p-2 text-left text-sm outline-hidden ring-sidebar-ring transition-[width,height,padding,border-radius,background-color,color] duration-250 ease-spring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:rounded-[10px] active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-selected data-[active=true]:font-medium data-[active=true]:text-selected-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:w-8! group-data-[collapsible=icon]:p-2! motion-reduce:transition-colors [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0",
   {
     defaultVariants: {
       size: "default",
@@ -42,7 +42,7 @@ const sidebarMenuButtonVariants = cva(
     variants: {
       size: {
         default: "h-8 text-sm",
-        lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
+        lg: "h-12 text-sm group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0!",
         sm: "h-7 text-xs",
       },
       variant: {
@@ -106,23 +106,30 @@ export function SidebarProvider({
       }
 
       // This sets the cookie to keep the sidebar state (safe fallback for non-HTTPS LAN HTTP).
-      try {
-        if (
-          typeof window !== "undefined" &&
-          "cookieStore" in window &&
-          typeof window.cookieStore?.set === "function"
-        ) {
+      let persisted = false;
+      if (
+        typeof window !== "undefined" &&
+        "cookieStore" in window &&
+        typeof window.cookieStore?.set === "function"
+      ) {
+        try {
           await window.cookieStore.set({
             expires: Date.now() + SIDEBAR_COOKIE_MAX_AGE * 1000,
             name: SIDEBAR_COOKIE_NAME,
             path: "/",
             value: String(openState),
           });
-        } else if (typeof document !== "undefined") {
-          document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; SameSite=Lax`;
+          persisted = true;
+        } catch {
+          // Fall back to document.cookie below when cookieStore rejects.
         }
-      } catch {
-        // Ignore cookie persistence failures in restricted or non-secure contexts.
+      }
+      if (!persisted && typeof document !== "undefined") {
+        try {
+          document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; SameSite=Lax`;
+        } catch {
+          // Ignore cookie persistence failures in restricted contexts.
+        }
       }
     },
     [setOpenProp, open],
@@ -226,6 +233,7 @@ export function Sidebar({
           data-mobile="true"
           data-sidebar="sidebar"
           data-slot="sidebar"
+          showCloseButton
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
@@ -237,7 +245,7 @@ export function Sidebar({
             <DrawerTitle>导航菜单</DrawerTitle>
             <DrawerDescription>移动端主导航抽屉</DrawerDescription>
           </DrawerHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
+          <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
         </DrawerPopup>
       </Drawer>
     );
@@ -255,7 +263,7 @@ export function Sidebar({
       {/* This is what handles the sidebar gap on desktop */}
       <div
         className={cn(
-          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
+          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear motion-reduce:transition-none",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           variant === "floating" || variant === "inset"
@@ -266,13 +274,13 @@ export function Sidebar({
       />
       <div
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex",
+          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear motion-reduce:transition-none md:flex",
           side === "left"
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
-            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
           className,
         )}
@@ -298,38 +306,48 @@ export function SidebarTrigger({
 }: React.ComponentProps<typeof Button>): React.ReactElement {
   const { isMobile, open, openMobile, toggleSidebar } = useSidebar();
   const isOpen = isMobile ? openMobile : open;
+  const label = isOpen ? "收起侧边栏" : "展开侧边栏";
 
   return (
-    <Button
-      className={className}
-      data-sidebar="trigger"
-      data-slot="sidebar-trigger"
-      onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
-        onClick?.(event);
-        toggleSidebar();
-      }}
-      size="icon-sm"
-      type="button"
-      variant="ghost"
-      {...props}
-    >
-      <SidebarPanelIcon className="size-5" open={isOpen} />
-      <span className="sr-only">切换侧边栏</span>
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            className={className}
+            data-sidebar="trigger"
+            data-slot="sidebar-trigger"
+            onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+              onClick?.(event);
+              toggleSidebar();
+            }}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+            {...props}
+          />
+        }
+      >
+        <SidebarPanelIcon className="size-5" open={isOpen} />
+        <span className="sr-only">{label}</span>
+      </TooltipTrigger>
+      <TooltipPopup side={isMobile ? "bottom" : "right"}>{label}</TooltipPopup>
+    </Tooltip>
   );
 }
 
 export function SidebarRail({
   className,
   ...props
-}: React.ComponentProps<"button">): React.ReactElement {
-  const { toggleSidebar } = useSidebar();
+}: React.ComponentProps<"button">): React.ReactElement | null {
+  const { isMobile, toggleSidebar } = useSidebar();
+
+  if (isMobile) return null;
 
   return (
     <button
       aria-label="切换侧边栏"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex",
+        "absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border group-data-[side=left]:-right-4 group-data-[side=right]:left-0 motion-reduce:transition-none md:flex",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 hover:group-data-[collapsible=offcanvas]:bg-sidebar group-data-[collapsible=offcanvas]:after:left-full",
@@ -356,7 +374,7 @@ export function SidebarInset({
     <main
       className={cn(
         "relative flex w-full flex-1 flex-col bg-background",
-        "md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ms-2 md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm/5",
+        "md:overflow-clip md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm/5",
         className,
       )}
       data-slot="sidebar-inset"
@@ -426,10 +444,10 @@ export function SidebarContent({
   ...props
 }: React.ComponentProps<"div">): React.ReactElement {
   return (
-    <ScrollArea className="min-h-0 flex-1" fill overscrollContain scrollFade>
+    <ScrollArea className="min-h-0 flex-1 touch-auto" overscrollContain scrollFade>
       <div
         className={cn(
-          "flex h-full flex-col gap-2 group-data-[collapsible=icon]:overflow-hidden",
+          "flex min-h-full flex-col gap-2 pb-2 group-data-[collapsible=icon]:overflow-x-hidden",
           className,
         )}
         data-sidebar="content"
@@ -461,8 +479,8 @@ export function SidebarGroupLabel({
 }: useRender.ComponentProps<"div">): React.ReactElement {
   const defaultProps = {
     className: cn(
-      "flex h-8 shrink-0 items-center rounded-lg px-2 font-medium text-sidebar-foreground text-xs outline-hidden ring-sidebar-ring transition-[margin,opacity] duration-200 ease-linear focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
-      "group-data-[collapsible=icon]:opacity-0",
+      "flex h-8 shrink-0 items-center overflow-hidden whitespace-nowrap rounded-lg px-2 font-medium text-sidebar-foreground text-xs outline-hidden ring-sidebar-ring transition-[margin,opacity] duration-200 ease-linear focus-visible:ring-2 motion-reduce:transition-none [&>svg]:size-4 [&>svg]:shrink-0",
+      "group-data-[collapsible=icon]:pointer-events-none group-data-[collapsible=icon]:select-none group-data-[collapsible=icon]:opacity-0",
       className,
     ),
     "data-sidebar": "group-label",

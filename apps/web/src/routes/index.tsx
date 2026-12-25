@@ -3,7 +3,7 @@ import { getAuthStatusFn, getCurrentUserFn } from '@/server/auth.functions'
 
 export const Route = createFileRoute('/')({
   beforeLoad: async () => {
-    const user = await getCurrentUserFn()
+    const user = await getCurrentUserFn().catch(() => null)
     if (user) {
       throw redirect({ to: '/dashboard' })
     }

@@ -236,7 +236,19 @@ export function TableDemoSection() {
   const [filter, setFilter] = useState<TableFilter>('ALL')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [inspectItem, setInspectItem] = useState<DemoLibraryItem | null>(null)
+  const [inspectOpen, setInspectOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<DemoLibraryItem | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+
+  const openInspect = (item: DemoLibraryItem) => {
+    setInspectItem(item)
+    setInspectOpen(true)
+  }
+
+  const openDelete = (item: DemoLibraryItem) => {
+    setDeleteTarget(item)
+    setDeleteOpen(true)
+  }
 
   const visibleRows = useMemo(() => {
     if (filter === 'EMPTY') return []
@@ -259,8 +271,8 @@ export function TableDemoSection() {
     const targetName = deleteTarget.name
     setItems((prev) => prev.filter((item) => item.id !== deleteTarget.id))
     if (selectedId === deleteTarget.id) setSelectedId(null)
-    if (inspectItem?.id === deleteTarget.id) setInspectItem(null)
-    setDeleteTarget(null)
+    if (inspectItem?.id === deleteTarget.id) setInspectOpen(false)
+    setDeleteOpen(false)
     toastManager.add({
       title: `已移除「${targetName}」`,
       description: '仅影响当前页面的示例数据',
@@ -350,7 +362,7 @@ export function TableDemoSection() {
                   key={item.id}
                 >
                   <TableCell className="font-medium">
-                    <TableRowAction onClick={() => setInspectItem(item)}>
+                    <TableRowAction onClick={() => openInspect(item)}>
                       {item.name}
                     </TableRowAction>
                   </TableCell>
@@ -390,12 +402,12 @@ export function TableDemoSection() {
                           >
                             {isSelected ? '取消选中' : '选中此行'}
                           </MenuItem>
-                          <MenuItem onClick={() => setInspectItem(item)}>
+                          <MenuItem onClick={() => openInspect(item)}>
                             查看详情
                           </MenuItem>
                           <MenuSeparator />
                           <MenuItem
-                            onClick={() => setDeleteTarget(item)}
+                            onClick={() => openDelete(item)}
                             variant="destructive"
                           >
                             <Trash2Icon aria-hidden="true" />
@@ -413,10 +425,8 @@ export function TableDemoSection() {
       )}
 
       <Drawer
-        onOpenChange={(open) => {
-          if (!open) setInspectItem(null)
-        }}
-        open={inspectItem !== null}
+        onOpenChange={setInspectOpen}
+        open={inspectOpen}
         position="right"
       >
         <DrawerPopup showCloseButton variant="inset">
@@ -476,10 +486,8 @@ export function TableDemoSection() {
       </Drawer>
 
       <AlertDialog
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null)
-        }}
-        open={deleteTarget !== null}
+        onOpenChange={setDeleteOpen}
+        open={deleteOpen}
       >
         <AlertDialogPopup>
           <AlertDialogHeader>

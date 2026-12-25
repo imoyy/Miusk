@@ -40,7 +40,12 @@ import {
   SidebarTrigger,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import {
+  Tooltip,
+  TooltipPopup,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+import { isSidebarInitiallyOpen } from '@/lib/request-env'
 import { useTheme } from '@/lib/theme'
 import {
   SegmentedListDemoSection,
@@ -128,11 +133,9 @@ const ALL_ITEMS = NAV_GROUPS.flatMap((group) => group.items)
 
 export function ComponentDemoPage() {
   return (
-    <TooltipProvider>
-      <SidebarProvider>
-        <ComponentDemoShell />
-      </SidebarProvider>
-    </TooltipProvider>
+    <SidebarProvider defaultOpen={isSidebarInitiallyOpen()}>
+      <ComponentDemoShell />
+    </SidebarProvider>
   )
 }
 
@@ -234,23 +237,32 @@ function ComponentDemoShell() {
 
       <SidebarInset className="min-w-0">
         <TopBar title="组件展示">
-          <Button
-            aria-label={
-              resolvedTheme === 'dark' ? '切换为浅色外观' : '切换为深色外观'
-            }
-            onClick={toggleTheme}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <ThemeToggleIcon
-              className="size-5"
-              mode={resolvedTheme === 'dark' ? 'light' : 'dark'}
-            />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={
+                    resolvedTheme === 'dark' ? '切换为浅色外观' : '切换为深色外观'
+                  }
+                  onClick={toggleTheme}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                />
+              }
+            >
+              <ThemeToggleIcon
+                className="size-5"
+                mode={resolvedTheme === 'dark' ? 'light' : 'dark'}
+              />
+            </TooltipTrigger>
+            <TooltipPopup>
+              {resolvedTheme === 'dark' ? '切换为浅色外观' : '切换为深色外观'}
+            </TooltipPopup>
+          </Tooltip>
         </TopBar>
 
-        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-10 px-4 py-6 pb-16 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-10 px-4 py-6 pb-16 sm:px-6 lg:px-8">
           <div className="scroll-mt-20" id="theme">
             <ThemeToolbarSection />
           </div>
@@ -296,7 +308,7 @@ function ComponentDemoShell() {
           <div className="scroll-mt-20" id="sidebar">
             <SidebarDemoSection />
           </div>
-        </main>
+        </div>
       </SidebarInset>
     </>
   )

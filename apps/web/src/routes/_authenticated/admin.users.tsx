@@ -14,7 +14,7 @@ import XIcon from '~icons/material-symbols/close-rounded'
 import type { FormEvent } from 'react'
 import { UsersIcon } from '@/components/icons'
 import { PasswordInput } from '@/components/layout/password-input'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
   AlertDialogClose,
@@ -148,6 +148,7 @@ function AdminUsersPage() {
   const [createError, setCreateError] = useState<string | null>(null)
 
   const [editingUser, setEditingUser] = useState<UserProfileResponse | null>(null)
+  const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [editDisplayName, setEditDisplayName] = useState('')
   const [editEmail, setEditEmail] = useState('')
   const [editRole, setEditRole] = useState<UserRole>('USER')
@@ -156,11 +157,13 @@ function AdminUsersPage() {
   const [editError, setEditError] = useState<string | null>(null)
 
   const [resetTarget, setResetTarget] = useState<UserProfileResponse | null>(null)
+  const [resetDialogOpen, setResetDialogOpen] = useState(false)
   const [resetNewPassword, setResetNewPassword] = useState('')
   const [resetPending, setResetPending] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
 
   const [deleteTarget, setDeleteTarget] = useState<UserProfileResponse | null>(null)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deletePending, setDeletePending] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
@@ -190,6 +193,16 @@ function AdminUsersPage() {
     setStatusFilter('ALL')
   }
 
+  const resetCreateForm = () => {
+    setCreateUsername('')
+    setCreateDisplayName('')
+    setCreateEmail('')
+    setCreatePassword('')
+    setCreateRole('USER')
+    setCreateActive(true)
+    setCreateError(null)
+  }
+
   const openEditDialog = (target: UserProfileResponse) => {
     setEditingUser(target)
     setEditDisplayName(target.displayName)
@@ -197,18 +210,28 @@ function AdminUsersPage() {
     setEditRole(target.role)
     setEditActive(target.isActive)
     setEditError(null)
+    setEditDialogOpen(true)
   }
 
   const openResetDialog = (target: UserProfileResponse) => {
     setResetTarget(target)
     setResetNewPassword('')
     setResetError(null)
+    setResetDialogOpen(true)
   }
 
   const openDeleteDialog = (target: UserProfileResponse) => {
     setDeleteTarget(target)
     setDeleteError(null)
+    setDeleteDialogOpen(true)
   }
+
+  const isEditDirty =
+    editingUser !== null &&
+    (editDisplayName.trim() !== editingUser.displayName ||
+      editEmail.trim() !== (editingUser.email ?? '') ||
+      editRole !== editingUser.role ||
+      editActive !== editingUser.isActive)
 
   const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -230,12 +253,7 @@ function AdminUsersPage() {
         return
       }
       setCreateOpen(false)
-      setCreateUsername('')
-      setCreateDisplayName('')
-      setCreateEmail('')
-      setCreatePassword('')
-      setCreateRole('USER')
-      setCreateActive(true)
+      resetCreateForm()
       toastManager.add({
         title: '账户已创建',
         description: `已创建账户 ${result.data.username}。`,
@@ -251,7 +269,7 @@ function AdminUsersPage() {
 
   const handleEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!editingUser) return
+    if (!editingUser || !isEditDirty) return
     setEditError(null)
     setEditPending(true)
     try {
@@ -268,7 +286,7 @@ function AdminUsersPage() {
         setEditError(formatAuthError(result.error))
         return
       }
-      setEditingUser(null)
+      setEditDialogOpen(false)
       toastManager.add({
         title: '账户已更新',
         description: `已保存 ${result.data.username} 的更改。`,
@@ -299,7 +317,7 @@ function AdminUsersPage() {
         return
       }
       const targetName = resetTarget.username
-      setResetTarget(null)
+      setResetDialogOpen(false)
       setResetNewPassword('')
       toastManager.add({
         title: '密码已重置',
@@ -324,7 +342,7 @@ function AdminUsersPage() {
         return
       }
       const targetName = deleteTarget.username
-      setDeleteTarget(null)
+      setDeleteDialogOpen(false)
       toastManager.add({
         title: '账户已删除',
         description: `已删除 ${targetName} 及其会话与 API Key。`,
@@ -401,7 +419,7 @@ function AdminUsersPage() {
             </span>
             <Button
               onClick={() => {
-                setCreateError(null)
+                resetCreateForm()
                 setCreateOpen(true)
               }}
               size="sm"
@@ -446,7 +464,7 @@ function AdminUsersPage() {
         ) : (
           <Table variant="segmented">
             <TableHeader>
-              <TableRow className="border-0">
+              <TableRow>
                 <TableHead>用户</TableHead>
                 <TableHead className="hidden lg:table-cell">邮箱</TableHead>
                 <TableHead className="hidden sm:table-cell">角色</TableHead>
@@ -457,7 +475,7 @@ function AdminUsersPage() {
             </TableHeader>
             <TableBody>
               {filteredUsers.map((item) => (
-                <TableRow className="border-0" key={item.id}>
+                <TableRow key={item.id}>
                   <TableCell>
                     <TableRowAction onClick={() => openEditDialog(item)}>
                       <div className="flex items-center gap-2.5">
@@ -473,7 +491,10 @@ function AdminUsersPage() {
                           >
                             {item.displayName}
                           </span>
-                          <span className="truncate text-muted-foreground text-xs">
+                          <span
+                            className="truncate text-muted-foreground text-xs"
+                            title={`@${item.username}`}
+                          >
                             @{item.username}
                           </span>
                         </div>
@@ -563,7 +584,13 @@ function AdminUsersPage() {
       </div>
 
       {/* 创建用户弹窗 */}
-      <Dialog onOpenChange={setCreateOpen} open={createOpen}>
+      <Dialog
+        onOpenChange={(open) => {
+          setCreateOpen(open)
+          if (!open) resetCreateForm()
+        }}
+        open={createOpen}
+      >
         <DialogPopup>
           <DialogHeader>
             <DialogTitle>创建用户</DialogTitle>
@@ -576,7 +603,6 @@ function AdminUsersPage() {
               {createError && (
                 <Alert variant="error">
                   <AlertCircleIcon aria-hidden="true" />
-                  <AlertTitle>创建失败</AlertTitle>
                   <AlertDescription>{createError}</AlertDescription>
                 </Alert>
               )}
@@ -636,10 +662,11 @@ function AdminUsersPage() {
                   required
                   value={createPassword}
                 />
+                <FieldDescription>8–72 位字符。</FieldDescription>
               </Field>
 
               <Field>
-                <FieldLabel>角色</FieldLabel>
+                <FieldLabel htmlFor="create-role">角色</FieldLabel>
                 <Select
                   items={ROLE_ITEMS}
                   onValueChange={(value) => {
@@ -648,7 +675,7 @@ function AdminUsersPage() {
                   }}
                   value={createRole}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="create-role">
                     <SelectValue placeholder="选择角色" />
                   </SelectTrigger>
                   <SelectPopup>
@@ -688,12 +715,7 @@ function AdminUsersPage() {
       </Dialog>
 
       {/* 编辑用户弹窗 */}
-      <Dialog
-        onOpenChange={(open) => {
-          if (!open) setEditingUser(null)
-        }}
-        open={editingUser !== null}
-      >
+      <Dialog onOpenChange={setEditDialogOpen} open={editDialogOpen}>
         <DialogPopup>
           <DialogHeader>
             <DialogTitle>编辑用户：{editingUser?.username}</DialogTitle>
@@ -706,7 +728,6 @@ function AdminUsersPage() {
               {editError && (
                 <Alert variant="error">
                   <AlertCircleIcon aria-hidden="true" />
-                  <AlertTitle>更新失败</AlertTitle>
                   <AlertDescription>{editError}</AlertDescription>
                 </Alert>
               )}
@@ -738,7 +759,7 @@ function AdminUsersPage() {
               </Field>
 
               <Field>
-                <FieldLabel>角色</FieldLabel>
+                <FieldLabel htmlFor="edit-role">角色</FieldLabel>
                 <Select
                   items={ROLE_ITEMS}
                   onValueChange={(value) => {
@@ -746,7 +767,7 @@ function AdminUsersPage() {
                   }}
                   value={editRole}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="edit-role">
                     <SelectValue placeholder="选择角色" />
                   </SelectTrigger>
                   <SelectPopup>
@@ -777,7 +798,11 @@ function AdminUsersPage() {
               <DialogClose render={<Button type="button" variant="ghost" />}>
                 取消
               </DialogClose>
-              <Button loading={editPending} type="submit">
+              <Button
+                disabled={!isEditDirty}
+                loading={editPending}
+                type="submit"
+              >
                 保存更改
               </Button>
             </DialogFooter>
@@ -786,12 +811,7 @@ function AdminUsersPage() {
       </Dialog>
 
       {/* 重置密码弹窗 */}
-      <Dialog
-        onOpenChange={(open) => {
-          if (!open) setResetTarget(null)
-        }}
-        open={resetTarget !== null}
-      >
+      <Dialog onOpenChange={setResetDialogOpen} open={resetDialogOpen}>
         <DialogPopup>
           <DialogHeader>
             <DialogTitle>重置密码：{resetTarget?.username}</DialogTitle>
@@ -804,7 +824,6 @@ function AdminUsersPage() {
               {resetError && (
                 <Alert variant="error">
                   <AlertCircleIcon aria-hidden="true" />
-                  <AlertTitle>重置失败</AlertTitle>
                   <AlertDescription>{resetError}</AlertDescription>
                 </Alert>
               )}
@@ -837,12 +856,7 @@ function AdminUsersPage() {
       </Dialog>
 
       {/* 删除用户确认弹窗 */}
-      <AlertDialog
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null)
-        }}
-        open={deleteTarget !== null}
-      >
+      <AlertDialog onOpenChange={setDeleteDialogOpen} open={deleteDialogOpen}>
         <AlertDialogPopup>
           <AlertDialogHeader>
             <AlertDialogTitle>
@@ -856,7 +870,6 @@ function AdminUsersPage() {
             <div className="px-6 pb-2">
               <Alert variant="error">
                 <AlertCircleIcon aria-hidden="true" />
-                <AlertTitle>删除失败</AlertTitle>
                 <AlertDescription>{deleteError}</AlertDescription>
               </Alert>
             </div>

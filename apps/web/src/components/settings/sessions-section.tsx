@@ -100,8 +100,6 @@ export function SessionsSection({ sessions }: SessionsSectionProps) {
   const handleRevokeOthers = async () => {
     setRevokeOthersPending(true)
     try {
-      // 避免挂起的单设备撤销在批量登出后重复请求报错。
-      cancelAll()
       const result = await doRevokeOtherSessions()
       if (!result.ok) {
         toastManager.add({
@@ -111,6 +109,8 @@ export function SessionsSection({ sessions }: SessionsSectionProps) {
         })
         return
       }
+      // 请求成功后再清理挂起的单设备撤销，避免列表项短暂闪回。
+      cancelAll()
       setConfirmOthersOpen(false)
       toastManager.add({
         title: `已登出其他 ${result.data.revokedCount} 台设备`,

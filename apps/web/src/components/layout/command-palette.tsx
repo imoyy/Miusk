@@ -189,11 +189,19 @@ export function CommandPalette({
     <CommandDialog onOpenChange={onOpenChange} open={open}>
       <CommandDialogPopup>
         <Command
+          filter={(item, query) => {
+            const q = query.trim().toLowerCase()
+            if (!q) return true
+            if (typeof item === 'object' && item !== null && 'label' in item) {
+              const entry = item as CommandEntry
+              return `${entry.label} ${entry.keywords}`.toLowerCase().includes(q)
+            }
+            return String(item ?? '').toLowerCase().includes(q)
+          }}
           items={groups}
           itemToStringValue={(item) => {
             if (typeof item === 'object' && item !== null && 'label' in item) {
-              const entry = item as CommandEntry
-              return `${entry.label} ${entry.keywords}`
+              return (item as CommandEntry).label
             }
             return String(item ?? '')
           }}

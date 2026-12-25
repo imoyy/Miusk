@@ -15,8 +15,8 @@ import {
 import {
   SegmentedList,
   SegmentedListActionItem,
+  SegmentedListItem,
 } from '@/components/ui/segmented-list'
-import { Separator } from '@/components/ui/separator'
 import {
   formatDateTime,
   formatPermissionLabel,
@@ -83,7 +83,7 @@ function DashboardPage() {
           <span className="font-medium text-muted-foreground text-xs">
             账户状态
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex h-9 items-center gap-2">
             <span
               aria-hidden="true"
               className={cn(
@@ -91,8 +91,8 @@ function DashboardPage() {
                 user.isActive ? 'bg-success' : 'bg-destructive',
               )}
             />
-            <span className="font-semibold text-2xl tracking-tight">
-              {user.isActive ? '正常' : '已停用'}
+            <span className="font-semibold text-2xl leading-9 tracking-tight">
+              {user.isActive ? '正常' : '已禁用'}
             </span>
           </div>
           <span className="mt-auto text-muted-foreground text-xs">
@@ -104,7 +104,7 @@ function DashboardPage() {
           <span className="font-medium text-muted-foreground text-xs">
             活跃登录设备
           </span>
-          <div className="font-semibold text-3xl tracking-tight tabular-nums">
+          <div className="font-semibold text-3xl leading-9 tracking-tight tabular-nums">
             {sessionCount}
           </div>
           <Link
@@ -121,7 +121,7 @@ function DashboardPage() {
           <span className="font-medium text-muted-foreground text-xs">
             有效 API Key
           </span>
-          <div className="font-semibold text-3xl tracking-tight tabular-nums">
+          <div className="font-semibold text-3xl leading-9 tracking-tight tabular-nums">
             {subsonicStatus.activeApiKeyCount}
           </div>
           <Link
@@ -139,7 +139,7 @@ function DashboardPage() {
             <span className="font-medium text-muted-foreground text-xs">
               用户
             </span>
-            <div className="font-semibold text-3xl tracking-tight tabular-nums">
+            <div className="font-semibold text-3xl leading-9 tracking-tight tabular-nums">
               {userCount}
             </div>
             <Link
@@ -208,8 +208,10 @@ function DashboardPage() {
                         />
                       }
                       key={log.id}
-                      render={<Link to="/admin/audit" />}
-                      title={`${formatAuditEventType(log.eventType)}${log.success ? '' : '失败'}`}
+                      render={
+                        <Link search={{ logId: log.id }} to="/admin/audit" />
+                      }
+                      title={`${formatAuditEventType(log.eventType)}${log.success || log.eventType === 'TOKEN_REUSE_DETECTED' ? '' : '失败'}`}
                       trailing={
                         <span className="whitespace-nowrap text-xs tabular-nums">
                           {formatDateTime(log.createdAt)}
@@ -260,46 +262,50 @@ function DashboardPage() {
 
         <section className="flex flex-col gap-3">
           <h2 className="font-medium text-primary text-base">当前账户</h2>
-          <div className="flex flex-col gap-4 rounded-[20px] bg-card p-5">
-            <dl className="flex flex-col gap-3 text-sm">
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-muted-foreground">用户名</dt>
-                <dd className="font-mono text-xs">{user.username}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-muted-foreground">邮箱</dt>
-                <dd className="truncate text-muted-foreground">
+          <SegmentedList>
+            <SegmentedListItem
+              title="用户名"
+              trailing={
+                <span className="font-mono text-foreground text-xs">
+                  {user.username}
+                </span>
+              }
+            />
+            <SegmentedListItem
+              title="邮箱"
+              trailing={
+                <span
+                  className="block max-w-44 truncate"
+                  title={user.email ?? undefined}
+                >
                   {user.email ?? '未绑定'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-muted-foreground">最近登录</dt>
-                <dd className="text-xs tabular-nums">
+                </span>
+              }
+            />
+            <SegmentedListItem
+              title="最近登录"
+              trailing={
+                <span className="text-xs tabular-nums">
                   {formatDateTime(user.lastLoginAt, '首次登录')}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-muted-foreground">注册时间</dt>
-                <dd className="text-xs tabular-nums">
+                </span>
+              }
+            />
+            <SegmentedListItem
+              title="注册时间"
+              trailing={
+                <span className="text-xs tabular-nums">
                   {formatDateTime(user.createdAt)}
-                </dd>
-              </div>
-            </dl>
-
-            <Separator />
-
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
-                <ShieldCheckIcon aria-hidden="true" className="size-3.5" />
-                <span>可用权限（{user.permissions.length}）</span>
-              </div>
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                {user.permissions
-                  .map((permission) => formatPermissionLabel(permission))
-                  .join(' · ')}
-              </p>
-            </div>
-          </div>
+                </span>
+              }
+            />
+            <SegmentedListItem
+              description={user.permissions
+                .map((permission) => formatPermissionLabel(permission))
+                .join(' · ')}
+              icon={<ShieldCheckIcon />}
+              title={`可用权限（${user.permissions.length}）`}
+            />
+          </SegmentedList>
         </section>
       </div>
     </div>

@@ -16,6 +16,11 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { SliderPrimitive } from '@/components/ui/slider'
 import {
+  Tooltip,
+  TooltipPopup,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+import {
   hexToHsv,
   hexToRgb,
   hslToHsv,
@@ -30,7 +35,7 @@ import { cn } from '@/lib/utils'
 const FAVORITES_STORAGE_KEY = 'miusk_favorite_colors'
 
 const CHECKERBOARD =
-  'repeating-conic-gradient(#c4c4c4 0% 25%, #ffffff 0% 50%) 50% / 12px 12px'
+  'repeating-conic-gradient(color-mix(in srgb, var(--foreground) 14%, transparent) 0% 25%, transparent 0% 50%) 50% / 12px 12px'
 
 const HUE_GRADIENT =
   'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)'
@@ -45,17 +50,17 @@ const FORMAT_ITEMS: ReadonlyArray<{ value: ColorFormat; label: string }> = [
 
 const CHANNELS: Record<
   Exclude<ColorFormat, 'hex'>,
-  ReadonlyArray<{ label: string; max: number }>
+  ReadonlyArray<{ label: string; short: string; max: number }>
 > = {
   rgb: [
-    { label: '红', max: 255 },
-    { label: '绿', max: 255 },
-    { label: '蓝', max: 255 },
+    { label: '红', short: 'R', max: 255 },
+    { label: '绿', short: 'G', max: 255 },
+    { label: '蓝', short: 'B', max: 255 },
   ],
   hsl: [
-    { label: '色相', max: 360 },
-    { label: '饱和度', max: 100 },
-    { label: '亮度', max: 100 },
+    { label: '色相', short: 'H', max: 360 },
+    { label: '饱和度', short: 'S', max: 100 },
+    { label: '亮度', short: 'L', max: 100 },
   ],
 }
 
@@ -80,15 +85,28 @@ function toHex(hsv: Hsv, alphaPercent: number, alpha: boolean): string {
   return hsvToHex(hsv) + suffix
 }
 
-function readFavorites(): string[] {
+function normalizeFavorite(item: string, alpha: boolean): string | null {
+  const parsed = parseHex(item)
+  if (!parsed) return null
+  return alpha ? parsed : parsed.slice(0, 7)
+}
+
+function readFavorites(alpha: boolean): string[] {
   try {
     const stored: unknown = JSON.parse(
       window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]',
     )
     if (!Array.isArray(stored)) return []
-    return stored.flatMap((item) =>
-      typeof item === 'string' ? (parseHex(item) ?? []) : [],
-    )
+    const seen = new Set<string>()
+    const result: string[] = []
+    for (const item of stored) {
+      if (typeof item !== 'string') continue
+      const normalized = normalizeFavorite(item, alpha)
+      if (!normalized || seen.has(normalized)) continue
+      seen.add(normalized)
+      result.push(normalized)
+    }
+    return result
   } catch {
     return []
   }
@@ -117,7 +135,7 @@ export function ColorSwatch({
       aria-label={label}
       aria-pressed={selected}
       className={cn(
-        'size-8 shrink-0 cursor-pointer rounded-[16px] border border-foreground/10 outline-none transition-[border-radius] duration-250 ease-spring active:rounded-[8px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50',
+        'size-8 shrink-0 cursor-pointer rounded-[16px] border border-foreground/10 outline-none transition-[border-radius] duration-250 ease-spring active:rounded-[8px] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50',
         selected && 'ring-2 ring-foreground ring-offset-2 ring-offset-card',
         className,
       )}
@@ -137,6 +155,8 @@ interface ColorPickerProps {
   label: string
   /** 允许调整透明度，输出变为 #rrggbbaa。 */
   alpha?: boolean
+  /** 触发按钮是否呈现选中外圈（与预设色并排时仅在选中自定义色时传 true）。 */
+  selected?: boolean
   disabled?: boolean
   className?: string
 }
@@ -147,6 +167,7 @@ export function ColorPicker({
   onValueChange,
   label,
   alpha = false,
+  selected = false,
   disabled,
   className,
 }: ColorPickerProps) {
@@ -155,13 +176,14 @@ export function ColorPicker({
       <PopoverTrigger
         aria-label={label}
         className={cn(
-          'size-8 shrink-0 cursor-pointer rounded-full border-2 border-foreground p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50',
+          'size-8 shrink-0 cursor-pointer rounded-[16px] border border-foreground/20 p-0.5 outline-none transition-[border-radius] duration-250 ease-spring active:rounded-[8px] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50',
+          selected && 'border-transparent ring-2 ring-foreground ring-offset-2 ring-offset-card',
           className,
         )}
         disabled={disabled}
       >
         <span
-          className="block size-full rounded-full"
+          className="block size-full rounded-[inherit]"
           style={{ background: `linear-gradient(${value}, ${value}), ${CHECKERBOARD}` }}
         />
       </PopoverTrigger>
@@ -186,7 +208,7 @@ function ColorPanel({
   const [alphaPercent, setAlphaPercent] = useState(() => alphaFromHex(value))
   const [prevValue, setPrevValue] = useState(value)
   const [format, setFormat] = useState<ColorFormat>('hex')
-  const [favorites, setFavorites] = useState(readFavorites)
+  const [favorites, setFavorites] = useState(() => readFavorites(alpha))
 
   const current = toHex(hsv, alphaPercent, alpha)
 
@@ -211,12 +233,30 @@ function ColorPanel({
 
   const isFavorite = favorites.includes(current)
   const toggleFavorite = () => {
-    const next = isFavorite
+    const raw = (() => {
+      try {
+        const stored: unknown = JSON.parse(
+          window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]',
+        )
+        return Array.isArray(stored)
+          ? stored.filter((item): item is string => typeof item === 'string')
+          : favorites
+      } catch {
+        return favorites
+      }
+    })()
+    const nextStored = isFavorite
+      ? raw.filter((item) => normalizeFavorite(item, alpha) !== current)
+      : [...raw, current]
+    const nextVisible = isFavorite
       ? favorites.filter((item) => item !== current)
       : [...favorites, current]
-    setFavorites(next)
+    setFavorites(nextVisible)
     try {
-      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next))
+      window.localStorage.setItem(
+        FAVORITES_STORAGE_KEY,
+        JSON.stringify(nextStored),
+      )
     } catch {
       // 无法写入本地存储时，收藏只在本次打开期间有效
     }
@@ -244,14 +284,21 @@ function ColorPanel({
 
       <div className="flex items-center gap-3">
         {EyeDropper && (
-          <Button
-            aria-label="从屏幕吸取颜色"
-            onClick={pickFromScreen}
-            size="icon"
-            variant="ghost"
-          >
-            <PipetteIcon aria-hidden="true" className="size-5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label="从屏幕吸取颜色"
+                  onClick={pickFromScreen}
+                  size="icon"
+                  variant="ghost"
+                />
+              }
+            >
+              <PipetteIcon aria-hidden="true" className="size-5" />
+            </TooltipTrigger>
+            <TooltipPopup>从屏幕吸取颜色</TooltipPopup>
+          </Tooltip>
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <ColorSlider
@@ -306,6 +353,7 @@ function ColorPanel({
               const hex = parseHex(text)
               if (hex) updateFromHex(hex)
             }}
+            prefix="#"
             value={opaque.slice(1).toUpperCase()}
           />
         ) : (
@@ -320,6 +368,7 @@ function ColorPanel({
                 next[index] = Math.min(channel.max, Math.max(0, parsed))
                 update(format === 'hsl' ? hslToHsv(next) : rgbToHsv(next))
               }}
+              prefix={channel.short}
               value={String(Math.round(triplet[index] ?? 0))}
             />
           ))
@@ -332,6 +381,7 @@ function ColorPanel({
               const parsed = Number.parseInt(text, 10)
               if (!Number.isNaN(parsed)) update(hsv, clampPercent(parsed))
             }}
+            suffix="%"
             value={String(alphaPercent)}
           />
         )}
@@ -342,7 +392,7 @@ function ColorPanel({
       <div aria-label="收藏的颜色" className="flex flex-wrap gap-2" role="group">
         {favorites.map((color) => (
           <ColorSwatch
-            className="size-7 rounded-[8px] active:rounded-[4px]"
+            className="size-7 rounded-[8px] ring-offset-popover active:rounded-[4px]"
             color={color}
             key={color}
             label={`使用收藏的颜色 ${color.toUpperCase()}`}
@@ -483,10 +533,14 @@ function ColorSlider({
 function DraftInput({
   label,
   value,
+  prefix,
+  suffix,
   onCommit,
 }: {
   label: string
   value: string
+  prefix?: string
+  suffix?: string
   onCommit: (text: string) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -497,20 +551,42 @@ function DraftInput({
   }
 
   return (
-    <Input
-      aria-label={label}
-      className="min-w-0 flex-1 tabular-nums [&_input]:px-1 [&_input]:text-center"
-      onBlur={commit}
-      onChange={(event) => setDraft(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter') return
-        event.preventDefault()
-        commit()
-      }}
-      size="sm"
-      spellCheck={false}
-      type="text"
-      value={draft ?? value}
-    />
+    <div className="relative flex min-w-0 flex-1 items-center">
+      {prefix && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute start-1.5 z-1 select-none font-medium text-[10px] text-muted-foreground"
+        >
+          {prefix}
+        </span>
+      )}
+      <Input
+        aria-label={label}
+        className={cn(
+          'min-w-0 flex-1 tabular-nums [&_input]:px-1 [&_input]:text-center',
+          prefix && '[&_input]:ps-3.5',
+          suffix && '[&_input]:pe-3.5',
+        )}
+        onBlur={commit}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return
+          event.preventDefault()
+          commit()
+        }}
+        size="sm"
+        spellCheck={false}
+        type="text"
+        value={draft ?? value}
+      />
+      {suffix && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute end-1.5 z-1 select-none font-medium text-[10px] text-muted-foreground"
+        >
+          {suffix}
+        </span>
+      )}
+    </div>
   )
 }

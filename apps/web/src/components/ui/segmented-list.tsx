@@ -140,7 +140,7 @@ export function SegmentedListActionItem({
           )}
         </div>
         {trailing && (
-          <div className="relative z-1 flex shrink-0 items-center gap-2 text-muted-foreground text-sm in-data-selected:text-selected-foreground/85">
+          <div className="pointer-events-none relative z-1 flex shrink-0 items-center gap-2 text-muted-foreground text-sm in-data-selected:text-selected-foreground/85 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_select]:pointer-events-auto [&_textarea]:pointer-events-auto [&_[role=button]]:pointer-events-auto [&_[role=combobox]]:pointer-events-auto [&_[role=switch]]:pointer-events-auto">
             {trailing}
           </div>
         )}

@@ -1,8 +1,14 @@
+import { Link } from '@tanstack/react-router'
 import { Suspense, lazy } from 'react'
 import type { ReactNode } from 'react'
 import { ThemeToggleIcon } from '@/components/icons'
 import { Logo } from '@/components/layout/logo'
 import { Button } from '@/components/ui/button'
+import {
+  Tooltip,
+  TooltipPopup,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
@@ -24,30 +30,42 @@ export function AuthStage({
   maxWidth = 'sm',
 }: AuthStageProps) {
   const { resolvedTheme, setTheme } = useTheme()
+  const themeLabel =
+    resolvedTheme === 'dark' ? '切换为浅色外观' : '切换为深色外观'
 
   return (
     <main className="grid min-h-dvh bg-background lg:grid-cols-2">
       <div className="flex min-h-dvh flex-col px-6 py-6 sm:px-10">
         <header className="flex items-center justify-between">
-          <div className="flex items-center gap-2 font-heading font-semibold text-base tracking-tight">
+          <Link
+            className="flex items-center gap-2 rounded-lg font-heading font-semibold text-base tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            to="/"
+          >
             <Logo className="size-6" />
             <span>Miusk</span>
-          </div>
+          </Link>
 
-          <Button
-            aria-label={
-              resolvedTheme === 'dark' ? '切换为浅色外观' : '切换为深色外观'
-            }
-            onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <ThemeToggleIcon
-              className="size-5"
-              mode={resolvedTheme === 'dark' ? 'light' : 'dark'}
-            />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={themeLabel}
+                  onClick={() =>
+                    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
+                  }
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                />
+              }
+            >
+              <ThemeToggleIcon
+                className="size-5"
+                mode={resolvedTheme === 'dark' ? 'light' : 'dark'}
+              />
+            </TooltipTrigger>
+            <TooltipPopup>{themeLabel}</TooltipPopup>
+          </Tooltip>
         </header>
 
         <div

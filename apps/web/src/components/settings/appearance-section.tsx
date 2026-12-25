@@ -1,7 +1,6 @@
 import ContrastIcon from '~icons/material-symbols/contrast'
 import MonitorIcon from '~icons/material-symbols/desktop-windows-outline-rounded'
 import RotateCcwIcon from '~icons/material-symbols/restart-alt-rounded'
-import SunMoonIcon from '~icons/material-symbols/brightness-6-outline-rounded'
 import SwatchBookIcon from '~icons/material-symbols/style-outline-rounded'
 import { PaletteIcon, ThemeToggleIcon } from '@/components/icons'
 import { ColorPicker, ColorSwatch } from '@/components/color-picker'
@@ -17,10 +16,18 @@ import {
   SegmentedListSwitchItem,
 } from '@/components/ui/segmented-list'
 import { toastManager } from '@/components/ui/toast'
-import { MONET_SEED_PRESETS } from '@/lib/monet'
+import { DEFAULT_MONET_CONFIG, MONET_SEED_PRESETS } from '@/lib/monet'
 import { useTheme } from '@/lib/theme'
 import type { ThemeMode } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+
+type ContrastValue = '0' | '0.5' | '1'
+
+function toContrastValue(level: number): ContrastValue {
+  if (level >= 0.75) return '1'
+  if (level >= 0.25) return '0.5'
+  return '0'
+}
 
 const PREVIEW_SWATCHES: ReadonlyArray<{
   label: string
@@ -37,13 +44,23 @@ const PREVIEW_SWATCHES: ReadonlyArray<{
 ]
 
 export function AppearanceSection() {
-  const { theme, setTheme, monet, setMonet, resetMonet } = useTheme()
+  const { theme, resolvedTheme, setTheme, monet, setMonet, resetMonet } =
+    useTheme()
   const colorsDisabled = !monet.enabled
+  const isPresetSelected = MONET_SEED_PRESETS.some(
+    (preset) => preset.hex.toLowerCase() === monet.seedColor.toLowerCase(),
+  )
+  const isDefaultMonet =
+    monet.enabled === DEFAULT_MONET_CONFIG.enabled &&
+    monet.seedColor.toLowerCase() ===
+      DEFAULT_MONET_CONFIG.seedColor.toLowerCase() &&
+    toContrastValue(monet.contrastLevel) ===
+      toContrastValue(DEFAULT_MONET_CONFIG.contrastLevel)
 
   const handleReset = () => {
     resetMonet()
     toastManager.add({
-      title: '已恢复默认外观设置',
+      title: '已恢复默认色彩设置',
       type: 'success',
     })
   }
@@ -53,7 +70,7 @@ export function AppearanceSection() {
       <PageSection title="外观">
         <SegmentedList>
           <SegmentedListItem
-            icon={<SunMoonIcon />}
+            icon={<ThemeToggleIcon mode={resolvedTheme} />}
             title="外观模式"
             trailing={
               <ConnectedButtonGroup<ThemeMode>
@@ -87,7 +104,6 @@ export function AppearanceSection() {
           />
 
           <SegmentedListItem
-            className={cn(colorsDisabled && 'opacity-50')}
             icon={<SwatchBookIcon />}
             title="主题色"
             trailing={
@@ -100,6 +116,7 @@ export function AppearanceSection() {
                     label={preset.name}
                     onClick={() => setMonet({ seedColor: preset.hex })}
                     selected={
+                      !colorsDisabled &&
                       monet.seedColor.toLowerCase() === preset.hex.toLowerCase()
                     }
                   />
@@ -108,6 +125,7 @@ export function AppearanceSection() {
                   disabled={colorsDisabled}
                   label="自定义主题色"
                   onValueChange={(hex) => setMonet({ seedColor: hex })}
+                  selected={!colorsDisabled && !isPresetSelected}
                   value={monet.seedColor}
                 />
               </div>
@@ -115,18 +133,17 @@ export function AppearanceSection() {
           />
 
           <SegmentedListItem
-            className={cn(colorsDisabled && 'opacity-50')}
             icon={<ContrastIcon />}
             title="对比度"
             trailing={
-              <ConnectedButtonGroup<string>
+              <ConnectedButtonGroup<ContrastValue>
                 aria-label="对比度"
                 disabled={colorsDisabled}
                 onValueChange={(value) =>
                   setMonet({ contrastLevel: Number(value) })
                 }
                 size="sm"
-                value={String(monet.contrastLevel)}
+                value={toContrastValue(monet.contrastLevel)}
               >
                 <ConnectedButtonGroupItem value="0">
                   标准
@@ -147,12 +164,13 @@ export function AppearanceSection() {
             title="恢复默认"
             trailing={
               <Button
+                disabled={isDefaultMonet}
                 onClick={handleReset}
                 size="sm"
                 type="button"
                 variant="secondary"
               >
-                恢复默认
+                还原
               </Button>
             }
           />

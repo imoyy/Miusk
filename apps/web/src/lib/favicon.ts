@@ -7,7 +7,7 @@ export const CAT_EYES = [
 ] as const
 
 /** 眼睛为镂空。 */
-const CAT_PATH = CAT_BODY + CAT_EYES.join('')
+export const CAT_PATH = CAT_BODY + CAT_EYES.join('')
 
 const STATIC_FAVICON = '/favicon.svg'
 

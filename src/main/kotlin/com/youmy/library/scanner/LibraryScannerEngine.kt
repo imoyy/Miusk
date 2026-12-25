@@ -551,7 +551,8 @@ class LibraryScannerEngine(
             val primaryIdx = lyrics.indexOfFirst { it.isSynced }.takeIf { it >= 0 } ?: 0
             val finalLyrics = lyrics.mapIndexed { idx, lyr -> lyr.copy(isPrimary = idx == primaryIdx) }
 
-            val rawArtistDisplay = tags.artists.joinToString(" / ").trim()
+            // Prefer the credit as tagged ("A feat. B"); artists only lists the individual names.
+            val rawArtistDisplay = (tags.displayArtist ?: tags.artists.joinToString(" / ")).trim()
             val rawAlbumArtistDisplay = tags.albumArtists.joinToString(" / ").trim().takeIf { it.isNotEmpty() }
 
             val splitTrackArtists = ArtistNameSplitter.split(tags.artists, splitConfig)

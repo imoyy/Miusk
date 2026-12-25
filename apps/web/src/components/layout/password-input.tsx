@@ -8,11 +8,17 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group'
+import {
+  Tooltip,
+  TooltipPopup,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 
 type PasswordInputProps = Omit<ComponentProps<typeof InputGroupInput>, 'type'>
 
 export function PasswordInput({ className, ...props }: PasswordInputProps) {
   const [visible, setVisible] = useState(false)
+  const label = visible ? '隐藏密码' : '显示密码'
 
   return (
     <InputGroup>
@@ -22,19 +28,26 @@ export function PasswordInput({ className, ...props }: PasswordInputProps) {
         {...props}
       />
       <InputGroupAddon align="inline-end">
-        <Button
-          aria-label={visible ? '隐藏密码' : '显示密码'}
-          onClick={() => setVisible((prev) => !prev)}
-          size="icon-xs"
-          type="button"
-          variant="ghost"
-        >
-          {visible ? (
-            <EyeOffIcon aria-hidden="true" />
-          ) : (
-            <EyeIcon aria-hidden="true" />
-          )}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={label}
+                onClick={() => setVisible((prev) => !prev)}
+                size="icon-xs"
+                type="button"
+                variant="ghost"
+              />
+            }
+          >
+            {visible ? (
+              <EyeOffIcon aria-hidden="true" />
+            ) : (
+              <EyeIcon aria-hidden="true" />
+            )}
+          </TooltipTrigger>
+          <TooltipPopup>{label}</TooltipPopup>
+        </Tooltip>
       </InputGroupAddon>
     </InputGroup>
   )

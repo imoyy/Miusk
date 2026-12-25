@@ -19,7 +19,11 @@ import {
   SidebarInset,
   SidebarProvider,
 } from '@/components/ui/sidebar'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import {
+  Tooltip,
+  TooltipPopup,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import {
   getCommandPaletteShortcut,
   isSidebarInitiallyOpen,
@@ -44,7 +48,7 @@ export const Route = createFileRoute('/_authenticated')({
     if (!user) {
       throw redirect({
         to: '/login',
-        search: { redirect: location.pathname },
+        search: { redirect: `${location.pathname}${location.searchStr}` },
       })
     }
     return { user }
@@ -84,65 +88,80 @@ function AuthenticatedLayout() {
     setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
   }
 
-  return (
-    <TooltipProvider>
-      <SidebarProvider defaultOpen={isSidebarInitiallyOpen()}>
-        <AppSidebar
-          isLoggingOut={isLoggingOut}
-          onLogout={handleLogout}
-          user={user}
-        />
+  const themeLabel =
+    resolvedTheme === 'dark' ? '切换为浅色外观' : '切换为深色外观'
 
-        <SidebarInset className="min-w-0">
-          <TopBar title={getPageTitle(pathname)}>
-            <Button
-              className="hidden h-8 w-48 justify-between gap-2 text-muted-foreground sm:inline-flex lg:w-56"
-              onClick={() => setCommandOpen(true)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <SearchIcon aria-hidden="true" className="mx-0 size-4 shrink-0" />
-                <span className="truncate">搜索</span>
-              </span>
-              <Kbd>{getCommandPaletteShortcut()}</Kbd>
-            </Button>
-            <Button
-              aria-label="打开命令面板"
-              className="sm:hidden"
-              onClick={() => setCommandOpen(true)}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
+  return (
+    <SidebarProvider defaultOpen={isSidebarInitiallyOpen()}>
+      <AppSidebar
+        isLoggingOut={isLoggingOut}
+        onLogout={handleLogout}
+        user={user}
+      />
+
+      <SidebarInset className="min-w-0">
+        <TopBar title={getPageTitle(pathname)}>
+          <Button
+            className="hidden h-8 w-48 justify-between gap-2 text-muted-foreground sm:inline-flex lg:w-56"
+            onClick={() => setCommandOpen(true)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <SearchIcon aria-hidden="true" className="mx-0 size-4 shrink-0" />
+              <span className="truncate">搜索</span>
+            </span>
+            <Kbd>{getCommandPaletteShortcut()}</Kbd>
+          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label="打开命令面板"
+                  className="sm:hidden"
+                  onClick={() => setCommandOpen(true)}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                />
+              }
             >
               <SearchIcon aria-hidden="true" />
-            </Button>
-            <Button
-              aria-label={resolvedTheme === 'dark' ? '切换为浅色外观' : '切换为深色外观'}
-              onClick={toggleTheme}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
+            </TooltipTrigger>
+            <TooltipPopup>搜索</TooltipPopup>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={themeLabel}
+                  onClick={toggleTheme}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                />
+              }
             >
               <ThemeToggleIcon
                 className="size-5"
                 mode={resolvedTheme === 'dark' ? 'light' : 'dark'}
               />
-            </Button>
-          </TopBar>
+            </TooltipTrigger>
+            <TooltipPopup>{themeLabel}</TooltipPopup>
+          </Tooltip>
+        </TopBar>
 
-          <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
-            <Outlet />
-          </div>
-        </SidebarInset>
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+          <Outlet />
+        </div>
+      </SidebarInset>
 
-        <CommandPalette
-          onOpenChange={setCommandOpen}
-          open={commandOpen}
-          user={user}
-        />
-      </SidebarProvider>
-    </TooltipProvider>
+      <CommandPalette
+        onOpenChange={setCommandOpen}
+        open={commandOpen}
+        user={user}
+      />
+    </SidebarProvider>
   )
 }

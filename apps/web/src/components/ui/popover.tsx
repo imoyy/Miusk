@@ -58,9 +58,9 @@ export function PopoverPopup({
       >
         <PopoverPrimitive.Popup
           className={cn(
-            "relative flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) rounded-[24px] border border-border/70 bg-popover text-popover-foreground shadow-lg/10 outline-none transition-[width,height,scale,opacity] data-starting-style:scale-98 data-starting-style:opacity-0",
+            "relative flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) rounded-[24px] border border-border/70 bg-popover text-popover-foreground shadow-lg/10 outline-none transition-[width,height,scale,opacity] duration-150 ease-out data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none dark:shadow-lg/40",
             tooltipStyle &&
-              "w-fit text-balance rounded-[12px] text-xs shadow-md/10",
+              "w-fit text-balance rounded-[12px] text-xs shadow-md/10 dark:shadow-md/40",
             className,
           )}
           data-slot="popover-popup"

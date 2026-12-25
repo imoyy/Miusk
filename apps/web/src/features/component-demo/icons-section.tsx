@@ -188,7 +188,7 @@ export function IconsDemoSection() {
         />
       </SegmentedList>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {CUSTOM_ICONS.map((item) => {
           const isActive = Boolean(activeMap[item.id])
           return (

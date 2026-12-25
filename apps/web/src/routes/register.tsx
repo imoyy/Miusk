@@ -14,7 +14,7 @@ import { AuthStage } from '@/components/layout/auth-stage'
 import { PasswordInput } from '@/components/layout/password-input'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { formatClientError } from '@/lib/format'
@@ -25,7 +25,6 @@ import {
 } from '@/server/auth.functions'
 
 export const Route = createFileRoute('/register')({
-  head: () => ({ meta: [{ title: '注册 · Miusk' }] }),
   beforeLoad: async () => {
     const user = await getCurrentUserFn().catch(() => null)
     if (user) {
@@ -33,6 +32,17 @@ export const Route = createFileRoute('/register')({
     }
     const authStatus = await getAuthStatusFn()
     return { authStatus }
+  },
+  head: ({ match }) => {
+    const isFirstRun = Boolean(
+      match.context.authStatus?.status &&
+        !match.context.authStatus.status.initialized,
+    )
+    return {
+      meta: [
+        { title: isFirstRun ? '初始化管理员 · Miusk' : '注册 · Miusk' },
+      ],
+    }
   },
   component: RegisterPage,
 })
@@ -47,6 +57,7 @@ function RegisterPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [confirmError, setConfirmError] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isPending, setIsPending] = useState(false)
 
@@ -62,8 +73,9 @@ function RegisterPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setErrorMessage(null)
+    setConfirmError(null)
     if (password !== confirmPassword) {
-      setErrorMessage('两次输入的密码不一致')
+      setConfirmError('两次输入的密码不一致')
       return
     }
     setIsPending(true)
@@ -96,7 +108,7 @@ function RegisterPage() {
           ? '首位创建的账户将拥有系统管理权限，完成后可在后台管理成员或关闭注册。'
           : undefined
       }
-      maxWidth="md"
+      maxWidth="sm"
       title={isFirstRun ? '初始化管理员' : '注册 Miusk'}
     >
       <div className="flex flex-col gap-5">
@@ -121,7 +133,6 @@ function RegisterPage() {
             {errorMessage && (
               <Alert variant="error">
                 <AlertCircleIcon aria-hidden="true" />
-                <AlertTitle>注册失败</AlertTitle>
                 <AlertDescription>{errorMessage}</AlertDescription>
               </Alert>
             )}
@@ -183,27 +194,37 @@ function RegisterPage() {
                   maxLength={72}
                   minLength={8}
                   name="password"
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={(event) => {
+                    setPassword(event.target.value)
+                    if (confirmError) setConfirmError(null)
+                  }}
                   required
                   value={password}
                 />
                 <FieldDescription>8–72 位字符。</FieldDescription>
               </Field>
 
-              <Field>
+              <Field invalid={Boolean(confirmError)}>
                 <FieldLabel htmlFor="register-confirm-password">
                   确认密码
                 </FieldLabel>
                 <PasswordInput
+                  aria-invalid={confirmError ? 'true' : undefined}
                   autoComplete="new-password"
                   id="register-confirm-password"
                   maxLength={72}
                   minLength={8}
                   name="confirmPassword"
-                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  onChange={(event) => {
+                    setConfirmPassword(event.target.value)
+                    if (confirmError) setConfirmError(null)
+                  }}
                   required
                   value={confirmPassword}
                 />
+                {confirmError && (
+                  <FieldError match={true}>{confirmError}</FieldError>
+                )}
               </Field>
 
               <Button className="mt-2 w-full" loading={isPending} type="submit">

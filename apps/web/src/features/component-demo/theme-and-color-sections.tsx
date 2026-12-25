@@ -23,7 +23,7 @@ import type { ThemeMode } from '@/lib/theme'
 type ContrastValue = '0' | '0.5' | '1'
 
 const CHECKERBOARD =
-  'repeating-conic-gradient(#c4c4c4 0% 25%, #ffffff 0% 50%) 50% / 10px 10px'
+  'repeating-conic-gradient(color-mix(in srgb, var(--foreground) 14%, transparent) 0% 25%, transparent 0% 50%) 50% / 10px 10px'
 
 const COLOR_ROLES: ReadonlyArray<{
   label: string
@@ -91,6 +91,9 @@ function toContrastValue(level: number): ContrastValue {
 export function ThemeToolbarSection() {
   const { theme, resolvedTheme, setTheme, monet, setMonet, resetMonet } =
     useTheme()
+  const isPresetSelected = MONET_SEED_PRESETS.some(
+    (preset) => preset.hex.toLowerCase() === monet.seedColor.toLowerCase(),
+  )
 
   const handleReset = () => {
     resetMonet()
@@ -152,6 +155,7 @@ export function ThemeToolbarSection() {
                   label={`选择主题色：${preset.name}`}
                   onClick={() => setMonet({ seedColor: preset.hex })}
                   selected={
+                    monet.enabled &&
                     monet.seedColor.toLowerCase() === preset.hex.toLowerCase()
                   }
                 />
@@ -160,6 +164,7 @@ export function ThemeToolbarSection() {
                 disabled={!monet.enabled}
                 label="自定义主题色"
                 onValueChange={(seedColor) => setMonet({ seedColor })}
+                selected={monet.enabled && !isPresetSelected}
                 value={monet.seedColor}
               />
             </div>
@@ -184,7 +189,7 @@ export function ThemeToolbarSection() {
                 中等
               </ConnectedButtonGroupItem>
               <ConnectedButtonGroupItem disabled={!monet.enabled} value="1">
-                高对比度
+                高
               </ConnectedButtonGroupItem>
             </ConnectedButtonGroup>
           }
@@ -200,11 +205,13 @@ export function ThemeToolbarSection() {
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {COLOR_ROLES.map((role) => (
           <div
-            className={`flex flex-col gap-0.5 rounded-2xl px-3.5 py-2.5 ${role.className}`}
+            className={`flex min-w-0 flex-col gap-0.5 rounded-2xl px-3 py-2.5 ${role.className}`}
             key={role.token}
           >
             <span className="font-medium text-xs">{role.label}</span>
-            <span className="font-mono text-xs opacity-80">{role.token}</span>
+            <span className="truncate font-mono text-[11px] opacity-80">
+              {role.token}
+            </span>
           </div>
         ))}
       </div>
@@ -260,7 +267,7 @@ export function ColorPickerDemoSection() {
         />
 
         <SegmentedListItem
-          description="输出 #rrggbb，适合主题色等不透明场景"
+          description="输出 #rrggbb，用于不透明场景"
           title="基础取色（不透明）"
           trailing={
             <div className="flex items-center gap-2.5">

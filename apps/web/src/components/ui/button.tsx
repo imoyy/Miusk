@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 
 // 圆角写成具体数值（高度的一半）而不是 rounded-full，按下时才能平滑过渡到小圆角。
 export const buttonVariants = cva(
-  "relative inline-flex h-(--button-h) shrink-0 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-[calc(var(--button-h)/2)] border border-transparent px-(--button-px) font-medium text-sm outline-none transition-[border-radius,padding,background-color,color] duration-250 ease-spring active:rounded-(--button-pressed) motion-reduce:transition-colors pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 data-loading:text-transparent [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
+  "relative inline-flex h-(--button-h) shrink-0 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-[calc(var(--button-h)/2)] border border-transparent px-(--button-px) font-medium text-sm outline-none transition-[border-radius,padding,background-color,color] duration-250 ease-spring active:rounded-(--button-pressed) motion-reduce:transition-colors pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 data-loading:text-transparent! [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
   {
     defaultVariants: {
       size: "default",
@@ -43,7 +43,7 @@ export const buttonVariants = cva(
         ghost:
           "text-foreground hover:bg-accent data-pressed:bg-accent *:data-[slot=button-loading-indicator]:text-foreground",
         destructive:
-          "bg-destructive text-white hover:bg-destructive/90 data-pressed:bg-destructive/90 dark:text-background *:data-[slot=button-loading-indicator]:text-white",
+          "bg-destructive text-white hover:bg-destructive/90 data-pressed:bg-destructive/90 dark:text-background *:data-[slot=button-loading-indicator]:text-white dark:*:data-[slot=button-loading-indicator]:text-background",
         "destructive-outline":
           "bg-destructive/10 text-destructive-foreground hover:bg-destructive/18 data-pressed:bg-destructive/18 *:data-[slot=button-loading-indicator]:text-destructive-foreground",
         link: "text-foreground underline-offset-4 hover:underline data-pressed:underline *:data-[slot=button-loading-indicator]:text-foreground",

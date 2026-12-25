@@ -212,7 +212,7 @@ export function SelectDemoSection() {
     >
       <div className="flex flex-col gap-0.5">
         <DemoPanel title="尺寸与分组选项">
-          <div className="grid items-center gap-3 sm:grid-cols-3">
+          <div className="grid items-center gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <Select
               items={SORT_ITEMS}
               onValueChange={(value) => {

@@ -63,8 +63,13 @@ export function ProfileSection({ user }: ProfileSectionProps) {
     setEmailDialogOpen(true)
   }
 
+  const isNameDirty =
+    nameDraft.trim().length > 0 && nameDraft.trim() !== user.displayName
+  const isEmailDirty = emailDraft.trim() !== (user.email ?? '')
+
   const handleSaveName = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!isNameDirty) return
     setNameError(null)
     setNamePending(true)
     try {
@@ -87,6 +92,7 @@ export function ProfileSection({ user }: ProfileSectionProps) {
 
   const handleSaveEmail = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!isEmailDirty) return
     setEmailError(null)
     setEmailPending(true)
     try {
@@ -163,7 +169,7 @@ export function ProfileSection({ user }: ProfileSectionProps) {
               <DialogClose render={<Button type="button" variant="ghost" />}>
                 取消
               </DialogClose>
-              <Button loading={namePending} type="submit">
+              <Button disabled={!isNameDirty} loading={namePending} type="submit">
                 保存
               </Button>
             </DialogFooter>
@@ -202,7 +208,11 @@ export function ProfileSection({ user }: ProfileSectionProps) {
               <DialogClose render={<Button type="button" variant="ghost" />}>
                 取消
               </DialogClose>
-              <Button loading={emailPending} type="submit">
+              <Button
+                disabled={!isEmailDirty}
+                loading={emailPending}
+                type="submit"
+              >
                 保存
               </Button>
             </DialogFooter>

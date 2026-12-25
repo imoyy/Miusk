@@ -45,6 +45,7 @@ export const Route = createFileRoute('/_authenticated/settings')({
       sessions: unwrapResult(sessionsRes, '/settings'),
       subsonicStatus: unwrapResult(subsonicRes, '/settings'),
       apiKeys: unwrapResult(apiKeysRes, '/settings'),
+      loadedAt: Date.now(),
     }
   },
   component: SettingsPage,
@@ -52,7 +53,7 @@ export const Route = createFileRoute('/_authenticated/settings')({
 
 function SettingsPage() {
   const { user } = Route.useRouteContext()
-  const { sessions, subsonicStatus, apiKeys } = Route.useLoaderData()
+  const { sessions, subsonicStatus, apiKeys, loadedAt } = Route.useLoaderData()
   const { tab } = Route.useSearch()
   const router = useRouter()
 
@@ -95,7 +96,11 @@ function SettingsPage() {
       )}
 
       {activeTab === 'client' && (
-        <SubsonicSection apiKeys={apiKeys} subsonicStatus={subsonicStatus} />
+        <SubsonicSection
+          apiKeys={apiKeys}
+          loadedAt={loadedAt}
+          subsonicStatus={subsonicStatus}
+        />
       )}
     </div>
   )

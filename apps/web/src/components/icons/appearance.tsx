@@ -9,7 +9,9 @@ export interface ThemeToggleIconProps extends SVGProps<SVGSVGElement> {
   mode?: 'light' | 'dark'
 }
 
-/** 明暗外观图标：实心核心加光晕/星点，支持太阳与新月间平滑形变。 */
+const SUN_RAY_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const
+
+/** 明暗外观图标：实心核心加短光芒线条，支持太阳与新月间平滑形变。 */
 export function ThemeToggleIcon({
   mode = 'light',
   className,
@@ -38,17 +40,32 @@ export function ThemeToggleIcon({
           />
         </mask>
       </defs>
+      <m.g
+        {...ICON_MOTION}
+        animate={{
+          opacity: isDark ? 0 : 0.55,
+          scale: isDark ? 0.45 : 1,
+          rotate: isDark ? -45 : 0,
+        }}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="2"
+        style={{ transformOrigin: '12px 12px' }}
+      >
+        {SUN_RAY_ANGLES.map((angle) => (
+          <line
+            key={angle}
+            transform={`rotate(${angle} 12 12)`}
+            x1="12"
+            x2="12"
+            y1="2.2"
+            y2="4.2"
+          />
+        ))}
+      </m.g>
       <m.circle
         {...ICON_MOTION}
-        animate={{ opacity: isDark ? 0 : 0.28, scale: isDark ? 0.7 : 1 }}
-        cx="12"
-        cy="12"
-        fill="currentColor"
-        r="9"
-      />
-      <m.circle
-        {...ICON_MOTION}
-        animate={{ scale: isDark ? 1.06 : 0.7 }}
+        animate={{ scale: isDark ? 1.06 : 0.68 }}
         cx="12"
         cy="12"
         fill="currentColor"

@@ -521,6 +521,24 @@ class LibraryRoutesTest {
     }
 
     @Test
+    fun `track keeps the tagged artist credit while linking individual artists`() = withLibrary {
+        fun frame(id: String, text: String): ByteArray {
+            val payload = byteArrayOf(3) + text.toByteArray(Charsets.UTF_8)
+            return id.toByteArray() + byteArrayOf(0, 0, 0, payload.size.toByte(), 0, 0) + payload
+        }
+        val frames = frame("TIT2", "Duet") + frame("TPE1", "Alpha feat. Beta") + frame("TXXX", "ARTISTS\u0000Alpha\u0000Beta")
+        val header = "ID3".toByteArray() + byteArrayOf(4, 0, 0, 0, 0, 0, frames.size.toByte())
+        Files.write(music.resolve("duet.mp3"), header + frames)
+
+        scan()
+
+        val track = get<TrackPageResponse>("tracks").items.single { it.title == "Duet" }
+        assertEquals("Alpha feat. Beta", track.displayArtist)
+        val credits = get<TrackDetailResponse>("tracks/${track.id}").credits
+        assertEquals(listOf("Alpha", "Beta"), credits.map { it.name })
+    }
+
+    @Test
     fun `search escapes LIKE wildcards and supports multi-token cross-field queries`() = withLibrary {
         scan()
         assertTrue(get<SearchResponse>("search?q=%25").tracks.isEmpty())

@@ -104,7 +104,6 @@ function LoginPage() {
         {errorMessage && (
           <Alert variant="error">
             <AlertCircleIcon aria-hidden="true" />
-            <AlertTitle>登录失败</AlertTitle>
             <AlertDescription>{errorMessage}</AlertDescription>
           </Alert>
         )}
@@ -140,7 +139,9 @@ function LoginPage() {
           </Button>
         </Form>
 
-        {authStatus.status?.registrationEnabled && (
+        {authStatus.status &&
+          (!authStatus.status.initialized ||
+            authStatus.status.registrationEnabled) && (
           <p className="text-muted-foreground text-sm">
             {authStatus.status.initialized ? '没有账户？' : '首次使用？'}
             <Link
