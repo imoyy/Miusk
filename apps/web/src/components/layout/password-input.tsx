@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { EyeIcon, EyeOffIcon } from 'lucide-react'
+import EyeIcon from '~icons/material-symbols/visibility-outline-rounded'
+import EyeOffIcon from '~icons/material-symbols/visibility-off-outline-rounded'
 import type { ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import {

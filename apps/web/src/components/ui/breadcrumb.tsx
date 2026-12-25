@@ -2,7 +2,8 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { ChevronRight, MoreHorizontal } from "lucide-react";
+import ChevronRight from "~icons/material-symbols/chevron-right-rounded";
+import MoreHorizontal from "~icons/material-symbols/more-horiz";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 

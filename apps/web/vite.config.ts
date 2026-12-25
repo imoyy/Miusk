@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import { devtools } from '@tanstack/devtools-vite'
+import Icons from 'unplugin-icons/vite'
 
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 
@@ -11,7 +12,13 @@ const config = defineConfig({
   ssr: {
     noExternal: ['@material/material-color-utilities'],
   },
-  plugins: [devtools(), tailwindcss(), tanstackStart(), viteReact()],
+  plugins: [
+    devtools(),
+    tailwindcss(),
+    Icons({ compiler: 'jsx', jsx: 'react' }),
+    tanstackStart(),
+    viteReact(),
+  ],
 })
 
 export default config

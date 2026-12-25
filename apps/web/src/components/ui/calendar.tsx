@@ -1,11 +1,9 @@
 "use client";
 
 import { type DateLib, DayPicker } from "@daypicker/react";
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ChevronsUpDownIcon,
-} from "lucide-react";
+import ChevronLeftIcon from "~icons/material-symbols/chevron-left-rounded";
+import ChevronRightIcon from "~icons/material-symbols/chevron-right-rounded";
+import ChevronsUpDownIcon from "~icons/material-symbols/unfold-more-rounded";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 

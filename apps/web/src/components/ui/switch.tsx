@@ -1,7 +1,8 @@
 "use client";
 
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
-import { CheckIcon, XIcon } from "lucide-react";
+import CheckIcon from "~icons/material-symbols/check-rounded";
+import XIcon from "~icons/material-symbols/close-rounded";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
@@ -25,12 +26,10 @@ export function Switch({
         <CheckIcon
           aria-hidden="true"
           className="absolute size-4 text-primary opacity-0 transition-opacity group-data-checked/switch:opacity-100"
-          strokeWidth={2.5}
         />
         <XIcon
           aria-hidden="true"
           className="absolute size-4 text-card opacity-100 transition-opacity group-data-checked/switch:opacity-0"
-          strokeWidth={2.5}
         />
       </SwitchPrimitive.Thumb>
     </SwitchPrimitive.Root>
