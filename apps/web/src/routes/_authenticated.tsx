@@ -33,6 +33,7 @@ import { getCurrentUserFn, logoutFn } from '@/server/auth.functions'
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard': '概览',
+  '/libraries': '曲库管理',
   '/settings': '设置',
   '/admin/users': '用户管理',
   '/admin/audit': '审计日志',

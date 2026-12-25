@@ -9,6 +9,7 @@ import type { ComponentType, SVGProps } from 'react'
 import {
   AuditLogIcon,
   DashboardIcon,
+  MusicLibraryIcon,
   PaletteIcon,
   ThemeToggleIcon,
   UsersIcon,
@@ -65,6 +66,9 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const router = useRouter()
   const { setTheme } = useTheme()
+  const canManageLibraries =
+    hasPermission(user, 'LIBRARY_SCAN') || hasPermission(user, 'SYSTEM_ADMIN')
+  const canScan = hasPermission(user, 'LIBRARY_SCAN')
   const canManageUsers =
     hasRole(user, 'ADMIN') && hasPermission(user, 'USERS_MANAGE')
 
@@ -94,6 +98,38 @@ export function CommandPalette({
         },
       },
     ]
+
+    if (canManageLibraries) {
+      navigationItems.push({
+        id: 'nav-libraries',
+        label: '曲库管理',
+        keywords: 'library libraries music 曲库 目录 音乐库',
+        icon: MusicLibraryIcon,
+        onSelect: () => {
+          void router.navigate({ to: '/libraries', search: { tab: 'sources' } })
+        },
+      })
+      if (canScan) {
+        navigationItems.push({
+          id: 'nav-library-scans',
+          label: '扫描记录',
+          keywords: 'scan jobs history 扫描 任务 记录 日志',
+          icon: MusicLibraryIcon,
+          onSelect: () => {
+            void router.navigate({ to: '/libraries', search: { tab: 'scans' } })
+          },
+        })
+      }
+      navigationItems.push({
+        id: 'nav-library-rules',
+        label: canScan ? '扫描规则与索引' : '索引维护',
+        keywords: 'rules artist split search index 拆分 白名单 分隔符 索引',
+        icon: MusicLibraryIcon,
+        onSelect: () => {
+          void router.navigate({ to: '/libraries', search: { tab: 'rules' } })
+        },
+      })
+    }
 
     if (canManageUsers) {
       navigationItems.push(
@@ -178,7 +214,7 @@ export function CommandPalette({
       { value: '设置', items: settingsItems },
       { value: '外观', items: themeItems },
     ]
-  }, [canManageUsers, router, setTheme])
+  }, [canManageLibraries, canScan, canManageUsers, router, setTheme])
 
   const handleSelect = (item: CommandEntry) => {
     onOpenChange(false)

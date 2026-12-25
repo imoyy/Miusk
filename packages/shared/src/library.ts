@@ -385,3 +385,24 @@ const SCAN_PHASE_LABELS: Record<ScanPhase, string> = {
 export function formatScanPhase(phase: ScanPhase): string {
   return SCAN_PHASE_LABELS[phase] ?? phase
 }
+
+const SCAN_TYPE_LABELS: Record<ScanType, string> = {
+  INCREMENTAL: '增量扫描',
+  FULL: '全量扫描',
+  TARGET_PATH: '指定路径',
+}
+
+export function formatScanType(scanType: ScanType): string {
+  return SCAN_TYPE_LABELS[scanType] ?? scanType
+}
+
+const LIBRARY_SOURCE_TYPE_LABELS: Record<LibrarySourceType, string> = {
+  LOCAL_FS: '本地目录',
+  PLUGIN_WEBDAV: 'WebDAV',
+  PLUGIN_RSS: 'RSS 订阅',
+  PLUGIN_REMOTE: '远程源',
+}
+
+export function formatLibrarySourceType(sourceType: LibrarySourceType): string {
+  return LIBRARY_SOURCE_TYPE_LABELS[sourceType] ?? sourceType
+}

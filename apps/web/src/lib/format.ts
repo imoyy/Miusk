@@ -125,3 +125,58 @@ export function formatClientError(error: unknown, fallback: string): string {
   }
   return message.includes('\n') ? fallback : message
 }
+
+export function formatTrackDuration(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return '—'
+  const totalSeconds = Math.floor(ms / 1000)
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+  }
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+export function formatTotalDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '0 分钟'
+  const totalMinutes = Math.floor(ms / 60_000)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours > 0) {
+    return minutes > 0 ? `${hours} 小时 ${minutes} 分钟` : `${hours} 小时`
+  }
+  return `${totalMinutes} 分钟`
+}
+
+export function formatElapsedDuration(
+  startedAt: number | null | undefined,
+  finishedAt: number | null | undefined,
+): string {
+  if (startedAt == null || !Number.isFinite(startedAt)) return '—'
+  if (finishedAt == null || !Number.isFinite(finishedAt)) return '进行中'
+  const elapsedMs = finishedAt - startedAt
+  if (elapsedMs < 0) return '—'
+  if (elapsedMs < 1000) return '< 1 秒'
+  const totalSeconds = Math.floor(elapsedMs / 1000)
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  if (minutes > 0) {
+    return seconds > 0 ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分`
+  }
+  return `${seconds} 秒`
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unitIndex = 0
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024
+    unitIndex += 1
+  }
+  return unitIndex === 0
+    ? `${Math.round(value)} B`
+    : `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unitIndex]}`
+}

@@ -6,6 +6,7 @@ import LogOutIcon from '~icons/material-symbols/logout-rounded'
 import {
   AuditLogIcon,
   DashboardIcon,
+  MusicLibraryIcon,
   SettingsIcon,
   UsersIcon,
 } from '@/components/icons'
@@ -48,10 +49,13 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
   const { state, isMobile, setOpenMobile } = useSidebar()
   const isCollapsedRail = state === 'collapsed' && !isMobile
   const isDashboardActive = pathname === '/dashboard'
+  const isLibrariesActive = pathname.startsWith('/libraries')
   const isSettingsActive = pathname.startsWith('/settings')
   const isUsersActive = pathname.startsWith('/admin/users')
   const isAuditActive = pathname.startsWith('/admin/audit')
 
+  const canManageLibraries =
+    hasPermission(user, 'LIBRARY_SCAN') || hasPermission(user, 'SYSTEM_ADMIN')
   const canManageUsers =
     hasRole(user, 'ADMIN') && hasPermission(user, 'USERS_MANAGE')
 
@@ -86,6 +90,18 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                   <span>概览</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              {canManageLibraries && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={isLibrariesActive}
+                    render={<Link onClick={closeMobile} to="/libraries" />}
+                    tooltip="曲库管理"
+                  >
+                    <MusicLibraryIcon active={isLibrariesActive} />
+                    <span>曲库管理</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
               <SidebarMenuItem>
                 <SidebarMenuButton
                   isActive={isSettingsActive}

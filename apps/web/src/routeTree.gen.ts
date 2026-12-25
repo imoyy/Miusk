@@ -16,9 +16,12 @@ import { Route as ForbiddenRouteImport } from './routes/forbidden'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedLibrariesRouteImport } from './routes/_authenticated/libraries'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedAdminAuditRouteImport } from './routes/_authenticated/admin.audit'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin.users'
+import { Route as ApiArtworksIdRouteImport } from './routes/api/artworks.$id'
+import { Route as ApiScansEventsRouteImport } from './routes/api/scans.events'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -54,6 +57,11 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedLibrariesRoute = AuthenticatedLibrariesRouteImport.update({
+  id: '/libraries',
+  path: '/libraries',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -69,6 +77,16 @@ const AuthenticatedAdminUsersRoute = AuthenticatedAdminUsersRouteImport.update({
   path: '/admin/users',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const ApiArtworksIdRoute = ApiArtworksIdRouteImport.update({
+  id: '/api/artworks/$id',
+  path: '/api/artworks/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiScansEventsRoute = ApiScansEventsRouteImport.update({
+  id: '/api/scans/events',
+  path: '/api/scans/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -77,9 +95,12 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/libraries': typeof AuthenticatedLibrariesRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/api/artworks/$id': typeof ApiArtworksIdRoute
+  '/api/scans/events': typeof ApiScansEventsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -88,9 +109,12 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/libraries': typeof AuthenticatedLibrariesRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/api/artworks/$id': typeof ApiArtworksIdRoute
+  '/api/scans/events': typeof ApiScansEventsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -101,9 +125,12 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/libraries': typeof AuthenticatedLibrariesRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/api/artworks/$id': typeof ApiArtworksIdRoute
+  '/api/scans/events': typeof ApiScansEventsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -114,9 +141,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/dashboard'
+    | '/libraries'
     | '/settings'
     | '/admin/audit'
     | '/admin/users'
+    | '/api/artworks/$id'
+    | '/api/scans/events'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -125,9 +155,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/dashboard'
+    | '/libraries'
     | '/settings'
     | '/admin/audit'
     | '/admin/users'
+    | '/api/artworks/$id'
+    | '/api/scans/events'
   id:
     | '__root__'
     | '/'
@@ -137,9 +170,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/_authenticated/dashboard'
+    | '/_authenticated/libraries'
     | '/_authenticated/settings'
     | '/_authenticated/admin/audit'
     | '/_authenticated/admin/users'
+    | '/api/artworks/$id'
+    | '/api/scans/events'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -149,6 +185,8 @@ export interface RootRouteChildren {
   ForbiddenRoute: typeof ForbiddenRoute
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
+  ApiArtworksIdRoute: typeof ApiArtworksIdRoute
+  ApiScansEventsRoute: typeof ApiScansEventsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -202,6 +240,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/libraries': {
+      id: '/_authenticated/libraries'
+      path: '/libraries'
+      fullPath: '/libraries'
+      preLoaderRoute: typeof AuthenticatedLibrariesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/settings': {
       id: '/_authenticated/settings'
       path: '/settings'
@@ -223,11 +268,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminUsersRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/api/artworks/$id': {
+      id: '/api/artworks/$id'
+      path: '/api/artworks/$id'
+      fullPath: '/api/artworks/$id'
+      preLoaderRoute: typeof ApiArtworksIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/scans/events': {
+      id: '/api/scans/events'
+      path: '/api/scans/events'
+      fullPath: '/api/scans/events'
+      preLoaderRoute: typeof ApiScansEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 interface AuthenticatedRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedLibrariesRoute: typeof AuthenticatedLibrariesRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedAdminAuditRoute: typeof AuthenticatedAdminAuditRoute
   AuthenticatedAdminUsersRoute: typeof AuthenticatedAdminUsersRoute
@@ -235,6 +295,7 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedLibrariesRoute: AuthenticatedLibrariesRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedAdminAuditRoute: AuthenticatedAdminAuditRoute,
   AuthenticatedAdminUsersRoute: AuthenticatedAdminUsersRoute,
@@ -251,6 +312,8 @@ const rootRouteChildren: RootRouteChildren = {
   ForbiddenRoute: ForbiddenRoute,
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
+  ApiArtworksIdRoute: ApiArtworksIdRoute,
+  ApiScansEventsRoute: ApiScansEventsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

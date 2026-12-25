@@ -37,7 +37,7 @@ export interface KtorFetchOptions {
   timeoutMs?: number
 }
 
-function resolveForwardHeaders(): Record<string, string> {
+export function resolveForwardHeaders(): Record<string, string> {
   const forwarded: Record<string, string> = {}
   try {
     const userAgent = getRequestHeader('user-agent')?.trim()
