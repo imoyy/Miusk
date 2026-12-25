@@ -90,6 +90,7 @@ import {
   formatRoleLabel,
   getUserInitials,
 } from '@/lib/format'
+import { unwrapResult } from '@/lib/loader-result'
 import { cn } from '@/lib/utils'
 import {
   adminCreateUserFn,
@@ -117,20 +118,7 @@ export const Route = createFileRoute('/_authenticated/admin/users')({
     }
   },
   loader: async () => {
-    const result = await listAdminUsersFn()
-    if (!result.ok) {
-      if (result.status === 401) {
-        throw redirect({
-          to: '/login',
-          search: { redirect: '/admin/users' },
-        })
-      }
-      if (result.status === 403) {
-        throw redirect({ to: '/forbidden' })
-      }
-      throw new Error(result.error.message)
-    }
-    return { users: result.users }
+    return { users: unwrapResult(await listAdminUsersFn(), '/admin/users') }
   },
   component: AdminUsersPage,
 })
@@ -460,10 +448,10 @@ function AdminUsersPage() {
             <TableHeader>
               <TableRow className="border-0">
                 <TableHead>用户</TableHead>
-                <TableHead className="hidden md:table-cell">邮箱</TableHead>
-                <TableHead>角色</TableHead>
+                <TableHead className="hidden lg:table-cell">邮箱</TableHead>
+                <TableHead className="hidden sm:table-cell">角色</TableHead>
                 <TableHead>状态</TableHead>
-                <TableHead className="hidden lg:table-cell">最近登录</TableHead>
+                <TableHead className="hidden xl:table-cell">最近登录</TableHead>
                 <TableHead className="text-end">操作</TableHead>
               </TableRow>
             </TableHeader>
@@ -478,8 +466,11 @@ function AdminUsersPage() {
                             {getUserInitials(item.displayName, item.username)}
                           </AvatarFallback>
                         </Avatar>
-                        <div className="flex min-w-0 flex-col leading-tight">
-                          <span className="truncate font-medium text-sm">
+                        <div className="flex min-w-0 max-w-28 flex-col leading-tight sm:max-w-40 xl:max-w-48">
+                          <span
+                            className="truncate font-medium text-sm"
+                            title={item.displayName}
+                          >
                             {item.displayName}
                           </span>
                           <span className="truncate text-muted-foreground text-xs">
@@ -489,10 +480,15 @@ function AdminUsersPage() {
                       </div>
                     </TableRowAction>
                   </TableCell>
-                  <TableCell className="hidden text-muted-foreground text-sm md:table-cell">
-                    {item.email ?? '—'}
+                  <TableCell className="hidden text-muted-foreground text-sm lg:table-cell">
+                    <span
+                      className="block max-w-48 truncate leading-normal xl:max-w-64"
+                      title={item.email ?? undefined}
+                    >
+                      {item.email ?? '—'}
+                    </span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <Badge
                       variant={item.role === 'ADMIN' ? 'info' : 'secondary'}
                     >
@@ -519,7 +515,7 @@ function AdminUsersPage() {
                       </span>
                     </span>
                   </TableCell>
-                  <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums lg:table-cell">
+                  <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums xl:table-cell">
                     {formatDateTime(item.lastLoginAt, '从未登录')}
                   </TableCell>
                   <TableCell className="text-end">

@@ -25,8 +25,9 @@ import {
 } from '@/server/auth.functions'
 
 export const Route = createFileRoute('/register')({
+  head: () => ({ meta: [{ title: '注册 · Miusk' }] }),
   beforeLoad: async () => {
-    const user = await getCurrentUserFn()
+    const user = await getCurrentUserFn().catch(() => null)
     if (user) {
       throw redirect({ to: '/dashboard' })
     }
@@ -212,15 +213,17 @@ function RegisterPage() {
           </>
         )}
 
-        <p className="text-muted-foreground text-sm">
-          已有账户？
-          <Link
-            className="ms-1 font-medium text-foreground underline-offset-4 hover:underline"
-            to="/login"
-          >
-            返回登录
-          </Link>
-        </p>
+        {!isFirstRun && (
+          <p className="text-muted-foreground text-sm">
+            已有账户？
+            <Link
+              className="ms-1 font-medium text-foreground underline-offset-4 hover:underline"
+              to="/login"
+            >
+              返回登录
+            </Link>
+          </p>
+        )}
       </div>
     </AuthStage>
   )

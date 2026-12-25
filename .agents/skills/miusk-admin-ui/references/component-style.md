@@ -37,6 +37,8 @@
 | 弹出菜单与层叠子菜单 | `Menu`、`MenuSub`（`ui/menu`） | |
 | 短暂的结果反馈 | `toastManager.add`（`ui/toast`），`type` 决定图标与颜色 | 自写浮层，或给整条提示铺状态色 |
 | 可撤销的轻量操作 | `useUndoableAction`（`hooks/use-undoable-action`） | 弹出确认框或已提交后仍显示“撤销” |
+| 品牌图形 | `Logo`（`components/layout/logo`） | 图标库里的音符 |
+| 404、加载失败、加载中 | `route-fallbacks`（`components/layout/route-fallbacks`），已在路由中默认启用 | 各页面自写报错文字 |
 | 认证与阻断页分屏 | `AuthStage`（`components/layout/auth-stage`） | 居中小卡片 |
 
 - `ui/` 与 `layout/` 均位于 `apps/web/src/components/`，`hooks/` 位于 `apps/web/src/hooks/`。
@@ -91,6 +93,7 @@
 
 - 行与行间距 2px，首末行大外角、内角 4px，规则同分段列表。圆角加在行首和行尾单元格上，保留语义化的 `<table>`。
 - 比设置列表紧凑，行高 44–52px。表头不加底色，文字小而浅。
+- 用户名、邮箱等长度不定的内容要限宽截断，并用 `title` 提供全文。窄屏先隐藏次要列，不出现横向滚动。
 - 点整行执行最常用的动作（编辑用户、查看详情），其余动作放进行尾“…”菜单。不另设“查看”按钮。
 - 行内仍须有可用键盘聚焦的入口（例如把主列文字做成按钮），不能只在 `<tr>` 上绑定点击。点菜单不触发整行动作。
 

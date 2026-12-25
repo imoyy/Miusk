@@ -219,16 +219,17 @@ export function formatAuthError(error: ApiErrorResponse): string {
   return ERROR_CODE_MESSAGES[error.code] ?? error.message
 }
 
+// 只描述事件本身，成功与否由 AuditLogResponse.success 单独展示。
 const AUDIT_EVENT_LABELS: Record<string, string> = {
   REGISTER: '用户注册',
-  LOGIN_SUCCESS: '登录成功',
-  LOGIN_FAILED: '登录失败',
+  LOGIN_SUCCESS: '登录',
+  LOGIN_FAILED: '登录',
   TOKEN_REFRESHED: '令牌刷新',
   TOKEN_REUSE_DETECTED: '检测到令牌重放',
   LOGOUT: '主动登出',
   PROFILE_UPDATED: '资料更新',
   PASSWORD_CHANGED: '修改密码',
-  PASSWORD_CHANGE_FAILED: '修改密码失败',
+  PASSWORD_CHANGE_FAILED: '修改密码',
   SESSION_REVOKED: '吊销会话',
   SESSIONS_REVOKED_OTHERS: '踢出其他设备',
   ADMIN_USER_CREATED: '管理员创建用户',

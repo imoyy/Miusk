@@ -6,6 +6,7 @@ import {
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
+import { FullPageError, NotFoundPage } from '@/components/layout/route-fallbacks'
 import { AnchoredToastProvider, ToastProvider } from '@/components/ui/toast'
 import { THEME_INIT_SCRIPT, ThemeProvider } from '@/lib/theme'
 import TanStackQueryDevtools from '../integrations/tanstack-query/devtools'
@@ -20,7 +21,7 @@ interface MyRouterContext {
 }
 
 export const Route = createRootRouteWithContext<MyRouterContext>()({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       {
         charSet: 'utf-8',
@@ -30,13 +31,27 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         content: 'width=device-width, initial-scale=1',
       },
       {
-        title: 'Miusk 控制台',
+        title: matches.some(
+          (match) => match._notFound || match.status === 'notFound',
+        )
+          ? '页面不存在 · Miusk'
+          : 'Miusk',
       },
     ],
     links: [
       {
         rel: 'icon',
-        href: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E',
+        href: '/favicon.ico',
+        sizes: '32x32',
+      },
+      {
+        rel: 'icon',
+        type: 'image/svg+xml',
+        href: '/favicon.svg',
+      },
+      {
+        rel: 'apple-touch-icon',
+        href: '/apple-touch-icon.png',
       },
       {
         rel: 'stylesheet',
@@ -45,6 +60,8 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     ],
   }),
   shellComponent: RootDocument,
+  notFoundComponent: NotFoundPage,
+  errorComponent: FullPageError,
 })
 
 function RootDocument({ children }: { children: ReactNode }) {

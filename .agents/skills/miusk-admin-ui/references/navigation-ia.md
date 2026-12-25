@@ -17,7 +17,7 @@
 
 ## 页面标题
 
-页面名在内容区只出现一次，位于 `TopBar`（`components/layout/top-bar`），也是该页唯一的 `h1`。后台页面的标题在 `routes/_authenticated.tsx` 的 `PAGE_TITLES` 中登记。组件展示页等带侧边栏的独立页面同样使用 `TopBar`，不另写顶栏。
+页面名在内容区只出现一次，位于 `TopBar`（`components/layout/top-bar`），也是该页唯一的 `h1`。后台页面的标题在 `routes/_authenticated.tsx` 的 `PAGE_TITLES` 中登记，浏览器标签页标题（如“设置 · Miusk”）由它自动生成。其他页面在路由的 `head` 中按同样格式填写。组件展示页等带侧边栏的独立页面同样使用 `TopBar`，不另写顶栏。
 
 - 一级页面不使用面包屑，正文开头也不再放大标题。直接从筛选栏、标签页或内容开始。
 - 侧边栏分组名（如“访问与安全”）不是页面，不得当作上一级显示。设置页的标签页同理，不写进标题。

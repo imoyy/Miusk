@@ -47,8 +47,10 @@ export const Route = createFileRoute('/login')({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
     redirect: sanitizeRedirect(search.redirect),
   }),
+  head: () => ({ meta: [{ title: '登录 · Miusk' }] }),
   beforeLoad: async ({ search }) => {
-    const user = await getCurrentUserFn()
+    // 后端不可用时仍显示登录页，由页面内的提示说明原因。
+    const user = await getCurrentUserFn().catch(() => null)
     if (user) {
       throw redirect({ to: search.redirect ?? '/dashboard' })
     }
@@ -140,12 +142,12 @@ function LoginPage() {
 
         {authStatus.status?.registrationEnabled && (
           <p className="text-muted-foreground text-sm">
-            没有账户？
+            {authStatus.status.initialized ? '没有账户？' : '首次使用？'}
             <Link
               className="ms-1 font-medium text-foreground underline-offset-4 hover:underline"
               to="/register"
             >
-              {authStatus.status.initialized ? '注册' : '初始化管理员'}
+              {authStatus.status.initialized ? '注册' : '创建管理员账户'}
             </Link>
           </p>
         )}

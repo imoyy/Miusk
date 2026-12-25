@@ -47,17 +47,18 @@ apps/web/
 ├── package.json                 # @miusk/web
 ├── tsconfig.json                # strict + verbatimModuleSyntax + noUnusedLocals
 ├── vite.config.ts               # devtools + tailwindcss + tanstackStart + react
+├── public/                      # 网站图标，更换方法见 README.md
 └── src/
-    ├── router.tsx               # TanStack Router + SSR Query 集成
+    ├── router.tsx               # TanStack Router + SSR Query 集成，默认的报错 / 404 / 加载页
     ├── styles.css               # Tailwind v4 + @coss/style 语义变量 + 字体导入
     ├── routeTree.gen.ts         # 自动生成的路由树（勿手改）
     ├── components/
     │   ├── color-picker.tsx     # 自维护取色器（ColorPicker / ColorSwatch）
     │   ├── ui/                  # 基础组件（coss 与自维护，清单见 component-style.md）
-    │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / top-bar / page-section / auth-stage 等）
+    │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / top-bar / page-section / auth-stage / logo / route-fallbacks 等）
     │   └── settings/            # 设置页分区组件（appearance / profile / password / sessions / subsonic）
     ├── hooks/                   # @coss 相关 hooks
-    ├── lib/                     # utils / format / monet / color / theme 等工具
+    ├── lib/                     # utils / format / monet / color / theme / loader-result / request-env 等工具
     ├── integrations/            # TanStack Query 集成
     ├── server/
     │   ├── ktor-client.ts       # Ktor REST 请求封装与 KtorApiError
@@ -86,7 +87,8 @@ apps/web/
 2. **双 Cookie 会话与局域网 HTTP 兼容**：
    - `miusk_token`（短效 Access Token）+ `miusk_refresh_token`（轮换 Refresh Token）均为 HttpOnly Cookie。
    - `shouldUseSecureCookie()` 优先读取 `MIUSK_COOKIE_SECURE`（`true` / `false`），默认按 `X-Forwarded-Proto` 或请求协议自动判定，**不要写死 `NODE_ENV === 'production'`**，否则自托管局域网 HTTP 部署会导致 Cookie 被浏览器拒收。
-   - 所有受保护 Server Function 统一走 `authenticatedKtorFetch`，遇 401 时自动调用 Ktor `/api/v1/auth/refresh` 轮换双 Cookie 并重试一次；失败则清空 Cookie。
+   - 所有受保护 Server Function 统一走 `authenticatedKtorFetch`，遇 401 时自动调用 Ktor `/api/v1/auth/refresh` 轮换双 Cookie 并重试一次；仅当刷新令牌被明确拒绝时清空 Cookie；后端不可用时抛出 503，不当作退出登录。
+   - 路由 loader 用 `unwrapResult`（`lib/loader-result.ts`）取数据，失败交给错误页，**不要用 0 或空数组代替**。
    - 后端地址通过 `MIUSK_API_URL` 配置（默认 `http://127.0.0.1:8080`）。
 3. **模块组织与流式边界**：
    - 新增曲库、扫描、刮削、歌单、插件、播放器等业务模块优先按域聚拢在 `src/features/<domain>/`，`routes/` 保持薄壳。

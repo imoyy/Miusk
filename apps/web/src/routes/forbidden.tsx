@@ -3,6 +3,7 @@ import { AuthStage } from '@/components/layout/auth-stage'
 import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/forbidden')({
+  head: () => ({ meta: [{ title: '无权访问 · Miusk' }] }),
   component: ForbiddenPage,
 })
 

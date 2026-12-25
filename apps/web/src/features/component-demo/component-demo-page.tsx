@@ -11,7 +11,6 @@ import ListIcon from '~icons/material-symbols/format-list-bulleted-rounded'
 import MenuIcon from '~icons/material-symbols/menu-rounded'
 import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded'
 import MousePointerClickIcon from '~icons/material-symbols/ads-click-rounded'
-import MusicIcon from '~icons/material-symbols/music-note-rounded'
 import PaletteIcon from '~icons/material-symbols/palette-outline-rounded'
 import PipetteIcon from '~icons/material-symbols/colorize-rounded'
 import Rows3Icon from '~icons/material-symbols/view-agenda-outline-rounded'
@@ -19,6 +18,7 @@ import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
 import Table2Icon from '~icons/material-symbols/table-rows-outline-rounded'
 import TextFieldsIcon from '~icons/material-symbols/text-fields-rounded'
 import ToggleRightIcon from '~icons/material-symbols/toggle-on-outline-rounded'
+import { Logo } from '@/components/layout/logo'
 import { TopBar } from '@/components/layout/top-bar'
 import { Button } from '@/components/ui/button'
 import {
@@ -179,10 +179,7 @@ function ComponentDemoShell() {
         <SidebarHeader className="h-16 flex-row items-center overflow-hidden">
           <SidebarTrigger className="max-md:hidden" />
           <div className="flex min-w-0 items-center gap-2 px-1 font-heading font-semibold text-foreground text-sm group-data-[collapsible=icon]:hidden">
-            <MusicIcon
-              aria-hidden="true"
-              className="size-4 shrink-0 text-primary"
-            />
+            <Logo className="size-4.5" />
             <span className="truncate">Miusk</span>
           </div>
         </SidebarHeader>

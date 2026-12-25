@@ -64,7 +64,8 @@ export function SegmentedListItem({
     <li data-slot="segmented-list-item">
       <div className={cn(rowClassName, "flex-wrap sm:flex-nowrap", className)}>
         <RowIcon icon={icon} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {/* 窄屏下保留最小宽度，放不下时右侧控件换到下一行，而不是把标题挤成竖排 */}
+        <div className="flex min-w-24 flex-1 flex-col gap-0.5 sm:min-w-0">
           <span className={titleClassName}>{title}</span>
           {description && (
             <span className={descriptionClassName}>{description}</span>

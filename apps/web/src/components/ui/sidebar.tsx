@@ -297,7 +297,8 @@ export function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>): React.ReactElement {
-  const { state, toggleSidebar } = useSidebar();
+  const { isMobile, open, openMobile, toggleSidebar } = useSidebar();
+  const isOpen = isMobile ? openMobile : open;
 
   return (
     <Button
@@ -313,7 +314,7 @@ export function SidebarTrigger({
       variant="ghost"
       {...props}
     >
-      {state === "expanded" ? (
+      {isOpen ? (
         <LeftPanelCloseIcon aria-hidden="true" />
       ) : (
         <LeftPanelOpenIcon aria-hidden="true" />
@@ -331,7 +332,7 @@ export function SidebarRail({
 
   return (
     <button
-      aria-label="Toggle Sidebar"
+      aria-label="切换侧边栏"
       className={cn(
         "absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
@@ -345,7 +346,7 @@ export function SidebarRail({
       data-slot="sidebar-rail"
       onClick={toggleSidebar}
       tabIndex={-1}
-      title="Toggle Sidebar"
+      title="切换侧边栏"
       type="button"
       {...props}
     />

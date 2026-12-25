@@ -46,7 +46,8 @@ import {
   TableRow,
   TableRowAction,
 } from '@/components/ui/table'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, formatShortDateTime } from '@/lib/format'
+import { unwrapResult } from '@/lib/loader-result'
 import { cn } from '@/lib/utils'
 import { listAuditLogsFn } from '@/server/auth.functions'
 
@@ -62,23 +63,21 @@ export const Route = createFileRoute('/_authenticated/admin/audit')({
     }
   },
   loader: async () => {
-    const result = await listAuditLogsFn()
-    if (!result.ok) {
-      if (result.status === 401) {
-        throw redirect({
-          to: '/login',
-          search: { redirect: '/admin/audit' },
-        })
-      }
-      if (result.status === 403) {
-        throw redirect({ to: '/forbidden' })
-      }
-      throw new Error(result.error.message)
-    }
-    return { logs: result.data }
+    return { logs: unwrapResult(await listAuditLogsFn(), '/admin/audit') }
   },
   component: AdminAuditPage,
 })
+
+function TruncatedText({ children }: { children: string }) {
+  return (
+    <span
+      className="block max-w-24 truncate leading-normal lg:max-w-32 xl:max-w-40"
+      title={children}
+    >
+      {children}
+    </span>
+  )
+}
 
 function AdminAuditPage() {
   const { logs } = Route.useLoaderData()
@@ -97,7 +96,8 @@ function AdminAuditPage() {
       if (resultFilter === 'SUCCESS' && !log.success) return false
       if (resultFilter === 'FAILED' && log.success) return false
       if (!query) return true
-      const eventLabel = formatAuditEventType(log.eventType).toLowerCase()
+      const eventLabel =
+        `${formatAuditEventType(log.eventType)}${log.success ? '成功' : '失败'}`.toLowerCase()
       return (
         eventLabel.includes(query) ||
         log.eventType.toLowerCase().includes(query) ||
@@ -222,9 +222,9 @@ function AdminAuditPage() {
               <TableRow className="border-0">
                 <TableHead>事件</TableHead>
                 <TableHead>结果</TableHead>
-                <TableHead>操作者</TableHead>
-                <TableHead className="hidden md:table-cell">目标</TableHead>
-                <TableHead className="hidden lg:table-cell">IP</TableHead>
+                <TableHead className="hidden sm:table-cell">操作者</TableHead>
+                <TableHead className="hidden lg:table-cell">目标</TableHead>
+                <TableHead className="hidden xl:table-cell">IP</TableHead>
                 <TableHead className="text-end">时间</TableHead>
               </TableRow>
             </TableHeader>
@@ -264,28 +264,28 @@ function AdminAuditPage() {
                         </span>
                       </span>
                     </TableCell>
-                    <TableCell className="text-sm">
-                      {log.actorUsername ?? '—'}
+                    <TableCell className="hidden text-sm sm:table-cell">
+                      <TruncatedText>{log.actorUsername ?? '—'}</TruncatedText>
                     </TableCell>
                     <TableCell
                       className={cn(
-                        'hidden text-sm md:table-cell',
+                        'hidden text-sm lg:table-cell',
                         isSelected
                           ? 'text-selected-foreground/80'
                           : 'text-muted-foreground',
                       )}
                     >
-                      {log.targetUsername ?? '—'}
+                      <TruncatedText>{log.targetUsername ?? '—'}</TruncatedText>
                     </TableCell>
                     <TableCell
                       className={cn(
-                        'hidden font-mono text-xs lg:table-cell',
+                        'hidden font-mono text-xs xl:table-cell',
                         isSelected
                           ? 'text-selected-foreground/80'
                           : 'text-muted-foreground',
                       )}
                     >
-                      {log.ipAddress ?? '—'}
+                      <TruncatedText>{log.ipAddress ?? '—'}</TruncatedText>
                     </TableCell>
                     <TableCell
                       className={cn(
@@ -295,7 +295,12 @@ function AdminAuditPage() {
                           : 'text-muted-foreground',
                       )}
                     >
-                      {formatDateTime(log.createdAt)}
+                      <span className="lg:hidden">
+                        {formatShortDateTime(log.createdAt)}
+                      </span>
+                      <span className="max-lg:hidden">
+                        {formatDateTime(log.createdAt)}
+                      </span>
                     </TableCell>
                   </TableRow>
                 )

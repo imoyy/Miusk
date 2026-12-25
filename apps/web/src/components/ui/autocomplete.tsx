@@ -48,10 +48,10 @@ export function AutocompleteInput({
       <AutocompletePrimitive.Input
         className={cn(
           startAddon &&
-            "data-[size=lg]:*:data-[slot=input]:ps-10.5 data-[size=sm]:*:data-[slot=input]:ps-8.5 *:data-[slot=input]:ps-9.5",
+            "data-[size=lg]:*:data-[slot=autocomplete-input]:ps-10.5 data-[size=sm]:*:data-[slot=autocomplete-input]:ps-8.5 *:data-[slot=autocomplete-input]:ps-9.5",
           sizeValue === "sm"
-            ? "has-[+[data-slot=autocomplete-trigger],+[data-slot=autocomplete-clear]]:*:data-[slot=input]:pe-7"
-            : "has-[+[data-slot=autocomplete-trigger],+[data-slot=autocomplete-clear]]:*:data-[slot=input]:pe-8",
+            ? "has-[+[data-slot=autocomplete-trigger],+[data-slot=autocomplete-clear]]:*:data-[slot=autocomplete-input]:pe-7"
+            : "has-[+[data-slot=autocomplete-trigger],+[data-slot=autocomplete-clear]]:*:data-[slot=autocomplete-input]:pe-8",
           className,
         )}
         data-slot="autocomplete-input"

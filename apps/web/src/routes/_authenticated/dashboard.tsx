@@ -1,6 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { formatAuditEventType, hasPermission, hasRole } from '@miusk/shared'
-import type { AuditLogResponse, UserProfileResponse } from '@miusk/shared'
 import ChevronRightIcon from '~icons/material-symbols/chevron-right-rounded'
 import ClipboardListIcon from '~icons/material-symbols/fact-check-outline-rounded'
 import KeyRoundIcon from '~icons/material-symbols/key-outline-rounded'
@@ -24,6 +23,7 @@ import {
   formatPermissionLabel,
   formatRoleLabel,
 } from '@/lib/format'
+import { unwrapResult } from '@/lib/loader-result'
 import { cn } from '@/lib/utils'
 import {
   getSubsonicStatusFn,
@@ -45,23 +45,16 @@ export const Route = createFileRoute('/_authenticated/dashboard')({
       isAdminUser ? listAuditLogsFn() : Promise.resolve(null),
     ])
 
-    const users: UserProfileResponse[] =
-      usersRes && usersRes.ok ? usersRes.users : []
-    const recentLogs: AuditLogResponse[] =
-      auditRes && auditRes.ok ? auditRes.data.slice(0, 5) : []
+    const users = usersRes ? unwrapResult(usersRes, '/dashboard') : []
+    const logs = auditRes ? unwrapResult(auditRes, '/dashboard') : []
 
     return {
       isAdminUser,
-      sessionCount: sessionsRes.ok ? sessionsRes.data.length : 0,
-      subsonicStatus: subsonicRes.ok
-        ? subsonicRes.data
-        : {
-            hasSubsonicPassword: context.user.hasSubsonicPassword,
-            activeApiKeyCount: 0,
-          },
+      sessionCount: unwrapResult(sessionsRes, '/dashboard').length,
+      subsonicStatus: unwrapResult(subsonicRes, '/dashboard'),
       userCount: users.length,
       activeUserCount: users.filter((item) => item.isActive).length,
-      recentLogs,
+      recentLogs: logs.slice(0, 5),
     }
   },
   component: DashboardPage,
@@ -145,7 +138,7 @@ function DashboardPage() {
         {isAdminUser && (
           <div className="flex h-full flex-col gap-3 rounded-[20px] bg-card p-5">
             <span className="font-medium text-muted-foreground text-xs">
-              服务账户
+              用户
             </span>
             <div className="font-semibold text-3xl tracking-tight tabular-nums">
               {userCount}
@@ -217,7 +210,7 @@ function DashboardPage() {
                       }
                       key={log.id}
                       render={<Link to="/admin/audit" />}
-                      title={formatAuditEventType(log.eventType)}
+                      title={`${formatAuditEventType(log.eventType)}${log.success ? '' : '失败'}`}
                       trailing={
                         <span className="whitespace-nowrap text-xs tabular-nums">
                           {formatDateTime(log.createdAt)}

@@ -175,9 +175,14 @@ async function tryRefreshSession(): Promise<string | null> {
     storeAuthSession(outcome.response)
     return outcome.response.accessToken
   }
-  if (outcome.status === 'invalid') {
-    clearAuthCookies()
+  if (outcome.status === 'unavailable') {
+    // 会话可能仍然有效，不能当作未登录处理。
+    throw new KtorApiError(503, {
+      code: 'BACKEND_UNAVAILABLE',
+      message: '无法连接到 Miusk 后端服务，请稍后重试。',
+    })
   }
+  clearAuthCookies()
   return null
 }
 
@@ -248,8 +253,11 @@ export const getCurrentUserFn = createServerFn({ method: 'GET' }).handler(
   async (): Promise<UserProfileResponse | null> => {
     try {
       return await authenticatedKtorFetch<UserProfileResponse>('/api/v1/auth/me')
-    } catch {
-      return null
+    } catch (error) {
+      if (error instanceof KtorApiError && [401, 403].includes(error.status)) {
+        return null
+      }
+      throw error
     }
   },
 )
@@ -431,16 +439,13 @@ export const revokeApiKeyFn = createServerFn({ method: 'POST' })
   )
 
 export const listAdminUsersFn = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<
-    | { ok: true; users: UserProfileResponse[] }
-    | { ok: false; status: number; error: ApiErrorResponse }
-  > => {
-    const result = await runAuthed(() =>
-      authenticatedKtorFetch<UserListResponse>('/api/v1/admin/users'),
-    )
-    if (!result.ok) return result
-    return { ok: true, users: result.data.users }
-  },
+  async (): Promise<ApiResult<UserProfileResponse[]>> =>
+    runAuthed(async () => {
+      const response = await authenticatedKtorFetch<UserListResponse>(
+        '/api/v1/admin/users',
+      )
+      return response.users
+    }),
 )
 
 export const adminCreateUserFn = createServerFn({ method: 'POST' })
@@ -511,7 +516,7 @@ export const listAuditLogsFn = createServerFn({ method: 'GET' }).handler(
   async (): Promise<ApiResult<AuditLogResponse[]>> =>
     runAuthed(async () => {
       const response = await authenticatedKtorFetch<AuditLogListResponse>(
-        '/api/v1/admin/audit-logs?limit=100',
+        '/api/v1/admin/audit-logs?limit=100&includeTokenRefresh=false',
       )
       return response.logs
     }),

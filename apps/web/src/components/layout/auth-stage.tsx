@@ -1,7 +1,7 @@
 import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded'
-import MusicIcon from '~icons/material-symbols/music-note-rounded'
 import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
 import type { ReactNode } from 'react'
+import { Logo } from '@/components/layout/logo'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -27,7 +27,7 @@ export function AuthStage({
       <div className="flex min-h-dvh flex-col px-6 py-6 sm:px-10">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-heading font-semibold text-base tracking-tight">
-            <MusicIcon aria-hidden="true" className="size-5 text-primary" />
+            <Logo />
             <span>Miusk</span>
           </div>
 

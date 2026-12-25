@@ -366,9 +366,9 @@ export function SubsonicSection({
               <TableHeader>
                 <TableRow className="border-0">
                   <TableHead>名称</TableHead>
-                  <TableHead>前缀</TableHead>
+                  <TableHead className="hidden lg:table-cell">前缀</TableHead>
                   <TableHead>状态</TableHead>
-                  <TableHead className="hidden sm:table-cell">
+                  <TableHead className="hidden sm:table-cell lg:max-xl:hidden">
                     最近使用
                   </TableHead>
                   <TableHead className="text-end">操作</TableHead>
@@ -393,8 +393,15 @@ export function SubsonicSection({
                   const isInactive = Boolean(item.revokedAt) || isExpired
                   return (
                     <TableRow className="border-0" key={item.id}>
-                      <TableCell className="font-medium">{item.name}</TableCell>
-                      <TableCell className="font-mono text-muted-foreground text-xs">
+                      <TableCell className="font-medium">
+                        <span
+                          className="block max-w-32 truncate leading-normal lg:max-w-40 xl:max-w-60"
+                          title={item.name}
+                        >
+                          {item.name}
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden font-mono text-muted-foreground text-xs lg:table-cell">
                         {item.keyPrefix}…
                       </TableCell>
                       <TableCell>
@@ -414,7 +421,7 @@ export function SubsonicSection({
                           </span>
                         </span>
                       </TableCell>
-                      <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums sm:table-cell">
+                      <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums sm:table-cell lg:max-xl:hidden">
                         {formatDateTime(item.lastUsedAt, '从未使用')}
                       </TableCell>
                       <TableCell className="text-end">

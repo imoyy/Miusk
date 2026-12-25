@@ -23,6 +23,14 @@ const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   hour12: false,
 })
 
+const shortDateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
 export function formatRoleLabel(role: UserRole): string {
   return ROLE_LABELS[role] ?? role
 }
@@ -37,6 +45,11 @@ export function formatDateTime(
 ): string {
   if (timestamp == null || Number.isNaN(timestamp)) return fallback
   return dateTimeFormatter.format(new Date(timestamp))
+}
+
+/** 省略年份，用于窄屏表格。 */
+export function formatShortDateTime(timestamp: number): string {
+  return shortDateTimeFormatter.format(new Date(timestamp))
 }
 
 export function getUserInitials(displayName: string, username: string): string {

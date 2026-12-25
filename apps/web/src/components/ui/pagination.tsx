@@ -15,9 +15,9 @@ export function Pagination({
 }: React.ComponentProps<"nav">): React.ReactElement {
   return (
     <nav
-      aria-label="pagination"
+      aria-label="分页"
       className={cn("mx-auto flex w-full justify-center", className)}
-      data-slot="pagination"
+      data-slot="分页"
       {...props}
     />
   );
@@ -82,7 +82,7 @@ export function PaginationPrevious({
 }: React.ComponentProps<typeof PaginationLink>): React.ReactElement {
   return (
     <PaginationLink
-      aria-label="Go to previous page"
+      aria-label="上一页"
       className={cn("max-sm:aspect-square max-sm:p-0", className)}
       size="default"
       {...props}
@@ -99,7 +99,7 @@ export function PaginationNext({
 }: React.ComponentProps<typeof PaginationLink>): React.ReactElement {
   return (
     <PaginationLink
-      aria-label="Go to next page"
+      aria-label="下一页"
       className={cn("max-sm:aspect-square max-sm:p-0", className)}
       size="default"
       {...props}
@@ -122,7 +122,7 @@ export function PaginationEllipsis({
       {...props}
     >
       <MoreHorizontalIcon className="size-5 sm:size-4" />
-      <span className="sr-only">More pages</span>
+      <span className="sr-only">更多页</span>
     </span>
   );
 }

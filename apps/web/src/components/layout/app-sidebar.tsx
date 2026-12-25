@@ -7,11 +7,11 @@ import ClipboardListFilledIcon from '~icons/material-symbols/fact-check-rounded'
 import LayoutDashboardIcon from '~icons/material-symbols/dashboard-outline-rounded'
 import LayoutDashboardFilledIcon from '~icons/material-symbols/dashboard-rounded'
 import LogOutIcon from '~icons/material-symbols/logout-rounded'
-import MusicIcon from '~icons/material-symbols/music-note-rounded'
 import SettingsIcon from '~icons/material-symbols/settings-outline-rounded'
 import SettingsFilledIcon from '~icons/material-symbols/settings-rounded'
 import UsersIcon from '~icons/material-symbols/group-outline-rounded'
 import UsersFilledIcon from '~icons/material-symbols/group-rounded'
+import { Logo } from '@/components/layout/logo'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   Menu,
@@ -69,7 +69,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
           onClick={closeMobile}
           to="/dashboard"
         >
-          <MusicIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
+          <Logo className="size-4.5" />
           <span className="truncate">Miusk</span>
         </Link>
       </SidebarHeader>
@@ -163,7 +163,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                 }
               >
                 <Avatar className="[--avatar-size:--spacing(8)]">
-                  <AvatarFallback className="bg-muted font-medium text-foreground text-xs">
+                  <AvatarFallback className="bg-primary/12 font-medium text-foreground text-xs">
                     {getUserInitials(user.displayName, user.username)}
                   </AvatarFallback>
                 </Avatar>

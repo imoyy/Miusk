@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 export function Breadcrumb({
   ...props
 }: React.ComponentProps<"nav">): React.ReactElement {
-  return <nav aria-label="breadcrumb" data-slot="breadcrumb" {...props} />;
+  return <nav aria-label="面包屑" data-slot="breadcrumb" {...props} />;
 }
 
 export function BreadcrumbList({
@@ -104,7 +104,7 @@ export function BreadcrumbEllipsis({
       {...props}
     >
       <MoreHorizontal className="size-4" />
-      <span className="sr-only">More</span>
+      <span className="sr-only">更多</span>
     </span>
   );
 }

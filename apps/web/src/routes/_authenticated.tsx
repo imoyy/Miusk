@@ -12,6 +12,7 @@ import SearchIcon from '~icons/material-symbols/search-rounded'
 import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { CommandPalette } from '@/components/layout/command-palette'
+import { FullPageError } from '@/components/layout/route-fallbacks'
 import { TopBar } from '@/components/layout/top-bar'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -20,6 +21,10 @@ import {
   SidebarProvider,
 } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import {
+  getCommandPaletteShortcut,
+  isSidebarInitiallyOpen,
+} from '@/lib/request-env'
 import { useTheme } from '@/lib/theme'
 import { getCurrentUserFn, logoutFn } from '@/server/auth.functions'
 
@@ -28,6 +33,10 @@ const PAGE_TITLES: Record<string, string> = {
   '/settings': '设置',
   '/admin/users': '用户管理',
   '/admin/audit': '审计日志',
+}
+
+function getPageTitle(pathname: string): string {
+  return PAGE_TITLES[pathname.replace(/\/$/, '')] ?? ''
 }
 
 export const Route = createFileRoute('/_authenticated')({
@@ -41,7 +50,12 @@ export const Route = createFileRoute('/_authenticated')({
     }
     return { user }
   },
+  head: ({ matches }) => {
+    const title = getPageTitle(matches.at(-1)?.pathname ?? '')
+    return title ? { meta: [{ title: `${title} · Miusk` }] } : {}
+  },
   component: AuthenticatedLayout,
+  errorComponent: FullPageError,
 })
 
 function AuthenticatedLayout() {
@@ -73,7 +87,7 @@ function AuthenticatedLayout() {
 
   return (
     <TooltipProvider>
-      <SidebarProvider>
+      <SidebarProvider defaultOpen={isSidebarInitiallyOpen()}>
         <AppSidebar
           isLoggingOut={isLoggingOut}
           onLogout={handleLogout}
@@ -81,7 +95,7 @@ function AuthenticatedLayout() {
         />
 
         <SidebarInset className="min-w-0">
-          <TopBar title={PAGE_TITLES[pathname.replace(/\/$/, '')] ?? ''}>
+          <TopBar title={getPageTitle(pathname)}>
             <Button
               className="hidden h-8 w-48 justify-between gap-2 text-muted-foreground sm:inline-flex lg:w-56"
               onClick={() => setCommandOpen(true)}
@@ -93,7 +107,7 @@ function AuthenticatedLayout() {
                 <SearchIcon aria-hidden="true" className="mx-0 size-4 shrink-0" />
                 <span className="truncate">搜索</span>
               </span>
-              <Kbd>⌘K</Kbd>
+              <Kbd>{getCommandPaletteShortcut()}</Kbd>
             </Button>
             <Button
               aria-label="打开命令面板"

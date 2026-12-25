@@ -8,6 +8,7 @@ import {
   ConnectedButtonGroup,
   ConnectedButtonGroupItem,
 } from '@/components/ui/button-group'
+import { unwrapResult } from '@/lib/loader-result'
 import {
   getSubsonicStatusFn,
   listApiKeysFn,
@@ -41,11 +42,9 @@ export const Route = createFileRoute('/_authenticated/settings')({
       listApiKeysFn(),
     ])
     return {
-      sessions: sessionsRes.ok ? sessionsRes.data : [],
-      subsonicStatus: subsonicRes.ok
-        ? subsonicRes.data
-        : { hasSubsonicPassword: false, activeApiKeyCount: 0 },
-      apiKeys: apiKeysRes.ok ? apiKeysRes.data : [],
+      sessions: unwrapResult(sessionsRes, '/settings'),
+      subsonicStatus: unwrapResult(subsonicRes, '/settings'),
+      apiKeys: unwrapResult(apiKeysRes, '/settings'),
     }
   },
   component: SettingsPage,

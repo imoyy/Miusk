@@ -3,6 +3,11 @@ import { routeTree } from './routeTree.gen'
 
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 
+import {
+  NotFoundPage,
+  PageError,
+  PagePending,
+} from './components/layout/route-fallbacks'
 import { getContext } from './integrations/tanstack-query/root-provider'
 
 export function getRouter() {
@@ -14,6 +19,9 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
+    defaultErrorComponent: PageError,
+    defaultNotFoundComponent: NotFoundPage,
+    defaultPendingComponent: PagePending,
   })
 
   setupRouterSsrQueryIntegration({ router, queryClient: context.queryClient })
