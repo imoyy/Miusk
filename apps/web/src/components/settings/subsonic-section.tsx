@@ -6,9 +6,14 @@ import type {
   ApiKeyInfoResponse,
   SubsonicCredentialStatusResponse,
 } from '@miusk/shared'
-import { KeyRoundIcon, PlusIcon, ShieldAlertIcon, Trash2Icon } from 'lucide-react'
+import ChevronRightIcon from '~icons/material-symbols/chevron-right-rounded'
+import KeyRoundIcon from '~icons/material-symbols/key-outline-rounded'
+import PlusIcon from '~icons/material-symbols/add-rounded'
+import ShieldAlertIcon from '~icons/material-symbols/gpp-maybe-outline-rounded'
+import Trash2Icon from '~icons/material-symbols/delete-outline-rounded'
 import type { FormEvent } from 'react'
 import { CopyButton } from '@/components/layout/copy-button'
+import { PageSection } from '@/components/layout/page-section'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -21,11 +26,15 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
-  CardFrame,
-  CardFrameDescription,
-  CardFrameHeader,
-  CardFrameTitle,
-} from '@/components/ui/card'
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Empty,
   EmptyDescription,
@@ -33,16 +42,13 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
-import { Field, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
-import {
-  Frame,
-  FrameDescription,
-  FrameHeader,
-  FramePanel,
-  FrameTitle,
-} from '@/components/ui/frame'
 import { Input } from '@/components/ui/input'
+import {
+  SegmentedList,
+  SegmentedListActionItem,
+} from '@/components/ui/segmented-list'
 import {
   Table,
   TableBody,
@@ -50,6 +56,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableRowControls,
 } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
 import { formatClientError, formatDateTime } from '@/lib/format'
@@ -76,19 +83,42 @@ export function SubsonicSection({
   const doCreateApiKey = useServerFn(createApiKeyFn)
   const doRevokeApiKey = useServerFn(revokeApiKeyFn)
 
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
   const [customSubsonicPassword, setCustomSubsonicPassword] = useState('')
-  const [revealedSubsonicPassword, setRevealedSubsonicPassword] = useState<string | null>(null)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+  const [revealedSubsonicPassword, setRevealedSubsonicPassword] = useState<
+    string | null
+  >(null)
   const [subsonicPending, setSubsonicPending] = useState(false)
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
 
+  const [createKeyDialogOpen, setCreateKeyDialogOpen] = useState(false)
   const [apiKeyName, setApiKeyName] = useState('')
+  const [createKeyError, setCreateKeyError] = useState<string | null>(null)
   const [revealedApiKey, setRevealedApiKey] = useState<string | null>(null)
   const [createKeyPending, setCreateKeyPending] = useState(false)
-  const [revokeKeyTarget, setRevokeKeyTarget] = useState<ApiKeyInfoResponse | null>(null)
+
+  const [revokeKeyTarget, setRevokeKeyTarget] =
+    useState<ApiKeyInfoResponse | null>(null)
   const [revokeKeyPending, setRevokeKeyPending] = useState(false)
 
-  const handleSetSubsonicPassword = async (event: FormEvent<HTMLFormElement>) => {
+  const openPasswordDialog = () => {
+    setCustomSubsonicPassword('')
+    setPasswordError(null)
+    setPasswordDialogOpen(true)
+  }
+
+  const openCreateKeyDialog = () => {
+    setApiKeyName('')
+    setCreateKeyError(null)
+    setCreateKeyDialogOpen(true)
+  }
+
+  const handleSetSubsonicPassword = async (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault()
+    setPasswordError(null)
     setRevealedSubsonicPassword(null)
     setSubsonicPending(true)
     try {
@@ -96,27 +126,22 @@ export function SubsonicSection({
         data: { password: customSubsonicPassword.trim() || undefined },
       })
       if (!result.ok) {
-        toastManager.add({
-          title: '设置失败',
-          description: formatAuthError(result.error),
-          type: 'error',
-        })
+        setPasswordError(formatAuthError(result.error))
         return
       }
+      setPasswordDialogOpen(false)
       setRevealedSubsonicPassword(result.data.subsonicPassword)
       setCustomSubsonicPassword('')
       toastManager.add({
-        title: 'Subsonic 应用密码已更新',
+        title: '应用密码已更新',
         description: '请立即复制并保存到音乐客户端。',
         type: 'success',
       })
       await router.invalidate()
     } catch (error) {
-      toastManager.add({
-        title: '设置失败',
-        description: formatClientError(error, '设置 Subsonic 应用密码失败，请稍后重试'),
-        type: 'error',
-      })
+      setPasswordError(
+        formatClientError(error, '设置应用密码失败，请稍后重试'),
+      )
     } finally {
       setSubsonicPending(false)
     }
@@ -137,14 +162,14 @@ export function SubsonicSection({
       }
       setConfirmClearOpen(false)
       toastManager.add({
-        title: '已清除 Subsonic 应用密码',
+        title: '已清除应用密码',
         type: 'success',
       })
       await router.invalidate()
     } catch (error) {
       toastManager.add({
         title: '清除失败',
-        description: formatClientError(error, '清除 Subsonic 应用密码失败，请稍后重试'),
+        description: formatClientError(error, '清除应用密码失败，请稍后重试'),
         type: 'error',
       })
     } finally {
@@ -154,32 +179,28 @@ export function SubsonicSection({
 
   const handleCreateApiKey = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    setCreateKeyError(null)
     setRevealedApiKey(null)
     setCreateKeyPending(true)
     try {
       const result = await doCreateApiKey({ data: { name: apiKeyName } })
       if (!result.ok) {
-        toastManager.add({
-          title: '创建失败',
-          description: formatAuthError(result.error),
-          type: 'error',
-        })
+        setCreateKeyError(formatAuthError(result.error))
         return
       }
+      setCreateKeyDialogOpen(false)
       setRevealedApiKey(result.data.rawKey)
       setApiKeyName('')
       toastManager.add({
         title: 'API Key 已创建',
-        description: '密钥明文仅展示一次，请妥善保存。',
+        description: '密钥明文仅显示一次，请立即复制保存。',
         type: 'success',
       })
       await router.invalidate()
     } catch (error) {
-      toastManager.add({
-        title: '创建失败',
-        description: formatClientError(error, '创建 API Key 失败，请稍后重试'),
-        type: 'error',
-      })
+      setCreateKeyError(
+        formatClientError(error, '创建 API Key 失败，请稍后重试'),
+      )
     } finally {
       setCreateKeyPending(false)
     }
@@ -216,60 +237,228 @@ export function SubsonicSection({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-10">
       {/* Subsonic 应用密码 */}
-      <div className="max-w-2xl">
-        <Frame>
-          <FrameHeader className="flex-row items-start justify-between gap-4">
-            <div className="flex flex-col gap-0.5">
-              <FrameTitle>Subsonic 应用密码</FrameTitle>
-              <FrameDescription>
-                用于 Symfonium、Feishin、音流等音乐客户端连接。与主登录密码相互独立，可随时重置。
-              </FrameDescription>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5 pt-0.5 text-xs">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'size-1.5 rounded-full',
-                  subsonicStatus.hasSubsonicPassword
-                    ? 'bg-success'
-                    : 'bg-muted-foreground/40',
-                )}
-              />
-              <span
-                className={
-                  subsonicStatus.hasSubsonicPassword
-                    ? 'font-medium text-foreground'
-                    : 'text-muted-foreground'
-                }
-              >
-                {subsonicStatus.hasSubsonicPassword ? '已配置' : '未配置'}
-              </span>
-            </div>
-          </FrameHeader>
-          <FramePanel className="flex flex-col gap-4">
-            {revealedSubsonicPassword && (
-              <Alert variant="info">
-                <ShieldAlertIcon aria-hidden="true" />
-                <AlertTitle>请立即保存您的应用密码</AlertTitle>
-                <AlertDescription className="mt-1 flex flex-wrap items-center gap-2">
-                  <code className="rounded-md border bg-background px-2.5 py-1 font-mono text-foreground text-xs">
-                    {revealedSubsonicPassword}
-                  </code>
-                  <CopyButton
-                    toastMessage="应用密码已复制到剪贴板"
-                    value={revealedSubsonicPassword}
-                  />
-                </AlertDescription>
-              </Alert>
-            )}
+      <PageSection
+        description="用于 Symfonium、Feishin、音流等音乐客户端，与登录密码相互独立。"
+        title="Subsonic 应用密码"
+      >
+        <div className="flex flex-col gap-3">
+          {revealedSubsonicPassword && (
+            <Alert variant="info">
+              <ShieldAlertIcon aria-hidden="true" />
+              <AlertTitle>仅显示一次，离开后无法再次查看</AlertTitle>
+              <AlertDescription className="mt-1 flex flex-wrap items-center gap-2">
+                <code className="rounded-md bg-background px-2.5 py-1 font-mono text-foreground text-xs">
+                  {revealedSubsonicPassword}
+                </code>
+                <CopyButton
+                  toastMessage="应用密码已复制到剪贴板"
+                  value={revealedSubsonicPassword}
+                />
+              </AlertDescription>
+            </Alert>
+          )}
 
-            <Form
-              className="flex flex-col gap-3 sm:flex-row sm:items-end"
-              onSubmit={handleSetSubsonicPassword}
-            >
-              <Field className="max-w-sm flex-1">
+          <SegmentedList>
+            <SegmentedListActionItem
+              description={
+                subsonicStatus.hasSubsonicPassword
+                  ? '已配置，点击重新生成或自定义'
+                  : '未配置，点击生成或设置'
+              }
+              icon={<KeyRoundIcon />}
+              onClick={openPasswordDialog}
+              title="应用密码"
+              trailing={
+                <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'size-1.5 rounded-full',
+                        subsonicStatus.hasSubsonicPassword
+                          ? 'bg-success'
+                          : 'bg-muted-foreground/40',
+                      )}
+                    />
+                    <span
+                      className={
+                        subsonicStatus.hasSubsonicPassword
+                          ? 'font-medium text-foreground'
+                          : 'text-muted-foreground'
+                      }
+                    >
+                      {subsonicStatus.hasSubsonicPassword ? '已配置' : '未配置'}
+                    </span>
+                  </span>
+                  <ChevronRightIcon aria-hidden="true" className="size-4" />
+                </span>
+              }
+            />
+
+            {subsonicStatus.hasSubsonicPassword && (
+              <SegmentedListActionItem
+                description="清除后使用该密码的音乐客户端将无法登录"
+                icon={<Trash2Icon className="text-destructive-foreground" />}
+                onClick={() => setConfirmClearOpen(true)}
+                title={
+                  <span className="text-destructive-foreground">
+                    清除应用密码
+                  </span>
+                }
+              />
+            )}
+          </SegmentedList>
+        </div>
+      </PageSection>
+
+      {/* API Key */}
+      <PageSection
+        description="用于支持 API Key 登录的音乐客户端，仅限访问曲库与播放。"
+        title="API Key"
+      >
+        <div className="flex flex-col gap-3">
+          {revealedApiKey && (
+            <Alert variant="info">
+              <ShieldAlertIcon aria-hidden="true" />
+              <AlertTitle>密钥明文仅显示一次，离开后无法再次查看</AlertTitle>
+              <AlertDescription className="mt-1 flex flex-wrap items-center gap-2">
+                <code className="break-all rounded-md bg-background px-2.5 py-1 font-mono text-foreground text-xs">
+                  {revealedApiKey}
+                </code>
+                <CopyButton
+                  toastMessage="API Key 已复制到剪贴板"
+                  value={revealedApiKey}
+                />
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {apiKeys.length > 0 ? `共 ${apiKeys.length} 个密钥` : ''}
+            </span>
+            <Button onClick={openCreateKeyDialog} size="sm" type="button">
+              <PlusIcon aria-hidden="true" />
+              创建 API Key
+            </Button>
+          </div>
+
+          {apiKeys.length === 0 ? (
+            <div className="rounded-[20px] bg-card">
+              <Empty className="py-10 md:py-12">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <KeyRoundIcon aria-hidden="true" />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-base">
+                    尚未创建 API Key
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    创建一个密钥即可连接支持 API Key 的音乐客户端。
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            </div>
+          ) : (
+            <Table variant="segmented">
+              <TableHeader>
+                <TableRow className="border-0">
+                  <TableHead>名称</TableHead>
+                  <TableHead>前缀</TableHead>
+                  <TableHead>状态</TableHead>
+                  <TableHead className="hidden sm:table-cell">
+                    最近使用
+                  </TableHead>
+                  <TableHead className="text-end">操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {apiKeys.map((item) => {
+                  const isExpired =
+                    !item.revokedAt &&
+                    item.expiresAt != null &&
+                    item.expiresAt <= Date.now()
+                  const statusLabel = item.revokedAt
+                    ? '已吊销'
+                    : isExpired
+                      ? '已过期'
+                      : '有效'
+                  const dotClass = item.revokedAt
+                    ? 'bg-destructive'
+                    : isExpired
+                      ? 'bg-muted-foreground/50'
+                      : 'bg-success'
+                  const isInactive = Boolean(item.revokedAt) || isExpired
+                  return (
+                    <TableRow className="border-0" key={item.id}>
+                      <TableCell className="font-medium">{item.name}</TableCell>
+                      <TableCell className="font-mono text-muted-foreground text-xs">
+                        {item.keyPrefix}…
+                      </TableCell>
+                      <TableCell>
+                        <span className="inline-flex items-center gap-1.5 text-xs">
+                          <span
+                            aria-hidden="true"
+                            className={cn('size-1.5 rounded-full', dotClass)}
+                          />
+                          <span
+                            className={
+                              isInactive
+                                ? 'text-muted-foreground'
+                                : 'text-foreground'
+                            }
+                          >
+                            {statusLabel}
+                          </span>
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums sm:table-cell">
+                        {formatDateTime(item.lastUsedAt, '从未使用')}
+                      </TableCell>
+                      <TableCell className="text-end">
+                        <TableRowControls>
+                          {!isInactive && (
+                            <Button
+                              onClick={() => setRevokeKeyTarget(item)}
+                              size="xs"
+                              type="button"
+                              variant="destructive-outline"
+                            >
+                              <Trash2Icon aria-hidden="true" />
+                              吊销
+                            </Button>
+                          )}
+                        </TableRowControls>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      </PageSection>
+
+      {/* 设置 Subsonic 应用密码弹窗 */}
+      <Dialog onOpenChange={setPasswordDialogOpen} open={passwordDialogOpen}>
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>设置 Subsonic 应用密码</DialogTitle>
+            <DialogDescription>
+              设置后原应用密码将失效，新密码仅显示一次。
+            </DialogDescription>
+          </DialogHeader>
+          <Form className="contents" onSubmit={handleSetSubsonicPassword}>
+            <DialogPanel className="flex flex-col gap-4">
+              {passwordError && (
+                <Alert variant="error">
+                  <ShieldAlertIcon aria-hidden="true" />
+                  <AlertDescription>{passwordError}</AlertDescription>
+                </Alert>
+              )}
+              <Field>
                 <FieldLabel htmlFor="subsonic-password">
                   自定义应用密码（选填）
                 </FieldLabel>
@@ -282,170 +471,67 @@ export function SubsonicSection({
                   onChange={(event) =>
                     setCustomSubsonicPassword(event.target.value)
                   }
-                  placeholder="留空即自动生成随机强密码"
+                  placeholder="留空则自动生成随机强密码"
                   type="text"
                   value={customSubsonicPassword}
                 />
+                <FieldDescription>8–64 位字符。</FieldDescription>
               </Field>
-              <div className="flex items-center gap-2">
-                <Button loading={subsonicPending} size="sm" type="submit">
-                  {customSubsonicPassword.trim() ? '保存密码' : '生成随机密码'}
-                </Button>
-                {subsonicStatus.hasSubsonicPassword && (
-                  <Button
-                    disabled={subsonicPending}
-                    onClick={() => setConfirmClearOpen(true)}
-                    size="sm"
-                    type="button"
-                    variant="destructive-outline"
-                  >
-                    清除
-                  </Button>
-                )}
-              </div>
-            </Form>
-          </FramePanel>
-        </Frame>
-      </div>
-
-      {/* API Key */}
-      <CardFrame>
-        <CardFrameHeader>
-          <CardFrameTitle>OpenSubsonic API Key</CardFrameTitle>
-          <CardFrameDescription>
-            用于支持 API Key 登录的音乐客户端。仅限访问曲库与播放接口。
-          </CardFrameDescription>
-        </CardFrameHeader>
-
-        <div className="flex flex-col gap-4 border-t bg-card px-6 py-4">
-          {revealedApiKey && (
-            <Alert variant="info">
-              <ShieldAlertIcon aria-hidden="true" />
-              <AlertTitle>新 API Key（仅展示一次，关闭后无法再次查看）</AlertTitle>
-              <AlertDescription className="mt-1 flex flex-wrap items-center gap-2">
-                <code className="rounded-md border bg-background px-2.5 py-1 font-mono text-foreground text-xs break-all">
-                  {revealedApiKey}
-                </code>
-                <CopyButton
-                  toastMessage="API Key 已复制到剪贴板"
-                  value={revealedApiKey}
-                />
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <Form
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
-            onSubmit={handleCreateApiKey}
-          >
-            <Field className="max-w-sm flex-1">
-              <FieldLabel htmlFor="api-key-name">密钥名称</FieldLabel>
-              <Input
-                id="api-key-name"
-                maxLength={64}
-                name="name"
-                onChange={(event) => setApiKeyName(event.target.value)}
-                placeholder="例如：手机 Symfonium"
-                required
-                type="text"
-                value={apiKeyName}
-              />
-            </Field>
-            <Button loading={createKeyPending} size="sm" type="submit">
-              <PlusIcon aria-hidden="true" />
-              创建 API Key
-            </Button>
+            </DialogPanel>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="ghost" />}>
+                取消
+              </DialogClose>
+              <Button loading={subsonicPending} type="submit">
+                {customSubsonicPassword.trim() ? '保存密码' : '生成随机密码'}
+              </Button>
+            </DialogFooter>
           </Form>
-        </div>
+        </DialogPopup>
+      </Dialog>
 
-        {apiKeys.length === 0 ? (
-          <div className="border-t bg-card">
-            <Empty className="py-12 md:py-14">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <KeyRoundIcon aria-hidden="true" />
-                </EmptyMedia>
-                <EmptyTitle className="text-base">尚未创建 API Key</EmptyTitle>
-                <EmptyDescription>
-                  创建一个密钥即可连接支持 API Key 的音乐客户端。
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          </div>
-        ) : (
-          <Table variant="card">
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>前缀</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead>最近使用</TableHead>
-                <TableHead className="text-end">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {apiKeys.map((item) => {
-                const isExpired =
-                  !item.revokedAt &&
-                  item.expiresAt != null &&
-                  item.expiresAt <= Date.now()
-                const statusLabel = item.revokedAt
-                  ? '已吊销'
-                  : isExpired
-                    ? '已过期'
-                    : '有效'
-                const dotClass = item.revokedAt
-                  ? 'bg-destructive'
-                  : isExpired
-                    ? 'bg-muted-foreground/50'
-                    : 'bg-success'
-                const isInactive = Boolean(item.revokedAt) || isExpired
-                return (
-                <TableRow key={item.id}>
-                  <TableCell className="font-medium">{item.name}</TableCell>
-                  <TableCell className="font-mono text-muted-foreground text-xs">
-                    {item.keyPrefix}…
-                  </TableCell>
-                  <TableCell>
-                    <span className="inline-flex items-center gap-1.5 text-xs">
-                      <span
-                        aria-hidden="true"
-                        className={cn('size-1.5 rounded-full', dotClass)}
-                      />
-                      <span
-                        className={
-                          isInactive
-                            ? 'text-muted-foreground'
-                            : 'text-foreground'
-                        }
-                      >
-                        {statusLabel}
-                      </span>
-                    </span>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
-                    {formatDateTime(item.lastUsedAt, '从未使用')}
-                  </TableCell>
-                  <TableCell className="text-end">
-                    {!isInactive && (
-                      <Button
-                        onClick={() => setRevokeKeyTarget(item)}
-                        size="xs"
-                        type="button"
-                        variant="destructive-outline"
-                      >
-                        <Trash2Icon aria-hidden="true" />
-                        吊销
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </CardFrame>
+      {/* 创建 API Key 弹窗 */}
+      <Dialog onOpenChange={setCreateKeyDialogOpen} open={createKeyDialogOpen}>
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>创建 API Key</DialogTitle>
+            <DialogDescription>
+              密钥明文创建后仅显示一次。
+            </DialogDescription>
+          </DialogHeader>
+          <Form className="contents" onSubmit={handleCreateApiKey}>
+            <DialogPanel className="flex flex-col gap-4">
+              {createKeyError && (
+                <Alert variant="error">
+                  <ShieldAlertIcon aria-hidden="true" />
+                  <AlertDescription>{createKeyError}</AlertDescription>
+                </Alert>
+              )}
+              <Field>
+                <FieldLabel htmlFor="api-key-name">密钥名称</FieldLabel>
+                <Input
+                  id="api-key-name"
+                  maxLength={64}
+                  name="name"
+                  onChange={(event) => setApiKeyName(event.target.value)}
+                  placeholder="例如：手机 Symfonium"
+                  required
+                  type="text"
+                  value={apiKeyName}
+                />
+              </Field>
+            </DialogPanel>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="ghost" />}>
+                取消
+              </DialogClose>
+              <Button loading={createKeyPending} type="submit">
+                创建
+              </Button>
+            </DialogFooter>
+          </Form>
+        </DialogPopup>
+      </Dialog>
 
       {/* 清除应用密码确认 */}
       <AlertDialog onOpenChange={setConfirmClearOpen} open={confirmClearOpen}>
@@ -453,7 +539,7 @@ export function SubsonicSection({
           <AlertDialogHeader>
             <AlertDialogTitle>清除 Subsonic 应用密码？</AlertDialogTitle>
             <AlertDialogDescription>
-              清除后，使用该应用密码连接的音乐客户端将无法继续登录，直到您重新生成或设置新密码。
+              清除后使用该应用密码连接的音乐客户端将无法继续登录，直到重新生成或设置新密码。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

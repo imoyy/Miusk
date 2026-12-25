@@ -4,7 +4,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react'
 import type { ReactNode } from 'react'
@@ -107,7 +106,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>('system')
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>('light')
   const [monet, setMonetState] = useState<MonetConfig>(DEFAULT_MONET_CONFIG)
-  const initializedRef = useRef(false)
+  const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
     const storedTheme = readStoredTheme()
@@ -116,12 +115,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const initialResolved: ResolvedTheme =
       storedTheme === 'system' ? initialSystem : storedTheme
 
-    initializedRef.current = true
     setThemeState(storedTheme)
     setSystemTheme(initialSystem)
     setMonetState(storedMonet)
     applyThemeClass(initialResolved)
     persistMonetVars(storedMonet, initialResolved)
+    setHydrated(true)
 
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const handleChange = (event: MediaQueryListEvent) => {
@@ -135,10 +134,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const resolvedTheme: ResolvedTheme = theme === 'system' ? systemTheme : theme
 
   useEffect(() => {
-    if (!initializedRef.current) return
+    if (!hydrated) return
     applyThemeClass(resolvedTheme)
     persistMonetVars(monet, resolvedTheme)
-  }, [resolvedTheme, monet])
+  }, [hydrated, resolvedTheme, monet])
 
   const setTheme = useCallback((mode: ThemeMode) => {
     setThemeState(mode)

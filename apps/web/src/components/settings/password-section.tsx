@@ -2,21 +2,30 @@ import { useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { formatAuthError } from '@miusk/shared'
-import { AlertCircleIcon } from 'lucide-react'
+import AlertCircleIcon from '~icons/material-symbols/error-outline-rounded'
+import ChevronRightIcon from '~icons/material-symbols/chevron-right-rounded'
+import LockIcon from '~icons/material-symbols/lock-outline-rounded'
 import type { FormEvent } from 'react'
+import { PageSection } from '@/components/layout/page-section'
 import { PasswordInput } from '@/components/layout/password-input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import {
-  Frame,
-  FrameDescription,
-  FrameFooter,
-  FrameHeader,
-  FramePanel,
-  FrameTitle,
-} from '@/components/ui/frame'
+  SegmentedList,
+  SegmentedListActionItem,
+} from '@/components/ui/segmented-list'
 import { toastManager } from '@/components/ui/toast'
 import { formatClientError } from '@/lib/format'
 import { changePasswordFn } from '@/server/auth.functions'
@@ -25,11 +34,20 @@ export function PasswordSection() {
   const router = useRouter()
   const doChangePassword = useServerFn(changePasswordFn)
 
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [pending, setPending] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+
+  const openDialog = () => {
+    setCurrentPassword('')
+    setNewPassword('')
+    setConfirmNewPassword('')
+    setErrorMessage(null)
+    setDialogOpen(true)
+  }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -47,6 +65,7 @@ export function PasswordSection() {
         setErrorMessage(formatAuthError(result.error))
         return
       }
+      setDialogOpen(false)
       setCurrentPassword('')
       setNewPassword('')
       setConfirmNewPassword('')
@@ -64,71 +83,90 @@ export function PasswordSection() {
   }
 
   return (
-    <div className="max-w-2xl">
-      <Frame>
-        <FrameHeader>
-          <FrameTitle>修改登录密码</FrameTitle>
-          <FrameDescription>
-            修改后，其他设备将需要重新登录。您的 Subsonic 客户端密码不受影响。
-          </FrameDescription>
-        </FrameHeader>
-        <Form className="contents" onSubmit={handleSubmit}>
-          <FramePanel className="flex flex-col gap-5">
-            {errorMessage && (
-              <Alert variant="error">
-                <AlertCircleIcon aria-hidden="true" />
-                <AlertDescription>{errorMessage}</AlertDescription>
-              </Alert>
-            )}
+    <>
+      <PageSection title="安全">
+        <SegmentedList>
+          <SegmentedListActionItem
+            description="修改后其他设备需重新登录，Subsonic 客户端密码不受影响"
+            icon={<LockIcon />}
+            onClick={openDialog}
+            title="登录密码"
+            trailing={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+          />
+        </SegmentedList>
+      </PageSection>
 
-            <Field className="max-w-md">
-              <FieldLabel htmlFor="current-password">当前密码</FieldLabel>
-              <PasswordInput
-                autoComplete="current-password"
-                id="current-password"
-                name="currentPassword"
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                required
-                value={currentPassword}
-              />
-            </Field>
+      <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>修改登录密码</DialogTitle>
+            <DialogDescription>
+              修改后其他设备将需要重新登录，Subsonic 客户端密码不受影响。
+            </DialogDescription>
+          </DialogHeader>
+          <Form className="contents" onSubmit={handleSubmit}>
+            <DialogPanel className="flex flex-col gap-4">
+              {errorMessage && (
+                <Alert variant="error">
+                  <AlertCircleIcon aria-hidden="true" />
+                  <AlertDescription>{errorMessage}</AlertDescription>
+                </Alert>
+              )}
 
-            <Field className="max-w-md">
-              <FieldLabel htmlFor="new-password">新密码</FieldLabel>
-              <PasswordInput
-                autoComplete="new-password"
-                id="new-password"
-                maxLength={72}
-                minLength={8}
-                name="newPassword"
-                onChange={(event) => setNewPassword(event.target.value)}
-                required
-                value={newPassword}
-              />
-              <FieldDescription>长度 8–72 位字符。</FieldDescription>
-            </Field>
+              <Field>
+                <FieldLabel htmlFor="current-password">当前密码</FieldLabel>
+                <PasswordInput
+                  autoComplete="current-password"
+                  id="current-password"
+                  name="currentPassword"
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  required
+                  value={currentPassword}
+                />
+              </Field>
 
-            <Field className="max-w-md">
-              <FieldLabel htmlFor="confirm-new-password">确认新密码</FieldLabel>
-              <PasswordInput
-                autoComplete="new-password"
-                id="confirm-new-password"
-                maxLength={72}
-                minLength={8}
-                name="confirmNewPassword"
-                onChange={(event) => setConfirmNewPassword(event.target.value)}
-                required
-                value={confirmNewPassword}
-              />
-            </Field>
-          </FramePanel>
-          <FrameFooter className="flex justify-end py-3">
-            <Button loading={pending} size="sm" type="submit">
-              更新密码
-            </Button>
-          </FrameFooter>
-        </Form>
-      </Frame>
-    </div>
+              <Field>
+                <FieldLabel htmlFor="new-password">新密码</FieldLabel>
+                <PasswordInput
+                  autoComplete="new-password"
+                  id="new-password"
+                  maxLength={72}
+                  minLength={8}
+                  name="newPassword"
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  required
+                  value={newPassword}
+                />
+                <FieldDescription>8–72 位字符。</FieldDescription>
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="confirm-new-password">
+                  确认新密码
+                </FieldLabel>
+                <PasswordInput
+                  autoComplete="new-password"
+                  id="confirm-new-password"
+                  maxLength={72}
+                  minLength={8}
+                  name="confirmNewPassword"
+                  onChange={(event) => setConfirmNewPassword(event.target.value)}
+                  required
+                  value={confirmNewPassword}
+                />
+              </Field>
+            </DialogPanel>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="ghost" />}>
+                取消
+              </DialogClose>
+              <Button loading={pending} type="submit">
+                更新密码
+              </Button>
+            </DialogFooter>
+          </Form>
+        </DialogPopup>
+      </Dialog>
+    </>
   )
 }

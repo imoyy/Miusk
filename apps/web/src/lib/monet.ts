@@ -2,8 +2,6 @@ import {
   Blend,
   DynamicScheme,
   Hct,
-  QuantizerCelebi,
-  Score,
   Variant,
   argbFromHex,
   hexFromArgb,
@@ -249,55 +247,3 @@ export const DEFAULT_MONET_VARS_LIGHT: Record<string, string> =
 
 export const DEFAULT_MONET_VARS_DARK: Record<string, string> =
   generateMonetCssVars(DEFAULT_MONET_CONFIG, true)
-
-export async function extractSeedColorFromImageFile(
-  file: File,
-): Promise<string> {
-  const objectUrl = URL.createObjectURL(file)
-  try {
-    const img = new Image()
-    img.decoding = 'async'
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve()
-      img.onerror = () => reject(new Error('无法读取图片文件'))
-      img.src = objectUrl
-    })
-
-    const size = 64
-    const canvas = document.createElement('canvas')
-    canvas.width = size
-    canvas.height = size
-    const context = canvas.getContext('2d')
-    if (!context) {
-      throw new Error('浏览器不支持 Canvas 取色')
-    }
-
-    context.drawImage(img, 0, 0, size, size)
-    const { data } = context.getImageData(0, 0, size, size)
-    const pixels: number[] = []
-
-    for (let i = 0; i < data.length; i += 4) {
-      const alpha = data[i + 3] ?? 0
-      if (alpha < 255) continue
-      const r = data[i] ?? 0
-      const g = data[i + 1] ?? 0
-      const b = data[i + 2] ?? 0
-      const argb = ((0xff << 24) | (r << 16) | (g << 8) | b) >>> 0
-      pixels.push(argb)
-    }
-
-    if (pixels.length === 0) {
-      throw new Error('图片中没有可用的不透明像素')
-    }
-
-    const quantized = QuantizerCelebi.quantize(pixels, 128)
-    const scored = Score.score(quantized)
-    const topArgb = scored[0]
-    if (topArgb === undefined) {
-      throw new Error('未能从图片中提取到合适的主题色')
-    }
-    return hexFromArgb(topArgb).toLowerCase()
-  } finally {
-    URL.revokeObjectURL(objectUrl)
-  }
-}

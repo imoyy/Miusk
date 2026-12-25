@@ -3,21 +3,32 @@ import { useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { formatAuthError } from '@miusk/shared'
 import type { UserProfileResponse } from '@miusk/shared'
-import { AlertCircleIcon } from 'lucide-react'
+import AlertCircleIcon from '~icons/material-symbols/error-outline-rounded'
+import AtSignIcon from '~icons/material-symbols/alternate-email-rounded'
+import ChevronRightIcon from '~icons/material-symbols/chevron-right-rounded'
+import MailIcon from '~icons/material-symbols/mail-outline-rounded'
+import UserIcon from '~icons/material-symbols/person-outline-rounded'
 import type { FormEvent } from 'react'
+import { PageSection } from '@/components/layout/page-section'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
-import {
-  Frame,
-  FrameDescription,
-  FrameFooter,
-  FrameHeader,
-  FramePanel,
-  FrameTitle,
-} from '@/components/ui/frame'
 import { Input } from '@/components/ui/input'
+import {
+  SegmentedList,
+  SegmentedListActionItem,
+  SegmentedListItem,
+} from '@/components/ui/segmented-list'
 import { toastManager } from '@/components/ui/toast'
 import { formatClientError } from '@/lib/format'
 import { updateProfileFn } from '@/server/auth.functions'
@@ -30,92 +41,174 @@ export function ProfileSection({ user }: ProfileSectionProps) {
   const router = useRouter()
   const doUpdateProfile = useServerFn(updateProfileFn)
 
-  const [displayName, setDisplayName] = useState(user.displayName)
-  const [email, setEmail] = useState(user.email ?? '')
-  const [pending, setPending] = useState(false)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [nameDialogOpen, setNameDialogOpen] = useState(false)
+  const [nameDraft, setNameDraft] = useState(user.displayName)
+  const [namePending, setNamePending] = useState(false)
+  const [nameError, setNameError] = useState<string | null>(null)
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false)
+  const [emailDraft, setEmailDraft] = useState(user.email ?? '')
+  const [emailPending, setEmailPending] = useState(false)
+  const [emailError, setEmailError] = useState<string | null>(null)
+
+  const openNameDialog = () => {
+    setNameDraft(user.displayName)
+    setNameError(null)
+    setNameDialogOpen(true)
+  }
+
+  const openEmailDialog = () => {
+    setEmailDraft(user.email ?? '')
+    setEmailError(null)
+    setEmailDialogOpen(true)
+  }
+
+  const handleSaveName = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setErrorMessage(null)
-    setPending(true)
+    setNameError(null)
+    setNamePending(true)
     try {
       const result = await doUpdateProfile({
-        data: { displayName: displayName.trim(), email: email.trim() },
+        data: { displayName: nameDraft.trim() },
       })
       if (!result.ok) {
-        setErrorMessage(formatAuthError(result.error))
+        setNameError(formatAuthError(result.error))
         return
       }
-      toastManager.add({
-        title: '个人资料已更新',
-        type: 'success',
-      })
+      setNameDialogOpen(false)
+      toastManager.add({ title: '显示名称已更新', type: 'success' })
       await router.invalidate()
     } catch (error) {
-      setErrorMessage(formatClientError(error, '更新个人资料失败，请稍后重试'))
+      setNameError(formatClientError(error, '更新显示名称失败，请稍后重试'))
     } finally {
-      setPending(false)
+      setNamePending(false)
+    }
+  }
+
+  const handleSaveEmail = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setEmailError(null)
+    setEmailPending(true)
+    try {
+      const result = await doUpdateProfile({
+        data: { email: emailDraft.trim() },
+      })
+      if (!result.ok) {
+        setEmailError(formatAuthError(result.error))
+        return
+      }
+      setEmailDialogOpen(false)
+      toastManager.add({ title: '邮箱已更新', type: 'success' })
+      await router.invalidate()
+    } catch (error) {
+      setEmailError(formatClientError(error, '更新邮箱失败，请稍后重试'))
+    } finally {
+      setEmailPending(false)
     }
   }
 
   return (
-    <div className="max-w-2xl">
-      <Frame>
-        <FrameHeader>
-          <FrameTitle>个人资料</FrameTitle>
-          <FrameDescription>更新显示名称与联系邮箱。</FrameDescription>
-        </FrameHeader>
-        <Form className="contents" onSubmit={handleSubmit}>
-          <FramePanel className="flex flex-col gap-5">
-            {errorMessage && (
-              <Alert variant="error">
-                <AlertCircleIcon aria-hidden="true" />
-                <AlertDescription>{errorMessage}</AlertDescription>
-              </Alert>
-            )}
+    <>
+      <PageSection title="个人资料">
+        <SegmentedList>
+          <SegmentedListItem
+            description={<span className="font-mono">{user.username}</span>}
+            icon={<AtSignIcon />}
+            title="用户名"
+          />
+          <SegmentedListActionItem
+            description={user.displayName}
+            icon={<UserIcon />}
+            onClick={openNameDialog}
+            title="显示名称"
+            trailing={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+          />
+          <SegmentedListActionItem
+            description={user.email ?? '未绑定'}
+            icon={<MailIcon />}
+            onClick={openEmailDialog}
+            title="邮箱"
+            trailing={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+          />
+        </SegmentedList>
+      </PageSection>
 
-            <div className="flex flex-col gap-1.5">
-              <span className="font-medium text-sm">用户名</span>
-              <div className="font-mono text-muted-foreground text-sm">
-                {user.username}
-              </div>
-            </div>
+      <Dialog onOpenChange={setNameDialogOpen} open={nameDialogOpen}>
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>修改显示名称</DialogTitle>
+          </DialogHeader>
+          <Form className="contents" onSubmit={handleSaveName}>
+            <DialogPanel className="flex flex-col gap-4">
+              {nameError && (
+                <Alert variant="error">
+                  <AlertCircleIcon aria-hidden="true" />
+                  <AlertDescription>{nameError}</AlertDescription>
+                </Alert>
+              )}
+              <Field>
+                <FieldLabel htmlFor="profile-display-name">显示名称</FieldLabel>
+                <Input
+                  id="profile-display-name"
+                  maxLength={64}
+                  name="displayName"
+                  onChange={(event) => setNameDraft(event.target.value)}
+                  required
+                  type="text"
+                  value={nameDraft}
+                />
+              </Field>
+            </DialogPanel>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="ghost" />}>
+                取消
+              </DialogClose>
+              <Button loading={namePending} type="submit">
+                保存
+              </Button>
+            </DialogFooter>
+          </Form>
+        </DialogPopup>
+      </Dialog>
 
-            <Field className="max-w-md">
-              <FieldLabel htmlFor="profile-display-name">显示名称</FieldLabel>
-              <Input
-                id="profile-display-name"
-                maxLength={64}
-                name="displayName"
-                onChange={(event) => setDisplayName(event.target.value)}
-                required
-                type="text"
-                value={displayName}
-              />
-            </Field>
-
-            <Field className="max-w-md">
-              <FieldLabel htmlFor="profile-email">联系邮箱</FieldLabel>
-              <Input
-                id="profile-email"
-                maxLength={255}
-                name="email"
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="name@example.com"
-                type="email"
-                value={email}
-              />
-              <FieldDescription>留空并保存即可清除邮箱绑定。</FieldDescription>
-            </Field>
-          </FramePanel>
-          <FrameFooter className="flex justify-end py-3">
-            <Button loading={pending} size="sm" type="submit">
-              保存更改
-            </Button>
-          </FrameFooter>
-        </Form>
-      </Frame>
-    </div>
+      <Dialog onOpenChange={setEmailDialogOpen} open={emailDialogOpen}>
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>修改邮箱</DialogTitle>
+          </DialogHeader>
+          <Form className="contents" onSubmit={handleSaveEmail}>
+            <DialogPanel className="flex flex-col gap-4">
+              {emailError && (
+                <Alert variant="error">
+                  <AlertCircleIcon aria-hidden="true" />
+                  <AlertDescription>{emailError}</AlertDescription>
+                </Alert>
+              )}
+              <Field>
+                <FieldLabel htmlFor="profile-email">邮箱</FieldLabel>
+                <Input
+                  id="profile-email"
+                  maxLength={255}
+                  name="email"
+                  onChange={(event) => setEmailDraft(event.target.value)}
+                  placeholder="name@example.com"
+                  type="email"
+                  value={emailDraft}
+                />
+                <FieldDescription>留空并保存可清除邮箱绑定。</FieldDescription>
+              </Field>
+            </DialogPanel>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="ghost" />}>
+                取消
+              </DialogClose>
+              <Button loading={emailPending} type="submit">
+                保存
+              </Button>
+            </DialogFooter>
+          </Form>
+        </DialogPopup>
+      </Dialog>
+    </>
   )
 }

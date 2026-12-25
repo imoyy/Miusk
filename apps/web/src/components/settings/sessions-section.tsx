@@ -3,7 +3,10 @@ import { useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { formatAuthError } from '@miusk/shared'
 import type { SessionInfoResponse } from '@miusk/shared'
-import { LaptopIcon } from 'lucide-react'
+import LaptopIcon from '~icons/material-symbols/laptop-mac-outline-rounded'
+import MusicIcon from '~icons/material-symbols/music-note-rounded'
+import SmartphoneIcon from '~icons/material-symbols/smartphone-outline'
+import { PageSection } from '@/components/layout/page-section'
 import {
   AlertDialog,
   AlertDialogClose,
@@ -16,13 +19,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  CardFrame,
-  CardFrameAction,
-  CardFrameDescription,
-  CardFrameHeader,
-  CardFrameTitle,
-} from '@/components/ui/card'
-import {
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -30,15 +26,16 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+  SegmentedList,
+  SegmentedListItem,
+} from '@/components/ui/segmented-list'
 import { toastManager } from '@/components/ui/toast'
-import { formatClientError, formatDateTime, parseDeviceLabel } from '@/lib/format'
+import { useUndoableAction } from '@/hooks/use-undoable-action'
+import {
+  formatClientError,
+  formatDateTime,
+  parseDeviceLabel,
+} from '@/lib/format'
 import {
   revokeOtherSessionsFn,
   revokeSessionFn,
@@ -48,48 +45,63 @@ interface SessionsSectionProps {
   sessions: SessionInfoResponse[]
 }
 
+function getDeviceIcon(deviceTitle: string) {
+  if (/客户端/.test(deviceTitle)) {
+    return <MusicIcon />
+  }
+  if (/iOS|Android/.test(deviceTitle)) {
+    return <SmartphoneIcon />
+  }
+  return <LaptopIcon />
+}
+
 export function SessionsSection({ sessions }: SessionsSectionProps) {
   const router = useRouter()
   const doRevokeSession = useServerFn(revokeSessionFn)
   const doRevokeOtherSessions = useServerFn(revokeOtherSessionsFn)
+  const { hiddenIds, schedule, cancelAll } = useUndoableAction()
 
-  const [pendingSessionId, setPendingSessionId] = useState<string | null>(null)
   const [confirmOthersOpen, setConfirmOthersOpen] = useState(false)
   const [revokeOthersPending, setRevokeOthersPending] = useState(false)
 
-  const otherSessionCount = sessions.filter((item) => !item.isCurrent).length
+  const visibleSessions = sessions.filter((item) => !hiddenIds.has(item.id))
+  const visibleOtherCount = visibleSessions.filter(
+    (item) => !item.isCurrent,
+  ).length
 
-  const handleRevokeSession = async (sessionId: string) => {
-    setPendingSessionId(sessionId)
-    try {
-      const result = await doRevokeSession({ data: { id: sessionId } })
-      if (!result.ok) {
+  const handleRevokeSession = (item: SessionInfoResponse) => {
+    const device = parseDeviceLabel(item.userAgent)
+    let errorMessage: string | null = null
+
+    schedule({
+      id: item.id,
+      title: `已下线「${device.title}」`,
+      onCommit: async () => {
+        const result = await doRevokeSession({ data: { id: item.id } })
+        if (!result.ok) {
+          errorMessage = formatAuthError(result.error)
+          return false
+        }
+        await router.invalidate()
+        return true
+      },
+      onError: (error) => {
         toastManager.add({
-          title: '操作失败',
-          description: formatAuthError(result.error),
+          title: '下线失败',
+          description:
+            errorMessage ??
+            formatClientError(error, '移除设备会话失败，请稍后重试'),
           type: 'error',
         })
-        return
-      }
-      toastManager.add({
-        title: '已移除该设备会话',
-        type: 'success',
-      })
-      await router.invalidate()
-    } catch (error) {
-      toastManager.add({
-        title: '操作失败',
-        description: formatClientError(error, '移除设备会话失败，请稍后重试'),
-        type: 'error',
-      })
-    } finally {
-      setPendingSessionId(null)
-    }
+      },
+    })
   }
 
   const handleRevokeOthers = async () => {
     setRevokeOthersPending(true)
     try {
+      // 避免挂起的单设备撤销在批量登出后重复请求报错。
+      cancelAll()
       const result = await doRevokeOtherSessions()
       if (!result.ok) {
         toastManager.add({
@@ -118,110 +130,80 @@ export function SessionsSection({ sessions }: SessionsSectionProps) {
 
   return (
     <>
-      <CardFrame>
-        <CardFrameHeader>
-          <CardFrameTitle>活跃登录设备</CardFrameTitle>
-          <CardFrameDescription>
-            共 <span className="tabular-nums">{sessions.length}</span> 台设备保持登录。
-          </CardFrameDescription>
-          <CardFrameAction>
-            <Button
-              disabled={otherSessionCount === 0}
-              onClick={() => setConfirmOthersOpen(true)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              登出其他设备
-            </Button>
-          </CardFrameAction>
-        </CardFrameHeader>
-
-        {sessions.length === 0 ? (
-          <div className="border-t bg-card">
-            <Empty className="py-12 md:py-14">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <LaptopIcon aria-hidden="true" />
-                </EmptyMedia>
-                <EmptyTitle className="text-base">暂无活跃设备</EmptyTitle>
-                <EmptyDescription>
-                  当前没有查询到已登录的设备会话。
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          </div>
-        ) : (
-          <Table variant="card">
-            <TableHeader>
-              <TableRow>
-                <TableHead>设备</TableHead>
-                <TableHead>IP 地址</TableHead>
-                <TableHead>最近活跃</TableHead>
-                <TableHead className="text-end">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sessions.map((item) => {
+      <PageSection
+        description={`共 ${visibleSessions.length} 台设备保持登录`}
+        title="登录设备"
+      >
+        <div className="flex flex-col gap-3">
+          {visibleSessions.length === 0 ? (
+            <div className="rounded-[20px] bg-card">
+              <Empty className="py-10 md:py-12">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <LaptopIcon aria-hidden="true" />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-base">暂无活跃设备</EmptyTitle>
+                  <EmptyDescription>
+                    当前没有查询到已登录的设备会话。
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            </div>
+          ) : (
+            <SegmentedList>
+              {visibleSessions.map((item) => {
                 const device = parseDeviceLabel(item.userAgent)
                 return (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      <div className="flex items-start gap-2.5">
-                        <LaptopIcon
-                          aria-hidden="true"
-                          className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                        />
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-sm">
-                              {device.title}
-                            </span>
-                            {item.isCurrent && (
-                              <Badge variant="success">当前设备</Badge>
-                            )}
-                          </div>
-                          {device.subtitle && (
-                            <span
-                              className="max-w-sm truncate text-muted-foreground text-xs"
-                              title={device.subtitle}
-                            >
-                              {device.subtitle}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-mono text-muted-foreground text-xs">
-                      {item.ipAddress ?? '—'}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
-                      {formatDateTime(item.lastUsedAt)}
-                    </TableCell>
-                    <TableCell className="text-end">
-                      {item.isCurrent ? (
-                        <span className="text-muted-foreground text-xs">
-                          使用中
+                  <SegmentedListItem
+                    description={
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        {item.ipAddress && (
+                          <span className="font-mono text-xs">
+                            {item.ipAddress}
+                          </span>
+                        )}
+                        <span className="tabular-nums">
+                          {formatDateTime(item.lastUsedAt)}
                         </span>
+                      </span>
+                    }
+                    icon={getDeviceIcon(device.title)}
+                    key={item.id}
+                    title={device.title}
+                    trailing={
+                      item.isCurrent ? (
+                        <Badge variant="success">当前设备</Badge>
                       ) : (
                         <Button
-                          loading={pendingSessionId === item.id}
-                          onClick={() => handleRevokeSession(item.id)}
-                          size="xs"
+                          onClick={() => handleRevokeSession(item)}
+                          size="sm"
                           type="button"
                           variant="destructive-outline"
                         >
                           下线
                         </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
+                      )
+                    }
+                  />
                 )
               })}
-            </TableBody>
-          </Table>
-        )}
-      </CardFrame>
+            </SegmentedList>
+          )}
+
+          {visibleOtherCount > 0 && (
+            <div className="flex justify-end">
+              <Button
+                onClick={() => setConfirmOthersOpen(true)}
+                size="sm"
+                type="button"
+                variant="destructive-outline"
+              >
+                登出其他设备
+              </Button>
+            </div>
+          )}
+        </div>
+      </PageSection>
 
       <AlertDialog
         onOpenChange={setConfirmOthersOpen}
@@ -231,7 +213,8 @@ export function SessionsSection({ sessions }: SessionsSectionProps) {
           <AlertDialogHeader>
             <AlertDialogTitle>登出其他全部设备？</AlertDialogTitle>
             <AlertDialogDescription>
-              将立即移除除当前设备外的 {otherSessionCount} 台已登录设备，这些设备需要重新输入密码登录。
+              将立即移除除当前设备外的 {visibleOtherCount}{' '}
+              台已登录设备，这些设备需要重新输入密码登录。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
