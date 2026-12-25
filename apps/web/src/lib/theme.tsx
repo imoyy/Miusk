@@ -27,6 +27,41 @@ export const MONET_VARS_CACHE_KEY = 'miusk_monet_vars_cache'
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
+const DEFAULT_LIGHT_BG = '#f5f5f5'
+const DEFAULT_DARK_BG = '#161616'
+
+const THEME_COLOR_INIT_HELPER = [
+  'function setThemeColor(c){',
+  'if(!document.head)return;',
+  "var ms=document.querySelectorAll('meta[name=\"theme-color\"]');",
+  'var t=ms[0];',
+  "if(!t){t=document.createElement('meta');t.name='theme-color';document.head.appendChild(t);}",
+  "t.removeAttribute('media');",
+  "if(t.getAttribute('content')!==c)t.setAttribute('content',c);",
+  'for(var i=1;i<ms.length;i++){ms[i].remove();}',
+  '}',
+].join('')
+
+function applyThemeColor(color: string): void {
+  if (typeof document === 'undefined' || !document.head) return
+  const metas = document.querySelectorAll<HTMLMetaElement>(
+    'meta[name="theme-color"]',
+  )
+  let primary = metas[0]
+  if (!primary) {
+    primary = document.createElement('meta')
+    primary.name = 'theme-color'
+    document.head.appendChild(primary)
+  }
+  primary.removeAttribute('media')
+  if (primary.getAttribute('content') !== color) {
+    primary.setAttribute('content', color)
+  }
+  for (let i = 1; i < metas.length; i += 1) {
+    metas[i].remove()
+  }
+}
+
 export const THEME_INIT_SCRIPT = [
   '(function(){try{',
   `var v=localStorage.getItem('${THEME_STORAGE_KEY}');`,
@@ -34,14 +69,17 @@ export const THEME_INIT_SCRIPT = [
   "var d=m==='dark'||(m==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);",
   "document.documentElement.classList.toggle('dark',d);",
   FAVICON_INIT_HELPER,
+  THEME_COLOR_INIT_HELPER,
+  `var fallbackBg=d?'${DEFAULT_DARK_BG}':'${DEFAULT_LIGHT_BG}';`,
   `var raw=localStorage.getItem('${MONET_VARS_CACHE_KEY}');`,
-  "if(!raw||raw==='disabled'){setFavicon();return;}",
+  "if(!raw||raw==='disabled'){setFavicon();setThemeColor(fallbackBg);return;}",
   'var parsed=JSON.parse(raw);',
   'var palette=d?parsed.dark:parsed.light;',
   'var lightPalette=parsed.light;',
-  'if(!palette||!lightPalette){setFavicon();return;}',
+  'if(!palette||!lightPalette){setFavicon();setThemeColor(fallbackBg);return;}',
   'for(var key in palette){if(Object.prototype.hasOwnProperty.call(palette,key)){document.documentElement.style.setProperty(key,palette[key]);}}',
   "setFavicon(lightPalette['--primary'],lightPalette['--primary-foreground']);",
+  "setThemeColor(palette['--background']||fallbackBg);",
   '}catch(e){}})();',
 ].join('')
 
@@ -96,9 +134,11 @@ function applyThemeClass(resolved: ResolvedTheme): void {
 }
 
 function persistMonetVars(config: MonetConfig, resolved: ResolvedTheme): void {
+  const fallbackBg = resolved === 'dark' ? DEFAULT_DARK_BG : DEFAULT_LIGHT_BG
   if (!config.enabled) {
     applyMonetCssVars(null)
     applyFavicon(null)
+    applyThemeColor(fallbackBg)
     try {
       window.localStorage.setItem(MONET_CONFIG_STORAGE_KEY, JSON.stringify(config))
       window.localStorage.setItem(MONET_VARS_CACHE_KEY, 'disabled')
@@ -110,12 +150,14 @@ function persistMonetVars(config: MonetConfig, resolved: ResolvedTheme): void {
 
   const lightVars = generateMonetCssVars(config, false)
   const darkVars = generateMonetCssVars(config, true)
-  applyMonetCssVars(resolved === 'dark' ? darkVars : lightVars)
+  const activeVars = resolved === 'dark' ? darkVars : lightVars
+  applyMonetCssVars(activeVars)
   // 标签栏深浅由浏览器决定，深色模式的浅主题色在浅色标签栏上看不清，因此固定用浅色模式的配色。
   applyFavicon({
     body: lightVars['--primary'],
     eyes: lightVars['--primary-foreground'],
   })
+  applyThemeColor(activeVars['--background'] || fallbackBg)
   try {
     window.localStorage.setItem(MONET_CONFIG_STORAGE_KEY, JSON.stringify(config))
     window.localStorage.setItem(

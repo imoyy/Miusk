@@ -325,6 +325,27 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const closePlayer = clearQueue
 
+  const syncPositionState = useCallback(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
+      return
+    }
+    const audio = audioRef.current
+    if (!audio) return
+    const total = Number.isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration
+      : 0
+    if (total <= 0) return
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: total,
+        playbackRate: audio.playbackRate > 0 ? audio.playbackRate : 1,
+        position: Math.min(Math.max(audio.currentTime || 0, 0), total),
+      })
+    } catch {
+      // Ignore invalid position state errors.
+    }
+  }, [])
+
   // Media Session API integration.
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
@@ -333,6 +354,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const ms = navigator.mediaSession
     if (!currentTrack) {
       ms.metadata = null
+      ms.playbackState = 'none'
       return
     }
     const artwork = currentTrack.artworkId
@@ -349,23 +371,69 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         artwork,
       })
     } catch {
-      // Ignore MediaMetadata errors on older browsers.
+      // Ignore MediaMetadata errors.
     }
-    ms.setActionHandler('play', () => togglePlay())
-    ms.setActionHandler('pause', () => togglePlay())
-    ms.setActionHandler('previoustrack', () => prev())
-    ms.setActionHandler('nexttrack', () => next())
-    return () => {
+    const SEEK_STEP_SECONDS = 10
+    const safeSetAction = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null,
+    ) => {
       try {
-        ms.setActionHandler('play', null)
-        ms.setActionHandler('pause', null)
-        ms.setActionHandler('previoustrack', null)
-        ms.setActionHandler('nexttrack', null)
+        ms.setActionHandler(action, handler)
       } catch {
-        // Ignore cleanup failures.
+        // Ignore unsupported action handlers.
       }
     }
-  }, [currentTrack, togglePlay, prev, next])
+    safeSetAction('play', () => togglePlay())
+    safeSetAction('pause', () => togglePlay())
+    safeSetAction('previoustrack', () => prev())
+    safeSetAction('nexttrack', () => next())
+    safeSetAction('seekbackward', (details) => {
+      const audio = audioRef.current
+      if (!audio) return
+      seek(audio.currentTime - (details.seekOffset ?? SEEK_STEP_SECONDS))
+      syncPositionState()
+    })
+    safeSetAction('seekforward', (details) => {
+      const audio = audioRef.current
+      if (!audio) return
+      seek(audio.currentTime + (details.seekOffset ?? SEEK_STEP_SECONDS))
+      syncPositionState()
+    })
+    safeSetAction('seekto', (details) => {
+      if (typeof details.seekTime !== 'number' || !Number.isFinite(details.seekTime)) {
+        return
+      }
+      seek(details.seekTime)
+      syncPositionState()
+    })
+    return () => {
+      safeSetAction('play', null)
+      safeSetAction('pause', null)
+      safeSetAction('previoustrack', null)
+      safeSetAction('nexttrack', null)
+      safeSetAction('seekbackward', null)
+      safeSetAction('seekforward', null)
+      safeSetAction('seekto', null)
+    }
+  }, [currentTrack, togglePlay, prev, next, seek, syncPositionState])
+
+  // Sync playback state & periodic position calibration (1s while playing).
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
+      return
+    }
+    const ms = navigator.mediaSession
+    if (!currentTrack) {
+      ms.playbackState = 'none'
+      return
+    }
+    ms.playbackState = isPlaying ? 'playing' : 'paused'
+    syncPositionState()
+    if (!isPlaying) return
+    const timer = window.setInterval(syncPositionState, 1000)
+    return () => window.clearInterval(timer)
+  }, [currentTrack, isPlaying, syncPositionState])
 
   const handleTimeUpdate = () => {
     const audio = audioRef.current
@@ -468,6 +536,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           const nextDuration = event.currentTarget.duration
           if (Number.isFinite(nextDuration) && nextDuration > 0) {
             setDuration(nextDuration)
+            syncPositionState()
           }
         }}
         onEnded={next}
@@ -478,13 +547,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             setDuration(nextDuration)
           }
           setIsLoading(false)
+          syncPositionState()
         }}
-        onPause={() => setIsPlaying(false)}
-        onPlay={() => setIsPlaying(true)}
+        onPause={() => {
+          setIsPlaying(false)
+          syncPositionState()
+        }}
+        onPlay={() => {
+          setIsPlaying(true)
+          syncPositionState()
+        }}
         onPlaying={() => {
           setIsPlaying(true)
           setIsLoading(false)
+          syncPositionState()
         }}
+        onRateChange={syncPositionState}
+        onSeeked={syncPositionState}
         onTimeUpdate={handleTimeUpdate}
         onWaiting={() => setIsLoading(true)}
         preload="metadata"

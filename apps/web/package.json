@@ -11,7 +11,7 @@
     "generate-routes": "vite build",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.sw.json --noEmit"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -35,12 +35,14 @@
     "motion": "^15.0.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "serwist": "^9.6.0",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.1.18",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "@iconify-json/material-symbols": "^1.2.103",
+    "@serwist/build": "^9.6.0",
     "@svgr/core": "^8.1.0",
     "@svgr/plugin-jsx": "^8.1.0",
     "@tanstack/devtools-vite": "0.8.8",

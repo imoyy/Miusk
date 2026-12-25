@@ -36,6 +36,7 @@ import {
   isSidebarInitiallyOpen,
 } from '@/lib/request-env'
 import { useTheme } from '@/lib/theme'
+import { clearPwaPrivateCaches } from '@/lib/pwa'
 import { cn } from '@/lib/utils'
 import { getCurrentUserFn, logoutFn } from '@/server/auth.functions'
 
@@ -127,6 +128,7 @@ function AuthenticatedShell({ user }: { user: UserProfileResponse }) {
     setIsLoggingOut(true)
     try {
       await submitLogout()
+      await clearPwaPrivateCaches()
       await router.invalidate()
       await router.navigate({ to: '/login' })
     } finally {

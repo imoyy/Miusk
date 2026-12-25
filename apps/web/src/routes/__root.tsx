@@ -7,6 +7,7 @@ import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import { FullPageError, NotFoundPage } from '@/components/layout/route-fallbacks'
+import { PwaRegistration } from '@/components/layout/pwa-registration'
 import { ToastProvider } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { THEME_INIT_SCRIPT, ThemeProvider } from '@/lib/theme'
@@ -30,7 +31,17 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       },
       {
         name: 'viewport',
-        content: 'width=device-width, initial-scale=1',
+        content: 'width=device-width, initial-scale=1, viewport-fit=cover',
+      },
+      {
+        name: 'theme-color',
+        content: '#f5f5f5',
+        media: '(prefers-color-scheme: light)',
+      },
+      {
+        name: 'theme-color',
+        content: '#161616',
+        media: '(prefers-color-scheme: dark)',
       },
       {
         title: matches.some(
@@ -49,6 +60,10 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       {
         rel: 'apple-touch-icon',
         href: '/apple-touch-icon.png',
+      },
+      {
+        rel: 'manifest',
+        href: '/manifest.webmanifest',
       },
       {
         rel: 'stylesheet',
@@ -74,6 +89,7 @@ function RootDocument({ children }: { children: ReactNode }) {
             <MotionProvider>
               <TooltipProvider>
                 <ToastProvider position="bottom-right">
+                  <PwaRegistration />
                   {children}
                 </ToastProvider>
               </TooltipProvider>

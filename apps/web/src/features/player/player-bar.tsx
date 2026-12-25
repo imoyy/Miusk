@@ -83,7 +83,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
 
   return (
     <>
-      <div className="pointer-events-none sticky bottom-3 z-20 mx-auto w-full max-w-5xl px-3 sm:bottom-4 sm:px-6">
+      <div className="pointer-events-none sticky bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-20 mx-auto w-full max-w-5xl px-3 sm:bottom-[max(1rem,env(safe-area-inset-bottom,0px))] sm:px-6">
         <div
           aria-label="全局试听播放器"
           className="pointer-events-auto flex flex-col gap-2 rounded-[24px] border border-border/70 bg-popover/95 px-3.5 py-2.5 text-popover-foreground shadow-xl/14 backdrop-blur-md dark:shadow-xl/50"

@@ -6,6 +6,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { miuskPwaPlugin } from './vite-pwa-plugin.ts'
 
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
@@ -18,6 +19,7 @@ const config = defineConfig({
     Icons({ compiler: 'jsx', jsx: 'react' }),
     tanstackStart(),
     viteReact(),
+    miuskPwaPlugin(),
   ],
 })
 

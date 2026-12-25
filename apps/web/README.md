@@ -33,11 +33,14 @@ bun run build:web
 
 标签页图标由 `src/lib/favicon.ts` 按当前主题色生成，关闭动态色彩时使用静态的 `favicon.svg`。更换图形时需同步其中的 `CAT_BODY` 与 `CAT_EYES`，登录页右侧的猫脸也使用它们。
 
-修改后在 `apps/web` 下重新生成两个位图（需要 ImageMagick 与 librsvg）：
+修改后在 `apps/web` 下重新生成位图（需要 ImageMagick 与 librsvg）：
 
 ```bash
 magick -background none -density 1536 public/favicon.svg -resize 32x32 public/favicon.ico
 magick -background white -density 1536 public/favicon.svg -resize 132x132 -gravity center -extent 180x180 -flatten public/apple-touch-icon.png
+magick -background white -density 1536 public/favicon.svg -resize 140x140 -gravity center -extent 192x192 -flatten public/icon-192.png
+magick -background white -density 1536 public/favicon.svg -resize 374x374 -gravity center -extent 512x512 -flatten public/icon-512.png
+magick -background white -density 1536 public/favicon.svg -resize 308x308 -gravity center -extent 512x512 -flatten public/icon-maskable-512.png
 ```
 
 开发约定见 [AGENTS.md](./AGENTS.md)。
