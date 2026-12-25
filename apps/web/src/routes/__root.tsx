@@ -9,6 +9,7 @@ import { TanStackDevtools } from '@tanstack/react-devtools'
 import { FullPageError, NotFoundPage } from '@/components/layout/route-fallbacks'
 import { AnchoredToastProvider, ToastProvider } from '@/components/ui/toast'
 import { THEME_INIT_SCRIPT, ThemeProvider } from '@/lib/theme'
+import { MotionProvider } from '../integrations/motion/provider'
 import TanStackQueryDevtools from '../integrations/tanstack-query/devtools'
 
 import appCss from '../styles.css?url'
@@ -74,9 +75,11 @@ function RootDocument({ children }: { children: ReactNode }) {
       <body className="relative min-h-dvh bg-background text-foreground antialiased">
         <div className="isolate min-h-dvh">
           <ThemeProvider>
-            <ToastProvider position="bottom-right">
-              <AnchoredToastProvider>{children}</AnchoredToastProvider>
-            </ToastProvider>
+            <MotionProvider>
+              <ToastProvider position="bottom-right">
+                <AnchoredToastProvider>{children}</AnchoredToastProvider>
+              </ToastProvider>
+            </MotionProvider>
           </ThemeProvider>
         </div>
         {import.meta.env.DEV && (

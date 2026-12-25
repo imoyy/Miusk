@@ -4,8 +4,8 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import CheckIcon from "~icons/material-symbols/check-rounded";
 import ChevronDownIcon from "~icons/material-symbols/keyboard-arrow-down-rounded";
 import ChevronRightIcon from "~icons/material-symbols/chevron-right-rounded";
-import XIcon from "~icons/material-symbols/close-rounded";
 import * as React from "react";
+import { SwitchThumb } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 const MenuSubContext = React.createContext<{
@@ -193,18 +193,16 @@ export function MenuCheckboxItem({
           <MenuPrimitive.CheckboxItemIndicator
             className="inline-flex h-6 w-10 shrink-0 items-center rounded-full border-2 p-0.5 transition-colors duration-200 data-checked:border-primary data-unchecked:border-muted-foreground data-checked:bg-primary data-unchecked:bg-muted"
             keepMounted
-          >
-            <span className="pointer-events-none relative flex size-4 items-center justify-center rounded-full transition-[translate,scale,background-color] duration-250 ease-spring group-active/menu-switch:not-data-disabled:scale-110 group-data-checked/menu-switch:translate-x-4 group-data-checked/menu-switch:bg-primary-foreground group-data-unchecked/menu-switch:bg-muted-foreground motion-reduce:transition-colors rtl:group-data-checked/menu-switch:-translate-x-4">
-              <CheckIcon
-                aria-hidden="true"
-                className="absolute size-3 text-primary opacity-0 transition-opacity group-data-checked/menu-switch:opacity-100"
-              />
-              <XIcon
-                aria-hidden="true"
-                className="absolute size-3 text-card opacity-100 transition-opacity group-data-checked/menu-switch:opacity-0"
-              />
-            </span>
-          </MenuPrimitive.CheckboxItemIndicator>
+            render={(indicatorProps, { checked }) => (
+              <span {...indicatorProps}>
+                <SwitchThumb
+                  checked={checked}
+                  className="size-4 group-active/menu-switch:not-group-data-disabled/menu-switch:scale-110 [&>svg]:size-3"
+                  travel={16}
+                />
+              </span>
+            )}
+          />
         </>
       ) : (
         <>

@@ -38,7 +38,7 @@
 | 短暂的结果反馈 | `toastManager.add`（`ui/toast`），`type` 决定图标与颜色 | 自写浮层，或给整条提示铺状态色 |
 | 可撤销的轻量操作 | `useUndoableAction`（`hooks/use-undoable-action`） | 弹出确认框或已提交后仍显示“撤销” |
 | 品牌图形 | `Logo`（`components/layout/logo`） | 图标库里的音符 |
-| 定制分段双色块图标 | `@/components/icons`（按 `layout` / `navigation` / `appearance` / `media` 分域，24×24 无描边双色块 + `ease-spring` 状态动效） | 细描边多元素方框图标 |
+| 定制分段双色块图标 | `@/components/icons`（按 `layout` / `navigation` / `appearance` / `media` 分域，24×24 无描边双色块，状态动效用 `ICON_MOTION`） | 细描边多元素方框图标 |
 | 404、加载失败、加载中 | `route-fallbacks`（`components/layout/route-fallbacks`），已在路由中默认启用 | 各页面自写报错文字 |
 | 认证与阻断页分屏 | `AuthStage`（`components/layout/auth-stage`） | 居中小卡片 |
 
@@ -136,8 +136,11 @@
 
 ## 动效
 
-- 只给状态变化加弹性：按下、选中、开关、按钮组切换。以圆角和颜色变化为主，统一使用 `duration-250 ease-spring`。
+- 只给状态变化加弹性：按下、选中、开关、按钮组切换。以圆角和颜色变化为主。
+- 按下时的圆角、颜色变化用 CSS `duration-250 ease-spring`。位移、旋转、缩放、变形这类可能中途反向的状态变化用 `motion`，参数取自 `src/lib/motion.ts`，不在组件里另写数值。
+- 普通页面和组件使用 `motion/react-m` 的 `m.*`。`motion.*` 会把整个动画引擎打进首屏，已由 `MotionProvider` 的 `strict` 禁止。
 - 页面切换、列表加载不做入场动画。弹窗和抽屉只用简短过渡，不回弹。
+- 认证页右侧图形是唯一可以夸张弹动的地方，只在点击后动。
 - 静止的内容不动，动效不得推动周围布局。`prefers-reduced-motion` 下只保留颜色变化。
 
 ## Color picker

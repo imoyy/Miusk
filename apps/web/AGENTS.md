@@ -8,6 +8,7 @@
 - **构建 / 样式**：Vite 8 + Tailwind CSS v4
 - **组件库**：`@coss/ui`（基于 `@base-ui/react`，已安装于 `src/components/ui/`；新增组件用 `bunx --bun shadcn@latest add @coss/<name>`，**严禁混入 Radix 原语**）
 - **动态配色**：`@material/material-color-utilities` `^0.4.0`（官方 Monet 引擎，`specVersion: '2025'`，固定使用 `EXPRESSIVE`）
+- **动效**：`motion`（`MotionProvider` 异步加载引擎，组件用 `m.*`；弹簧参数在 `src/lib/motion.ts`）
 - **校验与图标**：Zod + Material Symbols Rounded（`unplugin-icons` + `@iconify-json/material-symbols`）
 - **共享契约**：`@miusk/shared`（`workspace:*`）
 
@@ -56,11 +57,11 @@ apps/web/
     │   ├── color-picker.tsx     # 自维护取色器（ColorPicker / ColorSwatch）
     │   ├── icons/               # 自维护分段双色块定制图标（按 layout / navigation / appearance / media 分域）
     │   ├── ui/                  # 基础组件（coss 与自维护，清单见 component-style.md）
-    │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / top-bar / page-section / auth-stage / logo / route-fallbacks 等）
+    │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / top-bar / page-section / auth-stage / auth-shapes / logo / route-fallbacks 等）
     │   └── settings/            # 设置页分区组件（appearance / profile / password / sessions / subsonic）
     ├── hooks/                   # @coss 相关 hooks
-    ├── lib/                     # utils / format / monet / color / theme / loader-result / request-env 等工具
-    ├── integrations/            # TanStack Query 集成
+    ├── lib/                     # utils / format / monet / color / theme / motion / loader-result / request-env 等工具
+    ├── integrations/            # TanStack Query 与 motion 集成
     ├── server/
     │   ├── ktor-client.ts       # Ktor REST 请求封装与 KtorApiError
     │   ├── session.ts           # 双 HttpOnly Cookie（miusk_token / miusk_refresh_token）

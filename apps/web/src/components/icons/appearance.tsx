@@ -1,7 +1,8 @@
+import * as m from 'motion/react-m'
 import { useId } from 'react'
 import type { ReactElement, SVGProps } from 'react'
 import { cn } from '@/lib/utils'
-import { SPRING_MOTION, type StatefulIconProps } from './shared'
+import { ICON_MOTION, type StatefulIconProps } from './shared'
 
 export interface ThemeToggleIconProps extends SVGProps<SVGSVGElement> {
   /** 'light' 显示太阳，'dark' 显示新月；切换时弹性过渡。 */
@@ -27,56 +28,41 @@ export function ThemeToggleIcon({
       <defs>
         <mask id={maskId}>
           <rect fill="white" height="24" width="24" />
-          <circle
-            className={SPRING_MOTION}
+          <m.circle
+            {...ICON_MOTION}
+            animate={{ x: isDark ? 0 : 10, y: isDark ? 0 : -10 }}
             cx="16.4"
             cy="8"
             fill="black"
             r="6"
-            style={{
-              transform: isDark
-                ? 'translate(0px, 0px)'
-                : 'translate(10px, -10px)',
-            }}
           />
         </mask>
       </defs>
-      <circle
-        className={SPRING_MOTION}
+      <m.circle
+        {...ICON_MOTION}
+        animate={{ opacity: isDark ? 0 : 0.28, scale: isDark ? 0.7 : 1 }}
         cx="12"
         cy="12"
         fill="currentColor"
         r="9"
-        style={{
-          opacity: isDark ? 0 : 0.28,
-          transform: isDark ? 'scale(0.7)' : 'scale(1)',
-          transformOrigin: '12px 12px',
-        }}
       />
-      <circle
-        className={SPRING_MOTION}
+      <m.circle
+        {...ICON_MOTION}
+        animate={{ scale: isDark ? 1.06 : 0.7 }}
         cx="12"
         cy="12"
         fill="currentColor"
         fillOpacity="0.95"
         mask={`url(#${maskId})`}
         r="7.4"
-        style={{
-          transform: isDark ? 'scale(1.06)' : 'scale(0.7)',
-          transformOrigin: '12px 12px',
-        }}
       />
-      <circle
-        className={SPRING_MOTION}
+      <m.circle
+        {...ICON_MOTION}
+        animate={{ opacity: isDark ? 0.36 : 0, scale: isDark ? 1 : 0.3 }}
         cx="17.8"
         cy="7"
         fill="currentColor"
         r="2.1"
-        style={{
-          opacity: isDark ? 0.36 : 0,
-          transform: isDark ? 'scale(1)' : 'scale(0.3)',
-          transformOrigin: '17.8px 7px',
-        }}
       />
     </svg>
   )
@@ -103,12 +89,9 @@ export function PaletteIcon({
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <g
-          className={SPRING_MOTION}
-          style={{
-            transform: active ? 'rotate(90deg)' : 'rotate(0deg)',
-            transformOrigin: '12px 12px',
-          }}
+        <m.g
+          {...ICON_MOTION}
+          animate={{ rotate: active ? 90 : 0 }}
         >
           <rect
             fill="currentColor"
@@ -146,7 +129,7 @@ export function PaletteIcon({
             x="13"
             y="13"
           />
-        </g>
+        </m.g>
       </g>
     </svg>
   )

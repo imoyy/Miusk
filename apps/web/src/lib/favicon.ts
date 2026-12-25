@@ -1,6 +1,13 @@
-/** 与 public/favicon.svg 的 path 保持一致，眼睛为镂空。 */
-const CAT_PATH =
-  'M6 13Q6 2 15 7L27 14.5Q32 17 37 14.5L49 7Q58 2 58 13V36C58 51 47 60 32 60S6 51 6 36ZM22.5 27A4.5 4.5 0 0 0 18 31.5V42.5A4.5 4.5 0 0 0 27 42.5V31.5A4.5 4.5 0 0 0 22.5 27ZM41.5 27A4.5 4.5 0 0 0 37 31.5V42.5A4.5 4.5 0 0 0 46 42.5V31.5A4.5 4.5 0 0 0 41.5 27Z'
+/** 猫脸轮廓与两只眼睛，三段相连须与 public/favicon.svg 的 path 一致。 */
+export const CAT_BODY =
+  'M6 13Q6 2 15 7L27 14.5Q32 17 37 14.5L49 7Q58 2 58 13V36C58 51 47 60 32 60S6 51 6 36Z'
+export const CAT_EYES = [
+  'M22.5 27A4.5 4.5 0 0 0 18 31.5V42.5A4.5 4.5 0 0 0 27 42.5V31.5A4.5 4.5 0 0 0 22.5 27Z',
+  'M41.5 27A4.5 4.5 0 0 0 37 31.5V42.5A4.5 4.5 0 0 0 46 42.5V31.5A4.5 4.5 0 0 0 41.5 27Z',
+] as const
+
+/** 眼睛为镂空。 */
+const CAT_PATH = CAT_BODY + CAT_EYES.join('')
 
 const STATIC_FAVICON = '/favicon.svg'
 

@@ -1,7 +1,8 @@
+import * as m from 'motion/react-m'
 import { useId } from 'react'
 import type { ReactElement, SVGProps } from 'react'
 import { cn } from '@/lib/utils'
-import { SPRING_MOTION, type StatefulIconProps } from './shared'
+import { ICON_MOTION, type StatefulIconProps } from './shared'
 
 export interface SidebarPanelIconProps extends SVGProps<SVGSVGElement> {
   open?: boolean
@@ -28,11 +29,9 @@ export function SidebarPanelIcon({
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <g
-          className={SPRING_MOTION}
-          style={{
-            transform: open ? 'translateX(0px)' : 'translateX(-3.1px)',
-          }}
+        <m.g
+          {...ICON_MOTION}
+          animate={{ x: open ? 0 : -3.1 }}
         >
           <rect
             fill="currentColor"
@@ -52,7 +51,7 @@ export function SidebarPanelIcon({
             x="11.8"
             y="3.5"
           />
-        </g>
+        </m.g>
       </g>
     </svg>
   )
@@ -79,22 +78,22 @@ export function PageSectionIcon({
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: active ? 0.22 : 0.95 }}
           fill="currentColor"
           height="9.2"
           rx="2"
-          style={{ opacity: active ? 0.22 : 0.95 }}
           width="7.2"
           x="1"
           y="2"
         />
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: active ? 0.95 : 0.22 }}
           fill="currentColor"
           height="9"
           rx="2"
-          style={{ opacity: active ? 0.95 : 0.22 }}
           width="7.2"
           x="1"
           y="13.2"
@@ -143,22 +142,22 @@ export function SegmentedListIcon({
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: active ? 0.3 : 0.95 }}
           fill="currentColor"
           height="6.5"
           rx="1.8"
-          style={{ opacity: active ? 0.3 : 0.95 }}
           width="19"
           x="2.5"
           y="1"
         />
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: active ? 0.95 : 0.3 }}
           fill="currentColor"
           height="5"
           rx="1.8"
-          style={{ opacity: active ? 0.95 : 0.3 }}
           width="19"
           x="2.5"
           y="9.5"
@@ -209,42 +208,42 @@ export function SegmentedTableIcon({
           x="1"
           y="1"
         />
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: primaryOpacity }}
           fill="currentColor"
           height="5"
           rx="1.6"
-          style={{ opacity: primaryOpacity }}
           width="8.5"
           x="1"
           y="9"
         />
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: secondaryOpacity }}
           fill="currentColor"
           height="5"
           rx="1.6"
-          style={{ opacity: secondaryOpacity }}
           width="11.5"
           x="11.5"
           y="9"
         />
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: primaryOpacity }}
           fill="currentColor"
           height="6.5"
           rx="1.6"
-          style={{ opacity: primaryOpacity }}
           width="8.5"
           x="1"
           y="16"
         />
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: secondaryOpacity }}
           fill="currentColor"
           height="6.5"
           rx="1.6"
-          style={{ opacity: secondaryOpacity }}
           width="11.5"
           x="11.5"
           y="16"
@@ -275,22 +274,20 @@ export function ButtonGroupIcon({
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: active ? 0.3 : 0.95, rx: active ? 2 : 5.5 }}
           fill="currentColor"
           height="11"
-          rx={active ? 2 : 5.5}
-          style={{ opacity: active ? 0.3 : 0.95 }}
           width="9"
           x="2"
           y="6.5"
         />
-        <rect
-          className={SPRING_MOTION}
+        <m.rect
+          {...ICON_MOTION}
+          animate={{ opacity: active ? 0.95 : 0.3, rx: active ? 5.5 : 2 }}
           fill="currentColor"
           height="11"
-          rx={active ? 5.5 : 2}
-          style={{ opacity: active ? 0.95 : 0.3 }}
           width="9"
           x="13"
           y="6.5"

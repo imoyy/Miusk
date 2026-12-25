@@ -31,7 +31,7 @@ bun run build:web
 
 图形以 `public/favicon.svg` 为准。侧边栏和登录页的 Logo 取它的轮廓并填充当前主题色，因此图形需保持透明背景、单色。
 
-标签页图标由 `src/lib/favicon.ts` 按当前主题色生成，关闭动态色彩时使用静态的 `favicon.svg`。更换图形时需同步其中的 `CAT_PATH`。
+标签页图标由 `src/lib/favicon.ts` 按当前主题色生成，关闭动态色彩时使用静态的 `favicon.svg`。更换图形时需同步其中的 `CAT_BODY` 与 `CAT_EYES`，登录页右侧的猫脸也使用它们。
 
 修改后在 `apps/web` 下重新生成两个位图（需要 ImageMagick 与 librsvg）：
 

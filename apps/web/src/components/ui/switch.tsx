@@ -1,10 +1,51 @@
 "use client";
 
+import { useDirection } from "@base-ui/react/direction-provider";
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
+import * as m from "motion/react-m";
 import CheckIcon from "~icons/material-symbols/check-rounded";
 import XIcon from "~icons/material-symbols/close-rounded";
 import type React from "react";
+import { SPRING_FAST } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+
+/** 开关滑块，位移由弹簧驱动，中途反向也保持连贯。尺寸由 className 指定。 */
+export function SwitchThumb({
+  checked,
+  className,
+  travel,
+}: {
+  checked: boolean;
+  className?: string;
+  /** 开启时移动的距离，单位 px。 */
+  travel: number;
+}): React.ReactElement {
+  const direction = useDirection();
+  const offset = direction === "rtl" ? -travel : travel;
+
+  return (
+    <m.span
+      animate={{ x: checked ? offset : 0 }}
+      className={cn(
+        "pointer-events-none relative flex items-center justify-center rounded-full transition-[scale,background-color] duration-250 ease-spring motion-reduce:transition-colors [&>svg]:absolute [&>svg]:transition-opacity",
+        checked ? "bg-primary-foreground" : "bg-muted-foreground",
+        className,
+      )}
+      data-slot="switch-thumb"
+      initial={false}
+      transition={SPRING_FAST}
+    >
+      <CheckIcon
+        aria-hidden="true"
+        className={cn("text-primary", !checked && "opacity-0")}
+      />
+      <XIcon
+        aria-hidden="true"
+        className={cn("text-card", checked && "opacity-0")}
+      />
+    </m.span>
+  );
+}
 
 export function Switch({
   className,
@@ -20,18 +61,14 @@ export function Switch({
       {...props}
     >
       <SwitchPrimitive.Thumb
-        className="pointer-events-none relative flex size-6 items-center justify-center rounded-full transition-[translate,scale,background-color] duration-250 ease-spring group-active/switch:not-data-disabled:scale-110 data-checked:translate-x-5 data-checked:bg-primary-foreground data-unchecked:bg-muted-foreground motion-reduce:transition-colors rtl:data-checked:-translate-x-5"
-        data-slot="switch-thumb"
-      >
-        <CheckIcon
-          aria-hidden="true"
-          className="absolute size-4 text-primary opacity-0 transition-opacity group-data-checked/switch:opacity-100"
-        />
-        <XIcon
-          aria-hidden="true"
-          className="absolute size-4 text-card opacity-100 transition-opacity group-data-checked/switch:opacity-0"
-        />
-      </SwitchPrimitive.Thumb>
+        render={(_, { checked }) => (
+          <SwitchThumb
+            checked={checked}
+            className="size-6 group-active/switch:not-group-data-disabled/switch:scale-110 [&>svg]:size-4"
+            travel={20}
+          />
+        )}
+      />
     </SwitchPrimitive.Root>
   );
 }

@@ -1,7 +1,8 @@
+import * as m from 'motion/react-m'
 import { useId } from 'react'
 import type { ReactElement } from 'react'
 import { cn } from '@/lib/utils'
-import { SPRING_MOTION, type StatefulIconProps } from './shared'
+import { ICON_MOTION, type StatefulIconProps } from './shared'
 
 /** 黑胶曲库图标：大圆角唱片封套配探出的半透明黑胶唱片，激活态向右滑出。 */
 export function MusicLibraryIcon({
@@ -30,12 +31,10 @@ export function MusicLibraryIcon({
         </mask>
       </defs>
       <g mask={`url(#${sleeveMaskId})`}>
-        <g
-          className={SPRING_MOTION}
+        <m.g
+          {...ICON_MOTION}
+          animate={{ x: active ? 2.4 : 0 }}
           opacity="0.38"
-          style={{
-            transform: active ? 'translateX(2.4px)' : 'translateX(0px)',
-          }}
         >
           <circle
             cx="14.2"
@@ -44,7 +43,7 @@ export function MusicLibraryIcon({
             mask={`url(#${holeMaskId})`}
             r="6.8"
           />
-        </g>
+        </m.g>
       </g>
       <rect
         fill="currentColor"

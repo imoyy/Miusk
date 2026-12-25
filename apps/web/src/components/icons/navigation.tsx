@@ -1,7 +1,8 @@
+import * as m from 'motion/react-m'
 import { useId } from 'react'
 import type { ReactElement } from 'react'
 import { cn } from '@/lib/utils'
-import { SPRING_MOTION, type StatefulIconProps } from './shared'
+import { ICON_MOTION, type StatefulIconProps } from './shared'
 
 /** 概览仪表盘图标：四块错落 Bento 分段色块，激活态弹性换位。 */
 export function DashboardIcon({
@@ -24,11 +25,9 @@ export function DashboardIcon({
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <g
-          className={SPRING_MOTION}
-          style={{
-            transform: active ? 'translateY(-3px)' : 'translateY(0px)',
-          }}
+        <m.g
+          {...ICON_MOTION}
+          animate={{ y: active ? -3 : 0 }}
         >
           <rect
             fill="currentColor"
@@ -48,12 +47,10 @@ export function DashboardIcon({
             x="-1"
             y="14.5"
           />
-        </g>
-        <g
-          className={SPRING_MOTION}
-          style={{
-            transform: active ? 'translateY(3px)' : 'translateY(0px)',
-          }}
+        </m.g>
+        <m.g
+          {...ICON_MOTION}
+          animate={{ y: active ? 3 : 0 }}
         >
           <rect
             fill="currentColor"
@@ -73,7 +70,7 @@ export function DashboardIcon({
             x="13"
             y="11.5"
           />
-        </g>
+        </m.g>
       </g>
     </svg>
   )
@@ -92,12 +89,9 @@ export function UsersIcon({
       viewBox="0 0 24 24"
       {...props}
     >
-      <g
-        className={SPRING_MOTION}
-        style={{
-          opacity: active ? 0.55 : 0.32,
-          transform: active ? 'translateX(1.3px)' : 'translateX(0px)',
-        }}
+      <m.g
+        {...ICON_MOTION}
+        animate={{ opacity: active ? 0.55 : 0.32, x: active ? 1.3 : 0 }}
       >
         <circle cx="16.4" cy="8.6" fill="currentColor" r="2.9" />
         <rect
@@ -108,7 +102,7 @@ export function UsersIcon({
           x="13.5"
           y="13.4"
         />
-      </g>
+      </m.g>
       <circle cx="9.2" cy="7.6" fill="currentColor" fillOpacity="0.95" r="3.6" />
       <rect
         fill="currentColor"
@@ -163,30 +157,26 @@ export function AuditLogIcon({
           y="9.5"
         />
       </g>
-      <rect
-        className={SPRING_MOTION}
+      <m.rect
+        {...ICON_MOTION}
+        animate={{ scaleX: active ? 1.45 : 1 }}
+        style={{ originX: 0 }}
         fill="currentColor"
         fillOpacity="0.95"
         height="2.4"
         rx="1.2"
-        style={{
-          transform: active ? 'scaleX(1.45)' : 'scaleX(1)',
-          transformOrigin: '6.5px 13.4px',
-        }}
         width="6.5"
         x="6.5"
         y="12.2"
       />
-      <rect
-        className={SPRING_MOTION}
+      <m.rect
+        {...ICON_MOTION}
+        animate={{ scaleX: active ? 0.68 : 1 }}
+        style={{ originX: 0 }}
         fill="currentColor"
         fillOpacity="0.52"
         height="2.4"
         rx="1.2"
-        style={{
-          transform: active ? 'scaleX(0.68)' : 'scaleX(1)',
-          transformOrigin: '6.5px 17.4px',
-        }}
         width="11"
         x="6.5"
         y="16.2"
@@ -217,14 +207,10 @@ export function SettingsIcon({
         </mask>
       </defs>
       <g mask={`url(#${maskId})`}>
-        <g
-          className={SPRING_MOTION}
-          style={{
-            opacity: active ? 0.55 : 0.34,
-            // 外盘每 45° 重合一次，转 22.5° 才能看出区别
-            transform: active ? 'rotate(22.5deg)' : 'rotate(0deg)',
-            transformOrigin: '12px 12px',
-          }}
+        <m.g
+          {...ICON_MOTION}
+          // 外盘每 45° 重合一次，转 22.5° 才能看出区别
+          animate={{ opacity: active ? 0.55 : 0.34, rotate: active ? 22.5 : 0 }}
         >
           <rect
             fill="currentColor"
@@ -243,7 +229,7 @@ export function SettingsIcon({
             x="4.5"
             y="4.5"
           />
-        </g>
+        </m.g>
       </g>
       <circle cx="12" cy="12" fill="currentColor" fillOpacity="0.95" r="3.4" />
     </svg>
