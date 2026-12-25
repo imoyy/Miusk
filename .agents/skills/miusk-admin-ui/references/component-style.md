@@ -7,6 +7,7 @@
 | 场景 | 使用 | 不要用 |
 | --- | --- | --- |
 | 页面分区（左标题、右内容） | `PageSection`（`components/layout/page-section`） | 用 `CardFrame` 包住分区，或限宽后靠左 |
+| 页面标题与顶栏 | `TopBar`（`components/layout/top-bar`） | 自写 `<header>`、`Breadcrumb`、正文大标题 |
 | 设置项、简单列表 | `SegmentedList`（`ui/segmented-list`），行组件见下 | `Card` 内的 `Field` 堆叠、`Separator` 分行 |
 | ├ 点整行打开弹窗或跳转 | `SegmentedListActionItem` | 行尾单独放“编辑”按钮 |
 | ├ 开关 | `SegmentedListSwitchItem` | 自行拼接 `Label` 与 `Switch` |
@@ -17,16 +18,28 @@
 | 几个选项里选一个 | `ConnectedButtonGroup` 与 `ConnectedButtonGroupItem`（`ui/button-group`） | `SegmentedControl`、`ToggleGroup` |
 | 一组相关动作 | `ButtonGroup`（`ui/button-group`） | 散放的按钮、`Group` 拼接 |
 | 单个按钮 | `Button`（`ui/button`） | 自定义高度和圆角的 `<button>` |
+| 搜索栏 | `InputGroup variant="pill"`（`ui/input-group`） | 细边框方角搜索框 |
+| 文本输入 | `Input`（`ui/input`） | |
+| 下拉选择 | `Select`（`ui/select`） | |
+| 状态标签 | `Badge`（`ui/badge`） | 矩形小圆角标签 |
+| 空状态 | `Empty`（`ui/empty`） | 叠放斜角边框小方块 |
+| 复制按钮 | `CopyButton`（`components/layout/copy-button`，默认 `secondary`） | |
 | 列表外的开关 | `Switch`（`ui/switch`） | `Checkbox` 充当开关 |
 | 选择颜色 | `ColorPicker`（`components/color-picker`） | `<input type="color">` |
 | 预设颜色圆点 | `ColorSwatch`（`components/color-picker`） | |
 | 侧边栏开合 | `SidebarTrigger`，已放在 `AppSidebar` 头部 | 在桌面端顶栏再放一个 |
-| 查看详情 | `Drawer`（`ui/drawer`） | |
-| 编辑表单 | `Dialog`（`ui/dialog`） | |
+| 查看详情 | `Drawer`（`ui/drawer`），右侧 `variant="inset"`，内容用 `SegmentedList` | `dl` 或 `Separator` 分行 |
+| 编辑表单 | `Dialog`（`ui/dialog`） | 灰底或带分隔线的页脚 |
 | 无法挽回的确认 | `AlertDialog`（`ui/alert-dialog`） | |
+| 表单报错、需要留在页面上的提示 | `Alert`（`ui/alert`），首个子元素放图标 | 细边框提示条、用 toast 报表单错误 |
+| 图标按钮的名称 | `Tooltip`（`ui/tooltip`） | 用它放必要说明 |
+| 点开的小面板 | `Popover`（`ui/popover`） | 用它放菜单或表单 |
+| 弹出菜单与层叠子菜单 | `Menu`、`MenuSub`（`ui/menu`） | |
+| 短暂的结果反馈 | `toastManager.add`（`ui/toast`），`type` 决定图标与颜色 | 自写浮层，或给整条提示铺状态色 |
+| 可撤销的轻量操作 | `useUndoableAction`（`hooks/use-undoable-action`） | 弹出确认框或已提交后仍显示“撤销” |
+| 认证与阻断页分屏 | `AuthStage`（`components/layout/auth-stage`） | 居中小卡片 |
 
-- `ui/` 与 `layout/` 均位于 `apps/web/src/components/`。
-- 尚无专用组件的场景：可撤销的提示、登录页分屏。做到对应页面时再实现，并补进上表。
+- `ui/` 与 `layout/` 均位于 `apps/web/src/components/`，`hooks/` 位于 `apps/web/src/hooks/`。
 - 现有页面还没有全部换成这些组件。改到某个页面时一并替换，旧写法不能作为参考。
 
 ## 目标气质
@@ -95,6 +108,28 @@
 - 按下时圆角收小到 8–12px，松开后弹回。
 - 主按钮用默认变体，次要按钮用 `secondary`，取消用 `ghost`，删除用 `destructive`，列表内的吊销等轻量危险操作用 `destructive-outline`。少用 `outline`。
 
+## 菜单
+
+弹出菜单与层叠展开子菜单统一使用 `src/components/ui/menu.tsx`：
+
+- 外层容器 `rounded-[24px]`、`p-1.5`、`gap-0.5`；菜单项为同心圆角 `rounded-[18px]`，按下时收小到 `10px`（`duration-250 ease-spring`）。
+- `MenuRadioItem` 与默认 `MenuCheckboxItem` 的对勾放在右侧，选中项使用 `bg-selected text-selected-foreground` 主题色胶囊底。`MenuCheckboxItem` 的 `variant="switch"` 使用与 `ui/switch.tsx` 一致的带勾/叉图标小开关。
+- `MenuSubTrigger` 默认 `openOnHover={false}`，点击或键盘触发后展开层叠子菜单；`MenuSubPopup` 以略宽、更高阴影的 `rounded-[24px]` 卡片就地盖在触发行上，顶部渲染可点击的标题栏（带向下的箭头）用于收起当前子菜单。`MenuSub` 自动复用直接子级 `MenuSubTrigger` 的内容，也可通过 `header` 覆盖或传 `false` 隐藏。
+
+## 浮层与提示
+
+所有浮层使用 `bg-popover`、`border-border/70` 细描边和柔和阴影，不加内侧高光线。圆角随尺寸递减：
+
+| 组件 | 圆角 | 阴影 |
+| --- | --- | --- |
+| `Dialog`、`AlertDialog`、`Drawer` | 28px | `shadow-xl/14` |
+| `Popover`、`Menu`、toast | 24px | `shadow-lg/10` |
+| `Tooltip` | 12px | `shadow-md/10` |
+
+- 弹窗、确认框和抽屉的页脚与内容同底色，不加分隔线。手机上弹窗贴底，只保留上方两个大圆角。
+- 抽屉底色与列表行同色，`DrawerPanel` 已把其中的行底色换成页面底色，分段列表直接放入即可。短内容放 `trailing`，长文本放 `description`。
+- `Alert` 圆角 20px，浅状态色底加圆形图标，不加边框。只有一句话时省略 `AlertTitle`。toast 用同样的圆形图标，但底色保持 `bg-popover`。
+
 ## 动效
 
 - 只给状态变化加弹性：按下、选中、开关、按钮组切换。以圆角和颜色变化为主，统一使用 `duration-250 ease-spring`。
@@ -121,7 +156,7 @@
 
 目标是外观、变体和动效全部由项目自己定义，焦点管理、键盘操作和弹层定位等行为继续使用 Base UI。
 
-- 这是渐进过程，随用户的需要逐个改写。已自维护：`button`、`button-group`、`switch`、`segmented-list`、`table`、`sidebar`、`color-picker`、`page-section`。其余沿用 coss。
+- 这是渐进过程，随用户的需要逐个改写。已自维护：`button`、`button-group`、`switch`、`input`、`input-group`、`select`、`kbd`、`command`、`empty`、`badge`、`segmented-list`、`table`、`sidebar`、`menu`、`color-picker`、`page-section`、`top-bar`、`toast`、`dialog`、`alert-dialog`、`drawer`、`alert`、`tooltip`、`popover`。其余沿用 coss，用到时再改。
 - 不主动一次性重写全部组件。改到某个页面时，只改写该页面用到且本文件已有规则的组件。
 - 已自维护的组件不再用 shadcn CLI 覆盖。直接改 `src/components/ui/` 中的文件，不在外面再包一层。
 

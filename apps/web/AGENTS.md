@@ -8,7 +8,7 @@
 - **构建 / 样式**：Vite 8 + Tailwind CSS v4
 - **组件库**：`@coss/ui`（基于 `@base-ui/react`，已安装于 `src/components/ui/`；新增组件用 `bunx --bun shadcn@latest add @coss/<name>`，**严禁混入 Radix 原语**）
 - **动态配色**：`@material/material-color-utilities` `^0.4.0`（官方 Monet 引擎，`specVersion: '2025'`，固定使用 `EXPRESSIVE`）
-- **校验与图标**：Zod + `lucide-react`
+- **校验与图标**：Zod + Material Symbols Rounded（`unplugin-icons` + `@iconify-json/material-symbols`）
 - **共享契约**：`@miusk/shared`（`workspace:*`）
 
 ## UI/UX 设计指导
@@ -54,7 +54,7 @@ apps/web/
     ├── components/
     │   ├── color-picker.tsx     # 自维护取色器（ColorPicker / ColorSwatch）
     │   ├── ui/                  # 基础组件（coss 与自维护，清单见 component-style.md）
-    │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / page-header / page-section / auth-stage 等）
+    │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / top-bar / page-section / auth-stage 等）
     │   └── settings/            # 设置页分区组件（appearance / profile / password / sessions / subsonic）
     ├── hooks/                   # @coss 相关 hooks
     ├── lib/                     # utils / format / monet / color / theme 等工具
