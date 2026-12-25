@@ -19,7 +19,7 @@ export interface MonetSeedPreset {
 }
 
 export const DEFAULT_MONET_CONFIG: MonetConfig = {
-  enabled: true,
+  enabled: false,
   seedColor: '#2e7d5b',
   contrastLevel: 0,
 }
@@ -241,9 +241,3 @@ export function applyMonetCssVars(vars: Record<string, string> | null): void {
     style.setProperty(key, value)
   }
 }
-
-export const DEFAULT_MONET_VARS_LIGHT: Record<string, string> =
-  generateMonetCssVars(DEFAULT_MONET_CONFIG, false)
-
-export const DEFAULT_MONET_VARS_DARK: Record<string, string> =
-  generateMonetCssVars(DEFAULT_MONET_CONFIG, true)

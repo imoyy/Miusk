@@ -11,8 +11,6 @@ import type { ReactNode } from 'react'
 import { CAT_PATH, applyFavicon } from '@/lib/favicon'
 import {
   DEFAULT_MONET_CONFIG,
-  DEFAULT_MONET_VARS_DARK,
-  DEFAULT_MONET_VARS_LIGHT,
   applyMonetCssVars,
   generateMonetCssVars,
   sanitizeMonetConfig,
@@ -29,7 +27,7 @@ export const MONET_VARS_CACHE_KEY = 'miusk_monet_vars_cache'
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
-export const THEME_INIT_SCRIPT = `(function(){try{var tk='${THEME_STORAGE_KEY}';var v=localStorage.getItem(tk);var m=v==='light'||v==='dark'||v==='system'?v:'system';var d=m==='dark'||(m==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;if(d){r.classList.add('dark');}else{r.classList.remove('dark');}var ck='${MONET_VARS_CACHE_KEY}';var raw=localStorage.getItem(ck);if(raw==='disabled'){return;}var palette=null;var lightPalette=null;if(raw){var parsed=JSON.parse(raw);if(parsed&&typeof parsed==='object'){palette=d?parsed.dark:parsed.light;lightPalette=parsed.light;}}if(!palette){palette=d?${JSON.stringify(DEFAULT_MONET_VARS_DARK)}:${JSON.stringify(DEFAULT_MONET_VARS_LIGHT)};}if(!lightPalette){lightPalette=${JSON.stringify(DEFAULT_MONET_VARS_LIGHT)};}for(var key in palette){if(Object.prototype.hasOwnProperty.call(palette,key)){r.style.setProperty(key,palette[key]);}}var link=document.querySelector('link[rel="icon"][type="image/svg+xml"]');if(link&&lightPalette['--primary']&&lightPalette['--primary-foreground']){var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="'+lightPalette['--primary-foreground']+'" d="M16 25h32v24H16z"/><path fill="'+lightPalette['--primary']+'" fill-rule="evenodd" d="${CAT_PATH}"/></svg>';link.setAttribute('href','data:image/svg+xml,'+encodeURIComponent(svg));}}catch(e){}})();`
+export const THEME_INIT_SCRIPT = `(function(){try{var tk='${THEME_STORAGE_KEY}';var v=localStorage.getItem(tk);var m=v==='light'||v==='dark'||v==='system'?v:'system';var d=m==='dark'||(m==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;if(d){r.classList.add('dark');}else{r.classList.remove('dark');}var ck='${MONET_VARS_CACHE_KEY}';var raw=localStorage.getItem(ck);if(!raw||raw==='disabled'){return;}var parsed=JSON.parse(raw);var palette=d?parsed.dark:parsed.light;var lightPalette=parsed.light;if(!palette||!lightPalette){return;}for(var key in palette){if(Object.prototype.hasOwnProperty.call(palette,key)){r.style.setProperty(key,palette[key]);}}var link=document.querySelector('link[rel="icon"][type="image/svg+xml"]');if(link&&lightPalette['--primary']&&lightPalette['--primary-foreground']){var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="'+lightPalette['--primary-foreground']+'" d="M16 25h32v24H16z"/><path fill="'+lightPalette['--primary']+'" fill-rule="evenodd" d="${CAT_PATH}"/></svg>';link.setAttribute('href','data:image/svg+xml,'+encodeURIComponent(svg));}}catch(e){}})();`
 
 interface ThemeContextValue {
   theme: ThemeMode
