@@ -4,10 +4,14 @@ import type { UserProfileResponse } from '@miusk/shared'
 import ChevronsUpDownIcon from '~icons/material-symbols/unfold-more-rounded'
 import LogOutIcon from '~icons/material-symbols/logout-rounded'
 import {
+  AlbumIcon,
+  ArtistIcon,
   AuditLogIcon,
   DashboardIcon,
   MusicLibraryIcon,
+  PlaylistIcon,
   SettingsIcon,
+  TrackIcon,
   UsersIcon,
 } from '@/components/icons'
 import { Logo } from '@/components/layout/logo'
@@ -49,15 +53,21 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
   const { state, isMobile, setOpenMobile } = useSidebar()
   const isCollapsedRail = state === 'collapsed' && !isMobile
   const isDashboardActive = pathname === '/dashboard'
+  const isAlbumsActive = pathname.startsWith('/albums')
+  const isArtistsActive = pathname.startsWith('/artists')
+  const isTracksActive = pathname.startsWith('/tracks')
+  const isPlaylistsActive = pathname.startsWith('/playlists')
   const isLibrariesActive = pathname.startsWith('/libraries')
   const isSettingsActive = pathname.startsWith('/settings')
   const isUsersActive = pathname.startsWith('/admin/users')
   const isAuditActive = pathname.startsWith('/admin/audit')
 
+  const canReadLibrary = hasPermission(user, 'LIBRARY_READ')
   const canManageLibraries =
     hasPermission(user, 'LIBRARY_SCAN') || hasPermission(user, 'SYSTEM_ADMIN')
   const canManageUsers =
     hasRole(user, 'ADMIN') && hasPermission(user, 'USERS_MANAGE')
+  const hasAdminGroup = canManageLibraries || canManageUsers
 
   const closeMobile = () => setOpenMobile(false)
 
@@ -90,18 +100,109 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                   <span>概览</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-              {canManageLibraries && (
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {canReadLibrary && (
+          <SidebarGroup>
+            <SidebarGroupLabel>音乐</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    isActive={isLibrariesActive}
-                    render={<Link onClick={closeMobile} to="/libraries" />}
-                    tooltip="曲库管理"
+                    isActive={isAlbumsActive}
+                    render={<Link onClick={closeMobile} to="/albums" />}
+                    tooltip="专辑"
                   >
-                    <MusicLibraryIcon active={isLibrariesActive} />
-                    <span>曲库管理</span>
+                    <AlbumIcon active={isAlbumsActive} />
+                    <span>专辑</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-              )}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={isArtistsActive}
+                    render={<Link onClick={closeMobile} to="/artists" />}
+                    tooltip="艺术家"
+                  >
+                    <ArtistIcon active={isArtistsActive} />
+                    <span>艺术家</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={isTracksActive}
+                    render={<Link onClick={closeMobile} to="/tracks" />}
+                    tooltip="曲目"
+                  >
+                    <TrackIcon active={isTracksActive} />
+                    <span>曲目</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={isPlaylistsActive}
+                    render={<Link onClick={closeMobile} to="/playlists" />}
+                    tooltip="歌单"
+                  >
+                    <PlaylistIcon active={isPlaylistsActive} />
+                    <span>歌单</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+
+        {hasAdminGroup && (
+          <SidebarGroup>
+            <SidebarGroupLabel>管理</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {canManageLibraries && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={isLibrariesActive}
+                      render={<Link onClick={closeMobile} to="/libraries" />}
+                      tooltip="曲库"
+                    >
+                      <MusicLibraryIcon active={isLibrariesActive} />
+                      <span>曲库</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
+                {canManageUsers && (
+                  <>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        isActive={isUsersActive}
+                        render={<Link onClick={closeMobile} to="/admin/users" />}
+                        tooltip="用户管理"
+                      >
+                        <UsersIcon active={isUsersActive} />
+                        <span>用户管理</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        isActive={isAuditActive}
+                        render={<Link onClick={closeMobile} to="/admin/audit" />}
+                        tooltip="审计日志"
+                      >
+                        <AuditLogIcon active={isAuditActive} />
+                        <span>审计日志</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  </>
+                )}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+
+        <SidebarGroup className="mt-auto">
+          <SidebarGroupContent>
+            <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   isActive={isSettingsActive}
@@ -115,36 +216,6 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-
-        {canManageUsers && (
-          <SidebarGroup>
-            <SidebarGroupLabel>访问与安全</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    isActive={isUsersActive}
-                    render={<Link onClick={closeMobile} to="/admin/users" />}
-                    tooltip="用户管理"
-                  >
-                    <UsersIcon active={isUsersActive} />
-                    <span>用户管理</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    isActive={isAuditActive}
-                    render={<Link onClick={closeMobile} to="/admin/audit" />}
-                    tooltip="审计日志"
-                  >
-                    <AuditLogIcon active={isAuditActive} />
-                    <span>审计日志</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
       </SidebarContent>
 
       <SidebarFooter>

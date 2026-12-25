@@ -7,11 +7,15 @@ import MonitorIcon from '~icons/material-symbols/desktop-windows-outline-rounded
 import UserIcon from '~icons/material-symbols/person-outline-rounded'
 import type { ComponentType, SVGProps } from 'react'
 import {
+  AlbumIcon,
+  ArtistIcon,
   AuditLogIcon,
   DashboardIcon,
   MusicLibraryIcon,
   PaletteIcon,
+  PlaylistIcon,
   ThemeToggleIcon,
+  TrackIcon,
   UsersIcon,
 } from '@/components/icons'
 import {
@@ -66,6 +70,7 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const router = useRouter()
   const { setTheme } = useTheme()
+  const canReadLibrary = hasPermission(user, 'LIBRARY_READ')
   const canManageLibraries =
     hasPermission(user, 'LIBRARY_SCAN') || hasPermission(user, 'SYSTEM_ADMIN')
   const canScan = hasPermission(user, 'LIBRARY_SCAN')
@@ -99,11 +104,52 @@ export function CommandPalette({
       },
     ]
 
+    if (canReadLibrary) {
+      navigationItems.push(
+        {
+          id: 'nav-albums',
+          label: '专辑',
+          keywords: 'albums cover 专辑 唱片 封面',
+          icon: AlbumIcon,
+          onSelect: () => {
+            void router.navigate({ to: '/albums' })
+          },
+        },
+        {
+          id: 'nav-artists',
+          label: '艺术家',
+          keywords: 'artists singer band 艺术家 歌手 乐队',
+          icon: ArtistIcon,
+          onSelect: () => {
+            void router.navigate({ to: '/artists' })
+          },
+        },
+        {
+          id: 'nav-tracks',
+          label: '曲目',
+          keywords: 'tracks songs music 曲目 歌曲 音乐',
+          icon: TrackIcon,
+          onSelect: () => {
+            void router.navigate({ to: '/tracks' })
+          },
+        },
+        {
+          id: 'nav-playlists',
+          label: '歌单',
+          keywords: 'playlists favorites starred 歌单 收藏 喜欢',
+          icon: PlaylistIcon,
+          onSelect: () => {
+            void router.navigate({ to: '/playlists' })
+          },
+        },
+      )
+    }
+
     if (canManageLibraries) {
       navigationItems.push({
         id: 'nav-libraries',
-        label: '曲库管理',
-        keywords: 'library libraries music 曲库 目录 音乐库',
+        label: '曲库',
+        keywords: 'library libraries music 曲库 目录 音乐库 曲库管理',
         icon: MusicLibraryIcon,
         onSelect: () => {
           void router.navigate({ to: '/libraries', search: { tab: 'sources' } })
@@ -214,7 +260,7 @@ export function CommandPalette({
       { value: '设置', items: settingsItems },
       { value: '外观', items: themeItems },
     ]
-  }, [canManageLibraries, canScan, canManageUsers, router, setTheme])
+  }, [canReadLibrary, canManageLibraries, canScan, canManageUsers, router, setTheme])
 
   const handleSelect = (item: CommandEntry) => {
     onOpenChange(false)

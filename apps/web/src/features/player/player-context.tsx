@@ -1,0 +1,503 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { useServerFn } from '@tanstack/react-start'
+import type { ReactNode } from 'react'
+import type { TrackResponse } from '@miusk/shared'
+import { toastManager } from '@/components/ui/toast'
+import { scrobbleTrackFn } from '@/server/collection.functions'
+
+const VOLUME_STORAGE_KEY = 'miusk.player.volume'
+
+interface PlayerContextValue {
+  queue: TrackResponse[]
+  currentIndex: number
+  currentTrack: TrackResponse | null
+  isPlaying: boolean
+  isLoading: boolean
+  currentTime: number
+  duration: number
+  volume: number
+  muted: boolean
+  playTrack: (
+    track: TrackResponse,
+    nextQueue?: TrackResponse[],
+    startIndex?: number,
+  ) => void
+  playQueue: (tracks: TrackResponse[], startIndex?: number) => void
+  enqueueNext: (track: TrackResponse) => void
+  appendToQueue: (track: TrackResponse) => void
+  togglePlay: () => void
+  next: () => void
+  prev: () => void
+  seek: (seconds: number) => void
+  setVolume: (volume: number) => void
+  toggleMute: () => void
+  jumpToIndex: (index: number) => void
+  removeFromQueue: (index: number) => void
+  clearQueue: () => void
+  closePlayer: () => void
+}
+
+const PlayerContext = createContext<PlayerContextValue | null>(null)
+
+function readStoredVolume(): number {
+  try {
+    const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY)
+    if (raw === null) return 0.85
+    const parsed = Number.parseFloat(raw)
+    if (!Number.isFinite(parsed)) return 0.85
+    return Math.min(1, Math.max(0, parsed))
+  } catch {
+    return 0.85
+  }
+}
+
+export function PlayerProvider({ children }: { children: ReactNode }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const doScrobble = useServerFn(scrobbleTrackFn)
+  const scrobbledTrackIdRef = useRef<string | null>(null)
+  const shouldAutoplayRef = useRef(false)
+  const currentTrackIdRef = useRef<string | null>(null)
+
+  const [queue, setQueue] = useState<TrackResponse[]>([])
+  const [currentIndex, setCurrentIndex] = useState<number>(-1)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [volume, setVolumeState] = useState(0.85)
+  const [muted, setMuted] = useState(false)
+  const [hydrated, setHydrated] = useState(false)
+
+  const currentTrack =
+    currentIndex >= 0 && currentIndex < queue.length
+      ? queue[currentIndex]
+      : null
+
+  currentTrackIdRef.current = currentTrack?.id ?? null
+
+  // Hydrate persisted volume safely on client.
+  useEffect(() => {
+    setVolumeState(readStoredVolume())
+    setHydrated(true)
+  }, [])
+
+  // Sync volume & muted state to audio element.
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    audio.volume = volume
+    audio.muted = muted
+    if (hydrated) {
+      try {
+        window.localStorage.setItem(VOLUME_STORAGE_KEY, String(volume))
+      } catch {
+        // Ignore storage errors (private mode / quota).
+      }
+    }
+  }, [volume, muted, hydrated])
+
+  // Load & optionally play when active track changes.
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+
+    if (!currentTrack) {
+      audio.pause()
+      audio.removeAttribute('src')
+      audio.load()
+      setIsPlaying(false)
+      setIsLoading(false)
+      setCurrentTime(0)
+      setDuration(0)
+      scrobbledTrackIdRef.current = null
+      return
+    }
+
+    const nextSrc = `/api/tracks/${encodeURIComponent(currentTrack.id)}/stream`
+    const isSameSrc = audio.getAttribute('src') === nextSrc
+    if (!isSameSrc) {
+      scrobbledTrackIdRef.current = null
+      setCurrentTime(0)
+      setDuration(
+        currentTrack.durationMs > 0 ? currentTrack.durationMs / 1000 : 0,
+      )
+      setIsLoading(true)
+      audio.src = nextSrc
+      audio.load()
+    }
+
+    if (shouldAutoplayRef.current) {
+      shouldAutoplayRef.current = false
+      void audio.play().catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setIsPlaying(false)
+        setIsLoading(false)
+      })
+    }
+  }, [currentTrack?.id])
+
+  const playQueue = useCallback((tracks: TrackResponse[], startIndex = 0) => {
+    if (tracks.length === 0) return
+    const safeIndex = Math.min(Math.max(startIndex, 0), tracks.length - 1)
+    const target = tracks[safeIndex]
+    const audio = audioRef.current
+
+    if (target.id === currentTrackIdRef.current && audio) {
+      setQueue(tracks)
+      setCurrentIndex(safeIndex)
+      if (audio.paused) {
+        void audio.play().catch(() => {})
+      } else {
+        audio.currentTime = 0
+        void audio.play().catch(() => {})
+      }
+      return
+    }
+
+    shouldAutoplayRef.current = true
+    setQueue(tracks)
+    setCurrentIndex(safeIndex)
+  }, [])
+
+  const playTrack = useCallback(
+    (track: TrackResponse, nextQueue?: TrackResponse[], startIndex?: number) => {
+      if (nextQueue && nextQueue.length > 0) {
+        const idx =
+          startIndex !== undefined
+            ? startIndex
+            : nextQueue.findIndex((item) => item.id === track.id)
+        playQueue(nextQueue, idx >= 0 ? idx : 0)
+        return
+      }
+      playQueue([track], 0)
+    },
+    [playQueue],
+  )
+
+  const enqueueNext = useCallback((track: TrackResponse) => {
+    setQueue((prev) => {
+      if (prev.length === 0) {
+        shouldAutoplayRef.current = true
+        setCurrentIndex(0)
+        return [track]
+      }
+      const next = prev.slice()
+      const insertAt = Math.min(
+        Math.max(currentIndex + 1, 0),
+        next.length,
+      )
+      next.splice(insertAt, 0, track)
+      return next
+    })
+    toastManager.add({
+      title: '已加入下一首播放',
+      description: track.title,
+      type: 'success',
+    })
+  }, [currentIndex])
+
+  const appendToQueue = useCallback((track: TrackResponse) => {
+    setQueue((prev) => {
+      if (prev.length === 0) {
+        shouldAutoplayRef.current = true
+        setCurrentIndex(0)
+        return [track]
+      }
+      return [...prev, track]
+    })
+    toastManager.add({
+      title: '已加入播放队列',
+      description: track.title,
+      type: 'success',
+    })
+  }, [])
+
+  const togglePlay = useCallback(() => {
+    const audio = audioRef.current
+    if (!audio || !currentTrack) return
+    if (audio.paused) {
+      void audio.play().catch(() => {
+        toastManager.add({
+          title: '无法播放音频',
+          description: '请确认浏览器的自动播放权限或文件状态。',
+          type: 'error',
+        })
+      })
+    } else {
+      audio.pause()
+    }
+  }, [currentTrack])
+
+  const next = useCallback(() => {
+    if (queue.length === 0) return
+    if (currentIndex + 1 < queue.length) {
+      shouldAutoplayRef.current = true
+      setCurrentIndex(currentIndex + 1)
+    } else {
+      const audio = audioRef.current
+      if (audio) {
+        audio.pause()
+        audio.currentTime = 0
+      }
+      setIsPlaying(false)
+    }
+  }, [queue.length, currentIndex])
+
+  const prev = useCallback(() => {
+    const audio = audioRef.current
+    if (audio && audio.currentTime > 3) {
+      audio.currentTime = 0
+      setCurrentTime(0)
+      return
+    }
+    if (currentIndex > 0) {
+      shouldAutoplayRef.current = true
+      setCurrentIndex(currentIndex - 1)
+    } else if (audio) {
+      audio.currentTime = 0
+      setCurrentTime(0)
+    }
+  }, [currentIndex])
+
+  const seek = useCallback((seconds: number) => {
+    const audio = audioRef.current
+    if (!audio || !Number.isFinite(seconds)) return
+    const max = Number.isFinite(audio.duration) ? audio.duration : duration
+    const clamped = max > 0 ? Math.min(Math.max(seconds, 0), max) : 0
+    audio.currentTime = clamped
+    setCurrentTime(clamped)
+  }, [duration])
+
+  const setVolume = useCallback((nextVolume: number) => {
+    const clamped = Math.min(1, Math.max(0, nextVolume))
+    setVolumeState(clamped)
+    if (clamped > 0) {
+      setMuted(false)
+    }
+  }, [])
+
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => !prev)
+  }, [])
+
+  const jumpToIndex = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= queue.length) return
+      if (index === currentIndex) {
+        togglePlay()
+        return
+      }
+      shouldAutoplayRef.current = true
+      setCurrentIndex(index)
+    },
+    [queue.length, currentIndex, togglePlay],
+  )
+
+  const removeFromQueue = useCallback((index: number) => {
+    setQueue((prev) => {
+      if (index < 0 || index >= prev.length) return prev
+      const updated = prev.filter((_, i) => i !== index)
+      setCurrentIndex((prevIdx) => {
+        if (updated.length === 0) return -1
+        if (index < prevIdx) return prevIdx - 1
+        if (index === prevIdx) {
+          shouldAutoplayRef.current = isPlaying
+          return Math.min(prevIdx, updated.length - 1)
+        }
+        return prevIdx
+      })
+      return updated
+    })
+  }, [isPlaying])
+
+  const clearQueue = useCallback(() => {
+    setQueue([])
+    setCurrentIndex(-1)
+  }, [])
+
+  const closePlayer = clearQueue
+
+  // Media Session API integration.
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
+      return
+    }
+    const ms = navigator.mediaSession
+    if (!currentTrack) {
+      ms.metadata = null
+      return
+    }
+    const artwork = currentTrack.artworkId
+      ? [
+          {
+            src: `${window.location.origin}/api/artworks/${encodeURIComponent(currentTrack.artworkId)}`,
+          },
+        ]
+      : []
+    try {
+      ms.metadata = new MediaMetadata({
+        title: currentTrack.title,
+        artist: currentTrack.displayArtist,
+        artwork,
+      })
+    } catch {
+      // Ignore MediaMetadata errors on older browsers.
+    }
+    ms.setActionHandler('play', () => togglePlay())
+    ms.setActionHandler('pause', () => togglePlay())
+    ms.setActionHandler('previoustrack', () => prev())
+    ms.setActionHandler('nexttrack', () => next())
+    return () => {
+      try {
+        ms.setActionHandler('play', null)
+        ms.setActionHandler('pause', null)
+        ms.setActionHandler('previoustrack', null)
+        ms.setActionHandler('nexttrack', null)
+      } catch {
+        // Ignore cleanup failures.
+      }
+    }
+  }, [currentTrack, togglePlay, prev, next])
+
+  const handleTimeUpdate = () => {
+    const audio = audioRef.current
+    if (!audio) return
+    const now = audio.currentTime
+    setCurrentTime(now)
+
+    const track = currentTrack
+    if (!track || scrobbledTrackIdRef.current === track.id) return
+    const total = Number.isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration
+      : track.durationMs / 1000
+    const threshold = total > 0 ? Math.min(30, total * 0.5) : 30
+    if (now >= threshold) {
+      scrobbledTrackIdRef.current = track.id
+      void doScrobble({
+        data: {
+          trackId: track.id,
+          playedAtMs: Date.now(),
+          submission: true,
+        },
+      }).catch(() => {
+        // Scrobble is best-effort.
+      })
+    }
+  }
+
+  const handleAudioError = () => {
+    if (!currentTrack) return
+    setIsLoading(false)
+    setIsPlaying(false)
+    toastManager.add({
+      title: '音频播放失败',
+      description: `无法解码或读取「${currentTrack.title}」。`,
+      type: 'error',
+    })
+  }
+
+  const value = useMemo<PlayerContextValue>(
+    () => ({
+      queue,
+      currentIndex,
+      currentTrack,
+      isPlaying,
+      isLoading,
+      currentTime,
+      duration,
+      volume,
+      muted,
+      playTrack,
+      playQueue,
+      enqueueNext,
+      appendToQueue,
+      togglePlay,
+      next,
+      prev,
+      seek,
+      setVolume,
+      toggleMute,
+      jumpToIndex,
+      removeFromQueue,
+      clearQueue,
+      closePlayer,
+    }),
+    [
+      queue,
+      currentIndex,
+      currentTrack,
+      isPlaying,
+      isLoading,
+      currentTime,
+      duration,
+      volume,
+      muted,
+      playTrack,
+      playQueue,
+      enqueueNext,
+      appendToQueue,
+      togglePlay,
+      next,
+      prev,
+      seek,
+      setVolume,
+      toggleMute,
+      jumpToIndex,
+      removeFromQueue,
+      clearQueue,
+      closePlayer,
+    ],
+  )
+
+  return (
+    <PlayerContext.Provider value={value}>
+      {children}
+      <audio
+        aria-hidden="true"
+        className="hidden"
+        onCanPlay={() => setIsLoading(false)}
+        onDurationChange={(event) => {
+          const nextDuration = event.currentTarget.duration
+          if (Number.isFinite(nextDuration) && nextDuration > 0) {
+            setDuration(nextDuration)
+          }
+        }}
+        onEnded={next}
+        onError={handleAudioError}
+        onLoadedMetadata={(event) => {
+          const nextDuration = event.currentTarget.duration
+          if (Number.isFinite(nextDuration) && nextDuration > 0) {
+            setDuration(nextDuration)
+          }
+          setIsLoading(false)
+        }}
+        onPause={() => setIsPlaying(false)}
+        onPlay={() => setIsPlaying(true)}
+        onPlaying={() => {
+          setIsPlaying(true)
+          setIsLoading(false)
+        }}
+        onTimeUpdate={handleTimeUpdate}
+        onWaiting={() => setIsLoading(true)}
+        preload="metadata"
+        ref={audioRef}
+      />
+    </PlayerContext.Provider>
+  )
+}
+
+export function usePlayer(): PlayerContextValue {
+  const ctx = useContext(PlayerContext)
+  if (!ctx) {
+    throw new Error('usePlayer must be used within PlayerProvider')
+  }
+  return ctx
+}

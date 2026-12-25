@@ -3,37 +3,49 @@ import {
   Outlet,
   createFileRoute,
   redirect,
+  useMatches,
   useRouter,
   useRouterState,
 } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import SearchIcon from '~icons/material-symbols/search-rounded'
+import type {
+  AlbumDetailResponse,
+  ArtistDetailResponse,
+  PlaylistDetailResponse,
+  UserProfileResponse,
+} from '@miusk/shared'
 import { ThemeToggleIcon } from '@/components/icons'
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { CommandPalette } from '@/components/layout/command-palette'
 import { FullPageError } from '@/components/layout/route-fallbacks'
 import { TopBar } from '@/components/layout/top-bar'
+import type { TopBarParent } from '@/components/layout/top-bar'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import {
-  SidebarInset,
-  SidebarProvider,
-} from '@/components/ui/sidebar'
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import {
   Tooltip,
   TooltipPopup,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { GlobalPlayerBar } from '@/features/player/player-bar'
+import { PlayerProvider, usePlayer } from '@/features/player/player-context'
 import {
   getCommandPaletteShortcut,
   isSidebarInitiallyOpen,
 } from '@/lib/request-env'
 import { useTheme } from '@/lib/theme'
+import { cn } from '@/lib/utils'
 import { getCurrentUserFn, logoutFn } from '@/server/auth.functions'
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard': '概览',
-  '/libraries': '曲库管理',
+  '/albums': '专辑',
+  '/artists': '艺术家',
+  '/tracks': '曲目',
+  '/playlists': '歌单',
+  '/libraries': '曲库',
   '/settings': '设置',
   '/admin/users': '用户管理',
   '/admin/audit': '审计日志',
@@ -41,6 +53,40 @@ const PAGE_TITLES: Record<string, string> = {
 
 function getPageTitle(pathname: string): string {
   return PAGE_TITLES[pathname.replace(/\/$/, '')] ?? ''
+}
+
+interface TopBarMeta {
+  title: string
+  parent?: TopBarParent
+}
+
+function resolveTopBarMeta(
+  pathname: string,
+  matches: ReadonlyArray<{ routeId: string; loaderData?: unknown }>,
+): TopBarMeta {
+  const leaf = matches.at(-1)
+  if (leaf?.routeId === '/_authenticated/albums/$albumId') {
+    const data = leaf.loaderData as AlbumDetailResponse | undefined
+    return {
+      title: data?.album?.title ?? '专辑详情',
+      parent: { label: '专辑', to: '/albums' },
+    }
+  }
+  if (leaf?.routeId === '/_authenticated/artists/$artistId') {
+    const data = leaf.loaderData as ArtistDetailResponse | undefined
+    return {
+      title: data?.artist?.name ?? '艺术家详情',
+      parent: { label: '艺术家', to: '/artists' },
+    }
+  }
+  if (leaf?.routeId === '/_authenticated/playlists/$playlistId') {
+    const data = leaf.loaderData as PlaylistDetailResponse | undefined
+    return {
+      title: data?.playlist?.name ?? '歌单详情',
+      parent: { label: '歌单', to: '/playlists' },
+    }
+  }
+  return { title: getPageTitle(pathname) }
 }
 
 export const Route = createFileRoute('/_authenticated')({
@@ -55,24 +101,27 @@ export const Route = createFileRoute('/_authenticated')({
     return { user }
   },
   head: ({ matches }) => {
-    const title = getPageTitle(matches.at(-1)?.pathname ?? '')
-    return title ? { meta: [{ title: `${title} · Miusk` }] } : {}
+    const leaf = matches.at(-1)
+    const meta = resolveTopBarMeta(leaf?.pathname ?? '', matches)
+    return meta.title ? { meta: [{ title: `${meta.title} · Miusk` }] } : {}
   },
   component: AuthenticatedLayout,
   errorComponent: FullPageError,
 })
 
-function AuthenticatedLayout() {
-  const { user } = Route.useRouteContext()
+function AuthenticatedShell({ user }: { user: UserProfileResponse }) {
   const router = useRouter()
   const submitLogout = useServerFn(logoutFn)
   const { resolvedTheme, setTheme } = useTheme()
+  const { currentTrack } = usePlayer()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
 
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
+  const matches = useMatches()
+  const topBarMeta = resolveTopBarMeta(pathname, matches)
 
   const handleLogout = async () => {
     setIsLoggingOut(true)
@@ -101,7 +150,7 @@ function AuthenticatedLayout() {
       />
 
       <SidebarInset className="min-w-0">
-        <TopBar title={getPageTitle(pathname)}>
+        <TopBar parent={topBarMeta.parent} title={topBarMeta.title}>
           <Button
             className="hidden h-8 w-48 justify-between gap-2 text-muted-foreground sm:inline-flex lg:w-56"
             onClick={() => setCommandOpen(true)}
@@ -153,9 +202,16 @@ function AuthenticatedLayout() {
           </Tooltip>
         </TopBar>
 
-        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+        <div
+          className={cn(
+            'mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8',
+            currentTrack && 'pb-24 sm:pb-20',
+          )}
+        >
           <Outlet />
         </div>
+
+        <GlobalPlayerBar user={user} />
       </SidebarInset>
 
       <CommandPalette
@@ -164,5 +220,14 @@ function AuthenticatedLayout() {
         user={user}
       />
     </SidebarProvider>
+  )
+}
+
+function AuthenticatedLayout() {
+  const { user } = Route.useRouteContext()
+  return (
+    <PlayerProvider>
+      <AuthenticatedShell user={user} />
+    </PlayerProvider>
   )
 }

@@ -18,10 +18,18 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedLibrariesRouteImport } from './routes/_authenticated/libraries'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedTracksRouteImport } from './routes/_authenticated/tracks'
 import { Route as AuthenticatedAdminAuditRouteImport } from './routes/_authenticated/admin.audit'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin.users'
+import { Route as AuthenticatedAlbumsIndexRouteImport } from './routes/_authenticated/albums.index'
+import { Route as AuthenticatedAlbumsAlbumIdRouteImport } from './routes/_authenticated/albums.$albumId'
+import { Route as AuthenticatedArtistsIndexRouteImport } from './routes/_authenticated/artists.index'
+import { Route as AuthenticatedArtistsArtistIdRouteImport } from './routes/_authenticated/artists.$artistId'
+import { Route as AuthenticatedPlaylistsIndexRouteImport } from './routes/_authenticated/playlists.index'
+import { Route as AuthenticatedPlaylistsPlaylistIdRouteImport } from './routes/_authenticated/playlists.$playlistId'
 import { Route as ApiArtworksIdRouteImport } from './routes/api/artworks.$id'
 import { Route as ApiScansEventsRouteImport } from './routes/api/scans.events'
+import { Route as ApiTracksIdStreamRouteImport } from './routes/api/tracks.$id.stream'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -67,6 +75,11 @@ const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedTracksRoute = AuthenticatedTracksRouteImport.update({
+  id: '/tracks',
+  path: '/tracks',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedAdminAuditRoute = AuthenticatedAdminAuditRouteImport.update({
   id: '/admin/audit',
   path: '/admin/audit',
@@ -77,6 +90,42 @@ const AuthenticatedAdminUsersRoute = AuthenticatedAdminUsersRouteImport.update({
   path: '/admin/users',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedAlbumsIndexRoute =
+  AuthenticatedAlbumsIndexRouteImport.update({
+    id: '/albums/',
+    path: '/albums/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedAlbumsAlbumIdRoute =
+  AuthenticatedAlbumsAlbumIdRouteImport.update({
+    id: '/albums/$albumId',
+    path: '/albums/$albumId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedArtistsIndexRoute =
+  AuthenticatedArtistsIndexRouteImport.update({
+    id: '/artists/',
+    path: '/artists/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedArtistsArtistIdRoute =
+  AuthenticatedArtistsArtistIdRouteImport.update({
+    id: '/artists/$artistId',
+    path: '/artists/$artistId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedPlaylistsIndexRoute =
+  AuthenticatedPlaylistsIndexRouteImport.update({
+    id: '/playlists/',
+    path: '/playlists/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedPlaylistsPlaylistIdRoute =
+  AuthenticatedPlaylistsPlaylistIdRouteImport.update({
+    id: '/playlists/$playlistId',
+    path: '/playlists/$playlistId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const ApiArtworksIdRoute = ApiArtworksIdRouteImport.update({
   id: '/api/artworks/$id',
   path: '/api/artworks/$id',
@@ -85,6 +134,11 @@ const ApiArtworksIdRoute = ApiArtworksIdRouteImport.update({
 const ApiScansEventsRoute = ApiScansEventsRouteImport.update({
   id: '/api/scans/events',
   path: '/api/scans/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTracksIdStreamRoute = ApiTracksIdStreamRouteImport.update({
+  id: '/api/tracks/$id/stream',
+  path: '/api/tracks/$id/stream',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -97,10 +151,18 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/libraries': typeof AuthenticatedLibrariesRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/tracks': typeof AuthenticatedTracksRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/albums/$albumId': typeof AuthenticatedAlbumsAlbumIdRoute
+  '/artists/$artistId': typeof AuthenticatedArtistsArtistIdRoute
+  '/playlists/$playlistId': typeof AuthenticatedPlaylistsPlaylistIdRoute
   '/api/artworks/$id': typeof ApiArtworksIdRoute
   '/api/scans/events': typeof ApiScansEventsRoute
+  '/albums/': typeof AuthenticatedAlbumsIndexRoute
+  '/artists/': typeof AuthenticatedArtistsIndexRoute
+  '/playlists/': typeof AuthenticatedPlaylistsIndexRoute
+  '/api/tracks/$id/stream': typeof ApiTracksIdStreamRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -111,10 +173,18 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/libraries': typeof AuthenticatedLibrariesRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/tracks': typeof AuthenticatedTracksRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/albums/$albumId': typeof AuthenticatedAlbumsAlbumIdRoute
+  '/artists/$artistId': typeof AuthenticatedArtistsArtistIdRoute
+  '/playlists/$playlistId': typeof AuthenticatedPlaylistsPlaylistIdRoute
   '/api/artworks/$id': typeof ApiArtworksIdRoute
   '/api/scans/events': typeof ApiScansEventsRoute
+  '/albums': typeof AuthenticatedAlbumsIndexRoute
+  '/artists': typeof AuthenticatedArtistsIndexRoute
+  '/playlists': typeof AuthenticatedPlaylistsIndexRoute
+  '/api/tracks/$id/stream': typeof ApiTracksIdStreamRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -127,10 +197,18 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/libraries': typeof AuthenticatedLibrariesRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/tracks': typeof AuthenticatedTracksRoute
   '/_authenticated/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/_authenticated/albums/$albumId': typeof AuthenticatedAlbumsAlbumIdRoute
+  '/_authenticated/artists/$artistId': typeof AuthenticatedArtistsArtistIdRoute
+  '/_authenticated/playlists/$playlistId': typeof AuthenticatedPlaylistsPlaylistIdRoute
   '/api/artworks/$id': typeof ApiArtworksIdRoute
   '/api/scans/events': typeof ApiScansEventsRoute
+  '/_authenticated/albums/': typeof AuthenticatedAlbumsIndexRoute
+  '/_authenticated/artists/': typeof AuthenticatedArtistsIndexRoute
+  '/_authenticated/playlists/': typeof AuthenticatedPlaylistsIndexRoute
+  '/api/tracks/$id/stream': typeof ApiTracksIdStreamRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -143,10 +221,18 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/libraries'
     | '/settings'
+    | '/tracks'
     | '/admin/audit'
     | '/admin/users'
+    | '/albums/$albumId'
+    | '/artists/$artistId'
+    | '/playlists/$playlistId'
     | '/api/artworks/$id'
     | '/api/scans/events'
+    | '/albums/'
+    | '/artists/'
+    | '/playlists/'
+    | '/api/tracks/$id/stream'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -157,10 +243,18 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/libraries'
     | '/settings'
+    | '/tracks'
     | '/admin/audit'
     | '/admin/users'
+    | '/albums/$albumId'
+    | '/artists/$artistId'
+    | '/playlists/$playlistId'
     | '/api/artworks/$id'
     | '/api/scans/events'
+    | '/albums'
+    | '/artists'
+    | '/playlists'
+    | '/api/tracks/$id/stream'
   id:
     | '__root__'
     | '/'
@@ -172,10 +266,18 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/libraries'
     | '/_authenticated/settings'
+    | '/_authenticated/tracks'
     | '/_authenticated/admin/audit'
     | '/_authenticated/admin/users'
+    | '/_authenticated/albums/$albumId'
+    | '/_authenticated/artists/$artistId'
+    | '/_authenticated/playlists/$playlistId'
     | '/api/artworks/$id'
     | '/api/scans/events'
+    | '/_authenticated/albums/'
+    | '/_authenticated/artists/'
+    | '/_authenticated/playlists/'
+    | '/api/tracks/$id/stream'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -187,6 +289,7 @@ export interface RootRouteChildren {
   RegisterRoute: typeof RegisterRoute
   ApiArtworksIdRoute: typeof ApiArtworksIdRoute
   ApiScansEventsRoute: typeof ApiScansEventsRoute
+  ApiTracksIdStreamRoute: typeof ApiTracksIdStreamRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -254,6 +357,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/tracks': {
+      id: '/_authenticated/tracks'
+      path: '/tracks'
+      fullPath: '/tracks'
+      preLoaderRoute: typeof AuthenticatedTracksRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/admin/audit': {
       id: '/_authenticated/admin/audit'
       path: '/admin/audit'
@@ -266,6 +376,48 @@ declare module '@tanstack/react-router' {
       path: '/admin/users'
       fullPath: '/admin/users'
       preLoaderRoute: typeof AuthenticatedAdminUsersRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/albums/': {
+      id: '/_authenticated/albums/'
+      path: '/albums'
+      fullPath: '/albums/'
+      preLoaderRoute: typeof AuthenticatedAlbumsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/albums/$albumId': {
+      id: '/_authenticated/albums/$albumId'
+      path: '/albums/$albumId'
+      fullPath: '/albums/$albumId'
+      preLoaderRoute: typeof AuthenticatedAlbumsAlbumIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/artists/': {
+      id: '/_authenticated/artists/'
+      path: '/artists'
+      fullPath: '/artists/'
+      preLoaderRoute: typeof AuthenticatedArtistsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/artists/$artistId': {
+      id: '/_authenticated/artists/$artistId'
+      path: '/artists/$artistId'
+      fullPath: '/artists/$artistId'
+      preLoaderRoute: typeof AuthenticatedArtistsArtistIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/playlists/': {
+      id: '/_authenticated/playlists/'
+      path: '/playlists'
+      fullPath: '/playlists/'
+      preLoaderRoute: typeof AuthenticatedPlaylistsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/playlists/$playlistId': {
+      id: '/_authenticated/playlists/$playlistId'
+      path: '/playlists/$playlistId'
+      fullPath: '/playlists/$playlistId'
+      preLoaderRoute: typeof AuthenticatedPlaylistsPlaylistIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/api/artworks/$id': {
@@ -282,6 +434,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiScansEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/tracks/$id/stream': {
+      id: '/api/tracks/$id/stream'
+      path: '/api/tracks/$id/stream'
+      fullPath: '/api/tracks/$id/stream'
+      preLoaderRoute: typeof ApiTracksIdStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -289,16 +448,30 @@ interface AuthenticatedRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedLibrariesRoute: typeof AuthenticatedLibrariesRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedTracksRoute: typeof AuthenticatedTracksRoute
   AuthenticatedAdminAuditRoute: typeof AuthenticatedAdminAuditRoute
   AuthenticatedAdminUsersRoute: typeof AuthenticatedAdminUsersRoute
+  AuthenticatedAlbumsAlbumIdRoute: typeof AuthenticatedAlbumsAlbumIdRoute
+  AuthenticatedArtistsArtistIdRoute: typeof AuthenticatedArtistsArtistIdRoute
+  AuthenticatedPlaylistsPlaylistIdRoute: typeof AuthenticatedPlaylistsPlaylistIdRoute
+  AuthenticatedAlbumsIndexRoute: typeof AuthenticatedAlbumsIndexRoute
+  AuthenticatedArtistsIndexRoute: typeof AuthenticatedArtistsIndexRoute
+  AuthenticatedPlaylistsIndexRoute: typeof AuthenticatedPlaylistsIndexRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedLibrariesRoute: AuthenticatedLibrariesRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedTracksRoute: AuthenticatedTracksRoute,
   AuthenticatedAdminAuditRoute: AuthenticatedAdminAuditRoute,
   AuthenticatedAdminUsersRoute: AuthenticatedAdminUsersRoute,
+  AuthenticatedAlbumsAlbumIdRoute: AuthenticatedAlbumsAlbumIdRoute,
+  AuthenticatedArtistsArtistIdRoute: AuthenticatedArtistsArtistIdRoute,
+  AuthenticatedPlaylistsPlaylistIdRoute: AuthenticatedPlaylistsPlaylistIdRoute,
+  AuthenticatedAlbumsIndexRoute: AuthenticatedAlbumsIndexRoute,
+  AuthenticatedArtistsIndexRoute: AuthenticatedArtistsIndexRoute,
+  AuthenticatedPlaylistsIndexRoute: AuthenticatedPlaylistsIndexRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
@@ -314,6 +487,7 @@ const rootRouteChildren: RootRouteChildren = {
   RegisterRoute: RegisterRoute,
   ApiArtworksIdRoute: ApiArtworksIdRoute,
   ApiScansEventsRoute: ApiScansEventsRoute,
+  ApiTracksIdStreamRoute: ApiTracksIdStreamRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

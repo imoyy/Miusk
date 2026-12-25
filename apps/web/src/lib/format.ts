@@ -1,4 +1,11 @@
-import type { Permission, UserRole } from '@miusk/shared'
+import type {
+  LyricsSourceType,
+  MetadataSource,
+  Permission,
+  TrackResponse,
+  UserRole,
+  WritebackStatus,
+} from '@miusk/shared'
 
 const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: '管理员',
@@ -179,4 +186,111 @@ export function formatFileSize(bytes: number): string {
   return unitIndex === 0
     ? `${Math.round(value)} B`
     : `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unitIndex]}`
+}
+
+export function formatSampleRate(hz: number | null | undefined): string {
+  if (hz == null || !Number.isFinite(hz) || hz <= 0) return '—'
+  const khz = hz / 1000
+  return `${Number.isInteger(khz) ? khz : khz.toFixed(1).replace(/\.0$/, '')} kHz`
+}
+
+export function formatBitDepth(bits: number | null | undefined): string {
+  if (bits == null || !Number.isFinite(bits) || bits <= 0) return '—'
+  return `${bits}-bit`
+}
+
+export function formatChannels(channels: number | null | undefined): string {
+  if (channels == null || !Number.isFinite(channels) || channels <= 0) return '—'
+  if (channels === 1) return '单声道'
+  if (channels === 2) return '立体声 (2ch)'
+  return `${channels} 声道`
+}
+
+export function formatAudioSpecSummary(
+  track: Pick<
+    TrackResponse,
+    'bitrateKbps' | 'sampleRate' | 'bitDepth' | 'isLossless'
+  >,
+): string {
+  if (track.isLossless) {
+    const parts: string[] = []
+    if (track.bitDepth != null && track.bitDepth > 0) {
+      parts.push(formatBitDepth(track.bitDepth))
+    }
+    if (track.sampleRate != null && track.sampleRate > 0) {
+      parts.push(formatSampleRate(track.sampleRate))
+    }
+    if (parts.length > 0) return parts.join(' · ')
+  }
+  if (track.bitrateKbps > 0) return `${track.bitrateKbps} kbps`
+  if (track.sampleRate != null && track.sampleRate > 0) {
+    return formatSampleRate(track.sampleRate)
+  }
+  return '—'
+}
+
+export function formatReplayGain(
+  gain: number | null | undefined,
+  peak: number | null | undefined,
+): string | null {
+  if (gain == null && peak == null) return null
+  const parts: string[] = []
+  if (gain != null && Number.isFinite(gain)) {
+    const prefix = gain > 0 ? '+' : ''
+    parts.push(`${prefix}${gain.toFixed(2)} dB`)
+  }
+  if (peak != null && Number.isFinite(peak)) {
+    parts.push(`Peak ${peak.toFixed(3)}`)
+  }
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
+const METADATA_SOURCE_LABELS: Record<MetadataSource, string> = {
+  FILE_TAG: '文件标签',
+  PLUGIN_SCRAPE: '插件刮削',
+  MANUAL: '手动编辑',
+}
+
+export function formatMetadataSource(source: MetadataSource): string {
+  return METADATA_SOURCE_LABELS[source] ?? source
+}
+
+const WRITEBACK_STATUS_LABELS: Record<WritebackStatus, string> = {
+  SYNCED: '已同步',
+  PENDING_WRITE: '待写回',
+  WRITE_FAILED: '写回失败',
+  READ_ONLY: '只读',
+}
+
+export function formatWritebackStatus(status: WritebackStatus): string {
+  return WRITEBACK_STATUS_LABELS[status] ?? status
+}
+
+const LYRICS_SOURCE_LABELS: Record<LyricsSourceType, string> = {
+  EMBEDDED: '内嵌标签',
+  SIDECAR_LRC: '同目录 LRC',
+  PLUGIN: '插件获取',
+  MANUAL: '手动编辑',
+}
+
+export function formatLyricsSource(source: LyricsSourceType): string {
+  return LYRICS_SOURCE_LABELS[source] ?? source
+}
+
+const CREDIT_ROLE_LABELS: Record<string, string> = {
+  ARTIST: '艺术家',
+  ALBUM_ARTIST: '专辑艺术家',
+  FEATURED: '客串',
+  COMPOSER: '作曲',
+  LYRICIST: '作词',
+  PRODUCER: '制作人',
+  ARRANGER: '编曲',
+  CONDUCTOR: '指挥',
+  PERFORMER: '演奏',
+  REMIXER: '混音',
+  ENGINEER: '工程',
+}
+
+export function formatCreditRole(role: string): string {
+  return CREDIT_ROLE_LABELS[role.toUpperCase()] ?? role
 }

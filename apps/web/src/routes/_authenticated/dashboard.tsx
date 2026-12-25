@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import {
   formatScanPhase,
@@ -6,6 +6,8 @@ import {
   hasPermission,
 } from '@miusk/shared'
 import ChevronRightIcon from '~icons/material-symbols/chevron-right-rounded'
+import PauseIcon from '~icons/material-symbols/pause-rounded'
+import PlayIcon from '~icons/material-symbols/play-arrow-rounded'
 import { MusicLibraryIcon } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -23,6 +25,9 @@ import {
   SegmentedListItem,
 } from '@/components/ui/segmented-list'
 import { useScanEvents } from '@/features/library/use-scan-events'
+import { ArtworkImage } from '@/features/music/artwork'
+import { TrackDetailDrawer } from '@/features/music/track-detail-drawer'
+import { usePlayer } from '@/features/player/player-context'
 import {
   formatFileSize,
   formatShortDateTime,
@@ -70,6 +75,7 @@ export const Route = createFileRoute('/_authenticated/dashboard')({
 })
 
 function DashboardPage() {
+  const { user } = Route.useRouteContext()
   const {
     stats,
     libraries,
@@ -80,6 +86,9 @@ function DashboardPage() {
     canManageLibraries,
   } = Route.useLoaderData()
   const router = useRouter()
+  const { currentTrack, isPlaying, playTrack, togglePlay } = usePlayer()
+  const [detailTrackId, setDetailTrackId] = useState<string | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
 
   const handleRefresh = useCallback(() => {
     void router.invalidate()
@@ -99,7 +108,10 @@ function DashboardPage() {
     <div className="flex flex-col gap-6">
       {/* 曲库规模指标卡片铺满内容区 */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex h-full flex-col gap-3 rounded-[20px] bg-card p-5">
+        <Link
+          className="flex h-full flex-col gap-3 rounded-[20px] bg-card p-5 outline-none transition-[background-color,border-radius] duration-250 ease-spring hover:bg-[color-mix(in_srgb,var(--card),var(--foreground)_3%)] focus-visible:ring-2 focus-visible:ring-ring"
+          to="/tracks"
+        >
           <span className="font-medium text-muted-foreground text-xs">
             曲目
           </span>
@@ -109,9 +121,12 @@ function DashboardPage() {
           <span className="mt-auto text-muted-foreground text-xs tabular-nums">
             总时长 {formatTotalDuration(stats.totalDurationMs)}
           </span>
-        </div>
+        </Link>
 
-        <div className="flex h-full flex-col gap-3 rounded-[20px] bg-card p-5">
+        <Link
+          className="flex h-full flex-col gap-3 rounded-[20px] bg-card p-5 outline-none transition-[background-color,border-radius] duration-250 ease-spring hover:bg-[color-mix(in_srgb,var(--card),var(--foreground)_3%)] focus-visible:ring-2 focus-visible:ring-ring"
+          to="/albums"
+        >
           <span className="font-medium text-muted-foreground text-xs">
             专辑
           </span>
@@ -121,9 +136,12 @@ function DashboardPage() {
           <span className="mt-auto text-muted-foreground text-xs tabular-nums">
             {stats.genreCount.toLocaleString('zh-CN')} 个流派
           </span>
-        </div>
+        </Link>
 
-        <div className="flex h-full flex-col gap-3 rounded-[20px] bg-card p-5">
+        <Link
+          className="flex h-full flex-col gap-3 rounded-[20px] bg-card p-5 outline-none transition-[background-color,border-radius] duration-250 ease-spring hover:bg-[color-mix(in_srgb,var(--card),var(--foreground)_3%)] focus-visible:ring-2 focus-visible:ring-ring"
+          to="/artists"
+        >
           <span className="font-medium text-muted-foreground text-xs">
             艺术家
           </span>
@@ -133,7 +151,7 @@ function DashboardPage() {
           <span className="mt-auto text-muted-foreground text-xs tabular-nums">
             {stats.libraryCount.toLocaleString('zh-CN')} 个曲库
           </span>
-        </div>
+        </Link>
 
         <div className="flex h-full flex-col gap-3 rounded-[20px] bg-card p-5">
           <span className="font-medium text-muted-foreground text-xs">
@@ -204,53 +222,89 @@ function DashboardPage() {
             </div>
           ) : (
             <SegmentedList>
-              {recentTracks.map((track) => (
-                <SegmentedListItem
-                  key={track.id}
-                  title={
-                    <div className="flex min-w-0 items-center gap-3">
-                      {track.artworkId ? (
-                        <img
-                          alt=""
-                          className="size-10 shrink-0 rounded-[10px] bg-muted object-cover"
-                          loading="lazy"
-                          src={`/api/artworks/${encodeURIComponent(track.artworkId)}`}
-                        />
-                      ) : (
-                        <span
-                          aria-hidden="true"
-                          className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-secondary text-muted-foreground"
+              {recentTracks.map((track) => {
+                const isCurrent = currentTrack?.id === track.id
+                const isCurrentPlaying = isCurrent && isPlaying
+                return (
+                  <SegmentedListItem
+                    className="group"
+                    key={track.id}
+                    title={
+                      <div className="flex min-w-0 items-center gap-3">
+                        <button
+                          aria-label={
+                            isCurrentPlaying
+                              ? `暂停「${track.title}」`
+                              : `播放「${track.title}」`
+                          }
+                          className="relative block size-10 shrink-0 cursor-pointer overflow-hidden rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => {
+                            if (isCurrent) togglePlay()
+                            else playTrack(track, recentTracks)
+                          }}
+                          type="button"
                         >
-                          <MusicLibraryIcon className="size-5" />
-                        </span>
-                      )}
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <span className="truncate font-medium text-sm">
-                          {track.title}
-                        </span>
-                        <span className="truncate font-normal text-muted-foreground text-xs">
-                          {track.displayArtist}
-                        </span>
+                          <ArtworkImage
+                            artworkId={track.artworkId}
+                            className="size-10 rounded-[10px]"
+                            kind="track"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              'absolute inset-0 flex items-center justify-center bg-black/45 text-white transition-opacity',
+                              isCurrent
+                                ? 'opacity-100'
+                                : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
+                            )}
+                          >
+                            {isCurrentPlaying ? (
+                              <PauseIcon className="size-5" />
+                            ) : (
+                              <PlayIcon className="size-5" />
+                            )}
+                          </span>
+                        </button>
+                        <button
+                          className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-lg text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => {
+                            setDetailTrackId(track.id)
+                            setDetailOpen(true)
+                          }}
+                          type="button"
+                        >
+                          <span
+                            className={cn(
+                              'truncate font-medium text-sm hover:underline',
+                              isCurrent && 'text-primary',
+                            )}
+                          >
+                            {track.title}
+                          </span>
+                          <span className="truncate font-normal text-muted-foreground text-xs">
+                            {track.displayArtist}
+                          </span>
+                        </button>
                       </div>
-                    </div>
-                  }
-                  trailing={
-                    <span className="flex items-center gap-2.5 whitespace-nowrap text-xs tabular-nums">
-                      <Badge
-                        className="uppercase"
-                        size="sm"
-                        variant="secondary"
-                      >
-                        {track.containerFormat}
-                      </Badge>
-                      <span>{formatTrackDuration(track.durationMs)}</span>
-                      <span className="hidden text-muted-foreground sm:inline">
-                        {formatShortDateTime(track.createdAt)}
+                    }
+                    trailing={
+                      <span className="flex items-center gap-2.5 whitespace-nowrap text-xs tabular-nums">
+                        <Badge
+                          className="uppercase"
+                          size="sm"
+                          variant={track.isLossless ? 'success' : 'secondary'}
+                        >
+                          {track.containerFormat}
+                        </Badge>
+                        <span>{formatTrackDuration(track.durationMs)}</span>
+                        <span className="hidden text-muted-foreground sm:inline">
+                          {formatShortDateTime(track.createdAt)}
+                        </span>
                       </span>
-                    </span>
-                  }
-                />
-              ))}
+                    }
+                  />
+                )
+              })}
             </SegmentedList>
           )}
         </section>
@@ -362,6 +416,13 @@ function DashboardPage() {
           )}
         </section>
       </div>
+
+      <TrackDetailDrawer
+        onOpenChange={setDetailOpen}
+        open={detailOpen}
+        trackId={detailTrackId}
+        user={user}
+      />
     </div>
   )
 }

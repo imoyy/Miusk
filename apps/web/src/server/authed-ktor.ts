@@ -126,7 +126,11 @@ export async function authenticatedKtorFetch<T>(
 
 export async function authenticatedRawFetch(
   path: string,
-  init: { headers?: Record<string, string>; signal?: AbortSignal } = {},
+  init: {
+    method?: 'GET' | 'HEAD'
+    headers?: Record<string, string>
+    signal?: AbortSignal
+  } = {},
 ): Promise<Response> {
   let didRefresh = false
   let token = getAuthToken()
@@ -146,9 +150,10 @@ export async function authenticatedRawFetch(
   }
 
   const url = `${getKtorBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`
+  const method = init.method ?? 'GET'
   const doFetch = (bearer: string) =>
     fetch(url, {
-      method: 'GET',
+      method,
       headers: {
         ...resolveForwardHeaders(),
         ...init.headers,

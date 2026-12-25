@@ -11,7 +11,13 @@ export {
   SidebarPanelIcon,
   type SidebarPanelIconProps,
 } from './layout'
-export { MusicLibraryIcon } from './media'
+export {
+  AlbumIcon,
+  ArtistIcon,
+  MusicLibraryIcon,
+  PlaylistIcon,
+  TrackIcon,
+} from './media'
 export {
   AuditLogIcon,
   DashboardIcon,
