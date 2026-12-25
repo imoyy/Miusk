@@ -2,17 +2,17 @@ import { useMemo, useState } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { formatAuditEventType, hasPermission, hasRole } from '@miusk/shared'
 import type { AuditLogResponse } from '@miusk/shared'
-import {
-  ClipboardListIcon,
-  RefreshCwIcon,
-  SearchIcon,
-  XIcon,
-} from 'lucide-react'
+import ClipboardListIcon from '~icons/material-symbols/fact-check-outline-rounded'
+import RefreshCwIcon from '~icons/material-symbols/refresh-rounded'
+import SearchIcon from '~icons/material-symbols/search-rounded'
+import XIcon from '~icons/material-symbols/close-rounded'
 import { CopyButton } from '@/components/layout/copy-button'
-import { PageHeader } from '@/components/layout/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { CardFrame } from '@/components/ui/card'
+import {
+  ConnectedButtonGroup,
+  ConnectedButtonGroupItem,
+} from '@/components/ui/button-group'
 import {
   Drawer,
   DrawerClose,
@@ -36,11 +36,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group'
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from '@/components/ui/segmented-control'
-import { Separator } from '@/components/ui/separator'
+import { SegmentedList, SegmentedListItem } from '@/components/ui/segmented-list'
 import {
   Table,
   TableBody,
@@ -48,6 +44,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableRowAction,
 } from '@/components/ui/table'
 import { formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -128,31 +125,15 @@ function AdminAuditPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        action={
-          <Button
-            loading={refreshing}
-            onClick={handleRefresh}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <RefreshCwIcon aria-hidden="true" />
-            刷新
-          </Button>
-        }
-        description={`记录最近 ${logs.length} 条认证、会话与账户操作`}
-        title="审计日志"
-      />
-
-      <CardFrame>
-        <div className="relative flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex flex-1 flex-wrap items-center gap-2">
-            <InputGroup className="w-full sm:max-w-xs">
+            <InputGroup className="w-full sm:max-w-xs" variant="pill">
               <InputGroupInput
                 aria-label="搜索审计日志"
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="搜索事件、操作者、目标或 IP…"
+                placeholder="搜索"
+                size="sm"
                 type="search"
                 value={searchQuery}
               />
@@ -174,43 +155,39 @@ function AdminAuditPage() {
               )}
             </InputGroup>
 
-            <SegmentedControl size="sm">
-              <SegmentedControlItem
-                aria-pressed={resultFilter === 'ALL'}
-                data-pressed={resultFilter === 'ALL' ? '' : undefined}
-                onClick={() => setResultFilter('ALL')}
-                type="button"
-              >
-                全部
-              </SegmentedControlItem>
-              <SegmentedControlItem
-                aria-pressed={resultFilter === 'SUCCESS'}
-                data-pressed={resultFilter === 'SUCCESS' ? '' : undefined}
-                onClick={() => setResultFilter('SUCCESS')}
-                type="button"
-              >
-                成功
-              </SegmentedControlItem>
-              <SegmentedControlItem
-                aria-pressed={resultFilter === 'FAILED'}
-                data-pressed={resultFilter === 'FAILED' ? '' : undefined}
-                onClick={() => setResultFilter('FAILED')}
-                type="button"
-              >
-                失败
-              </SegmentedControlItem>
-            </SegmentedControl>
+            <ConnectedButtonGroup<ResultFilter>
+              aria-label="按结果筛选"
+              onValueChange={(value) => setResultFilter(value)}
+              size="sm"
+              value={resultFilter}
+            >
+              <ConnectedButtonGroupItem value="ALL">全部</ConnectedButtonGroupItem>
+              <ConnectedButtonGroupItem value="SUCCESS">成功</ConnectedButtonGroupItem>
+              <ConnectedButtonGroupItem value="FAILED">失败</ConnectedButtonGroupItem>
+            </ConnectedButtonGroup>
           </div>
 
-          <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-            {hasFilters
-              ? `匹配 ${filteredLogs.length} / ${logs.length}`
-              : `${logs.length} 条记录`}
-          </span>
+          <div className="flex shrink-0 items-center justify-between gap-3">
+            <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+              {hasFilters
+                ? `匹配 ${filteredLogs.length} / ${logs.length}`
+                : `${logs.length} 条记录`}
+            </span>
+            <Button
+              loading={refreshing}
+              onClick={handleRefresh}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              <RefreshCwIcon aria-hidden="true" />
+              刷新
+            </Button>
+          </div>
         </div>
 
         {filteredLogs.length === 0 ? (
-          <div className="border-t bg-card">
+          <div className="rounded-[20px] bg-card">
             <Empty className="py-12 md:py-16">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -231,7 +208,7 @@ function AdminAuditPage() {
                     onClick={clearFilters}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     清除筛选
                   </Button>
@@ -240,72 +217,93 @@ function AdminAuditPage() {
             </Empty>
           </div>
         ) : (
-          <Table variant="card">
+          <Table variant="segmented">
             <TableHeader>
-              <TableRow>
-                <TableHead>时间</TableHead>
+              <TableRow className="border-0">
                 <TableHead>事件</TableHead>
                 <TableHead>结果</TableHead>
                 <TableHead>操作者</TableHead>
-                <TableHead>目标</TableHead>
-                <TableHead>IP</TableHead>
-                <TableHead className="text-end">详情</TableHead>
+                <TableHead className="hidden md:table-cell">目标</TableHead>
+                <TableHead className="hidden lg:table-cell">IP</TableHead>
+                <TableHead className="text-end">时间</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredLogs.map((log) => (
-                <TableRow key={log.id}>
-                  <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
-                    {formatDateTime(log.createdAt)}
-                  </TableCell>
-                  <TableCell className="font-medium text-sm">
-                    {formatAuditEventType(log.eventType)}
-                  </TableCell>
-                  <TableCell>
-                    <span className="inline-flex items-center gap-1.5 text-xs">
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          'size-1.5 rounded-full',
-                          log.success ? 'bg-success' : 'bg-destructive',
-                        )}
-                      />
-                      <span
-                        className={
-                          log.success
-                            ? 'text-foreground'
-                            : 'text-destructive-foreground'
-                        }
-                      >
-                        {log.success ? '成功' : '失败'}
+              {filteredLogs.map((log) => {
+                const isSelected = selectedLog?.id === log.id
+                return (
+                  <TableRow
+                    className="border-0"
+                    data-state={isSelected ? 'selected' : undefined}
+                    key={log.id}
+                  >
+                    <TableCell className="font-medium text-sm">
+                      <TableRowAction onClick={() => setSelectedLog(log)}>
+                        {formatAuditEventType(log.eventType)}
+                      </TableRowAction>
+                    </TableCell>
+                    <TableCell>
+                      <span className="inline-flex items-center gap-1.5 text-xs">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'size-1.5 rounded-full',
+                            log.success ? 'bg-success' : 'bg-destructive',
+                          )}
+                        />
+                        <span
+                          className={cn(
+                            isSelected
+                              ? 'text-selected-foreground'
+                              : log.success
+                                ? 'text-foreground'
+                                : 'text-destructive-foreground',
+                          )}
+                        >
+                          {log.success ? '成功' : '失败'}
+                        </span>
                       </span>
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {log.actorUsername ?? '—'}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
-                    {log.targetUsername ?? '—'}
-                  </TableCell>
-                  <TableCell className="font-mono text-muted-foreground text-xs">
-                    {log.ipAddress ?? '—'}
-                  </TableCell>
-                  <TableCell className="text-end">
-                    <Button
-                      onClick={() => setSelectedLog(log)}
-                      size="xs"
-                      type="button"
-                      variant="ghost"
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {log.actorUsername ?? '—'}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'hidden text-sm md:table-cell',
+                        isSelected
+                          ? 'text-selected-foreground/80'
+                          : 'text-muted-foreground',
+                      )}
                     >
-                      查看
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
+                      {log.targetUsername ?? '—'}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'hidden font-mono text-xs lg:table-cell',
+                        isSelected
+                          ? 'text-selected-foreground/80'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {log.ipAddress ?? '—'}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'whitespace-nowrap text-end text-xs tabular-nums',
+                        isSelected
+                          ? 'text-selected-foreground/80'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {formatDateTime(log.createdAt)}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         )}
-      </CardFrame>
+      </div>
 
       {/* 详情抽屉 */}
       <Drawer
@@ -320,7 +318,7 @@ function AdminAuditPage() {
             <>
               <DrawerHeader>
                 <div className="flex items-center gap-2 pe-8">
-                  <DrawerTitle className="font-semibold text-lg">
+                  <DrawerTitle>
                     {formatAuditEventType(selectedLog.eventType)}
                   </DrawerTitle>
                   <Badge variant={selectedLog.success ? 'success' : 'error'}>
@@ -332,70 +330,66 @@ function AdminAuditPage() {
                 </DrawerDescription>
               </DrawerHeader>
 
-              <DrawerPanel className="flex flex-col gap-5">
-                <dl className="flex flex-col gap-3.5 text-sm">
-                  <div className="flex items-center justify-between gap-4">
-                    <dt className="text-muted-foreground">事件标识</dt>
-                    <dd className="font-mono text-xs">{selectedLog.eventType}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <dt className="text-muted-foreground">操作者</dt>
-                    <dd className="font-medium">
-                      {selectedLog.actorUsername ?? '—'}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <dt className="text-muted-foreground">目标账户</dt>
-                    <dd>{selectedLog.targetUsername ?? '—'}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <dt className="text-muted-foreground">IP 地址</dt>
-                    <dd className="flex items-center gap-2">
-                      <span className="font-mono text-xs">
-                        {selectedLog.ipAddress ?? '—'}
+              <DrawerPanel>
+                <SegmentedList>
+                  <SegmentedListItem
+                    title="操作者"
+                    trailing={selectedLog.actorUsername ?? '—'}
+                  />
+                  <SegmentedListItem
+                    title="目标账户"
+                    trailing={selectedLog.targetUsername ?? '—'}
+                  />
+                  <SegmentedListItem
+                    title="IP 地址"
+                    trailing={
+                      <>
+                        <span className="font-mono text-xs">
+                          {selectedLog.ipAddress ?? '—'}
+                        </span>
+                        {selectedLog.ipAddress && (
+                          <CopyButton
+                            label="复制"
+                            toastMessage="IP 地址已复制"
+                            value={selectedLog.ipAddress}
+                            variant="ghost"
+                          />
+                        )}
+                      </>
+                    }
+                  />
+                  <SegmentedListItem
+                    description={
+                      <span className="break-all font-mono text-xs">
+                        {selectedLog.eventType}
                       </span>
-                      {selectedLog.ipAddress && (
-                        <CopyButton
-                          label="复制"
-                          toastMessage="IP 地址已复制"
-                          value={selectedLog.ipAddress}
-                          variant="ghost"
-                        />
-                      )}
-                    </dd>
-                  </div>
-                </dl>
-
-                {selectedLog.detail && (
-                  <>
-                    <Separator />
-                    <div className="flex flex-col gap-2">
-                      <span className="font-medium text-muted-foreground text-xs">
-                        详细信息
-                      </span>
-                      <div className="break-all rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed">
-                        {selectedLog.detail}
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {selectedLog.userAgent && (
-                  <>
-                    <Separator />
-                    <div className="flex flex-col gap-2">
-                      <span className="font-medium text-muted-foreground text-xs">
-                        客户端信息
-                      </span>
-                      <div className="break-all rounded-lg border bg-muted/50 p-3 font-mono text-muted-foreground text-xs leading-relaxed">
-                        {selectedLog.userAgent}
-                      </div>
-                    </div>
-                  </>
-                )}
+                    }
+                    title="事件标识"
+                  />
+                  {selectedLog.detail && (
+                    <SegmentedListItem
+                      description={
+                        <span className="break-all font-mono text-xs">
+                          {selectedLog.detail}
+                        </span>
+                      }
+                      title="详细信息"
+                    />
+                  )}
+                  {selectedLog.userAgent && (
+                    <SegmentedListItem
+                      description={
+                        <span className="break-all font-mono text-xs">
+                          {selectedLog.userAgent}
+                        </span>
+                      }
+                      title="客户端信息"
+                    />
+                  )}
+                </SegmentedList>
               </DrawerPanel>
 
-              <DrawerFooter variant="bare">
+              <DrawerFooter>
                 <DrawerClose render={<Button type="button" variant="ghost" />}>
                   关闭
                 </DrawerClose>

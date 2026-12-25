@@ -1,37 +1,33 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { PageHeader } from '@/components/layout/page-header'
 import { AppearanceSection } from '@/components/settings/appearance-section'
 import { PasswordSection } from '@/components/settings/password-section'
 import { ProfileSection } from '@/components/settings/profile-section'
 import { SessionsSection } from '@/components/settings/sessions-section'
 import { SubsonicSection } from '@/components/settings/subsonic-section'
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
+import {
+  ConnectedButtonGroup,
+  ConnectedButtonGroupItem,
+} from '@/components/ui/button-group'
 import {
   getSubsonicStatusFn,
   listApiKeysFn,
   listSessionsFn,
 } from '@/server/auth.functions'
 
-export type SettingsTab =
-  | 'appearance'
-  | 'profile'
-  | 'password'
-  | 'sessions'
-  | 'subsonic'
-
-const VALID_TABS: readonly SettingsTab[] = [
-  'appearance',
-  'profile',
-  'password',
-  'sessions',
-  'subsonic',
-]
+export type SettingsTab = 'general' | 'account' | 'client'
 
 function sanitizeTab(raw: unknown): SettingsTab {
-  if (typeof raw === 'string' && VALID_TABS.includes(raw as SettingsTab)) {
-    return raw as SettingsTab
+  if (raw === 'general' || raw === 'appearance') return 'general'
+  if (
+    raw === 'account' ||
+    raw === 'profile' ||
+    raw === 'password' ||
+    raw === 'sessions'
+  ) {
+    return 'account'
   }
-  return 'appearance'
+  if (raw === 'client' || raw === 'subsonic') return 'client'
+  return 'general'
 }
 
 export const Route = createFileRoute('/_authenticated/settings')({
@@ -61,67 +57,47 @@ function SettingsPage() {
   const { tab } = Route.useSearch()
   const router = useRouter()
 
-  const activeTab: SettingsTab = tab ?? 'appearance'
+  const activeTab: SettingsTab = tab ?? 'general'
 
-  const handleTabChange = (nextValue: string | number | null) => {
-    const nextTab = sanitizeTab(nextValue)
+  const handleTabChange = (nextValue: SettingsTab) => {
     void router.navigate({
       to: '/settings',
-      search: { tab: nextTab },
+      search: { tab: nextValue },
       replace: true,
     })
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        description="管理外观主题、个人资料、登录安全、活跃设备与音乐客户端凭据"
-        title="设置"
-      />
-
-      <Tabs
-        className="gap-6"
+    <div className="flex flex-col gap-8">
+      <ConnectedButtonGroup<SettingsTab>
+        aria-label="设置分类"
         onValueChange={handleTabChange}
         value={activeTab}
       >
-        <div className="overflow-x-auto border-b">
-          <TabsList className="w-fit gap-1" variant="underline">
-            <TabsTab value="appearance">外观与主题</TabsTab>
-            <TabsTab value="profile">个人资料</TabsTab>
-            <TabsTab value="password">修改密码</TabsTab>
-            <TabsTab value="sessions">
-              <span>登录设备</span>
-              <span className="ms-1 rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground text-[11px] leading-none tabular-nums">
-                {sessions.length}
-              </span>
-            </TabsTab>
-            <TabsTab value="subsonic">Subsonic 凭据</TabsTab>
-          </TabsList>
-        </div>
+        <ConnectedButtonGroupItem value="general">
+          通用
+        </ConnectedButtonGroupItem>
+        <ConnectedButtonGroupItem value="account">
+          账户
+        </ConnectedButtonGroupItem>
+        <ConnectedButtonGroupItem value="client">
+          客户端
+        </ConnectedButtonGroupItem>
+      </ConnectedButtonGroup>
 
-        <TabsPanel value="appearance">
-          <AppearanceSection />
-        </TabsPanel>
+      {activeTab === 'general' && <AppearanceSection />}
 
-        <TabsPanel value="profile">
+      {activeTab === 'account' && (
+        <div className="flex flex-col gap-10">
           <ProfileSection user={user} />
-        </TabsPanel>
-
-        <TabsPanel value="password">
           <PasswordSection />
-        </TabsPanel>
-
-        <TabsPanel value="sessions">
           <SessionsSection sessions={sessions} />
-        </TabsPanel>
+        </div>
+      )}
 
-        <TabsPanel value="subsonic">
-          <SubsonicSection
-            apiKeys={apiKeys}
-            subsonicStatus={subsonicStatus}
-          />
-        </TabsPanel>
-      </Tabs>
+      {activeTab === 'client' && (
+        <SubsonicSection apiKeys={apiKeys} subsonicStatus={subsonicStatus} />
+      )}
     </div>
   )
 }

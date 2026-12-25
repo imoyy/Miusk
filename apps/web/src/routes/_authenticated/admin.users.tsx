@@ -3,19 +3,16 @@ import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { formatAuthError, hasPermission, hasRole } from '@miusk/shared'
 import type { UserProfileResponse, UserRole } from '@miusk/shared'
-import {
-  AlertCircleIcon,
-  EllipsisIcon,
-  KeyRoundIcon,
-  PencilIcon,
-  PlusIcon,
-  SearchIcon,
-  Trash2Icon,
-  UsersIcon,
-  XIcon,
-} from 'lucide-react'
+import AlertCircleIcon from '~icons/material-symbols/error-outline-rounded'
+import EllipsisIcon from '~icons/material-symbols/more-horiz'
+import KeyRoundIcon from '~icons/material-symbols/key-outline-rounded'
+import PencilIcon from '~icons/material-symbols/edit-outline-rounded'
+import PlusIcon from '~icons/material-symbols/add-rounded'
+import SearchIcon from '~icons/material-symbols/search-rounded'
+import Trash2Icon from '~icons/material-symbols/delete-outline-rounded'
+import UsersIcon from '~icons/material-symbols/group-outline-rounded'
+import XIcon from '~icons/material-symbols/close-rounded'
 import type { FormEvent } from 'react'
-import { PageHeader } from '@/components/layout/page-header'
 import { PasswordInput } from '@/components/layout/password-input'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
@@ -30,7 +27,10 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { CardFrame } from '@/components/ui/card'
+import {
+  ConnectedButtonGroup,
+  ConnectedButtonGroupItem,
+} from '@/components/ui/button-group'
 import {
   Dialog,
   DialogClose,
@@ -80,6 +80,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableRowAction,
+  TableRowControls,
 } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
 import {
@@ -103,18 +105,6 @@ type StatusFilter = 'ALL' | 'ACTIVE' | 'DISABLED'
 const ROLE_ITEMS: Array<{ label: string; value: UserRole }> = [
   { label: '成员', value: 'USER' },
   { label: '管理员', value: 'ADMIN' },
-]
-
-const ROLE_FILTER_ITEMS: Array<{ label: string; value: RoleFilter }> = [
-  { label: '全部角色', value: 'ALL' },
-  { label: '管理员', value: 'ADMIN' },
-  { label: '成员', value: 'USER' },
-]
-
-const STATUS_FILTER_ITEMS: Array<{ label: string; value: StatusFilter }> = [
-  { label: '全部状态', value: 'ALL' },
-  { label: '已启用', value: 'ACTIVE' },
-  { label: '已禁用', value: 'DISABLED' },
 ]
 
 export const Route = createFileRoute('/_authenticated/admin/users')({
@@ -362,32 +352,15 @@ function AdminUsersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        action={
-          <Button
-            onClick={() => {
-              setCreateError(null)
-              setCreateOpen(true)
-            }}
-            size="sm"
-            type="button"
-          >
-            <PlusIcon aria-hidden="true" />
-            创建用户
-          </Button>
-        }
-        description={`共 ${users.length} 个账户，管理成员身份、角色与启用状态`}
-        title="用户管理"
-      />
-
-      <CardFrame>
-        <div className="relative flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex flex-1 flex-wrap items-center gap-2">
-            <InputGroup className="w-full sm:max-w-xs">
+            <InputGroup className="w-full sm:max-w-xs" variant="pill">
               <InputGroupInput
                 aria-label="搜索用户"
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="搜索用户名、显示名称或邮箱…"
+                placeholder="搜索"
+                size="sm"
                 type="search"
                 value={searchQuery}
               />
@@ -409,62 +382,51 @@ function AdminUsersPage() {
               )}
             </InputGroup>
 
-            <Select
-              items={ROLE_FILTER_ITEMS}
-              onValueChange={(value) => {
-                if (value === 'ALL' || value === 'ADMIN' || value === 'USER') {
-                  setRoleFilter(value)
-                }
-              }}
+            <ConnectedButtonGroup<RoleFilter>
+              aria-label="按角色筛选"
+              onValueChange={(value) => setRoleFilter(value)}
+              size="sm"
               value={roleFilter}
             >
-              <SelectTrigger className="w-28" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectPopup>
-                {ROLE_FILTER_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
+              <ConnectedButtonGroupItem value="ALL">全部</ConnectedButtonGroupItem>
+              <ConnectedButtonGroupItem value="ADMIN">管理员</ConnectedButtonGroupItem>
+              <ConnectedButtonGroupItem value="USER">成员</ConnectedButtonGroupItem>
+            </ConnectedButtonGroup>
 
-            <Select
-              items={STATUS_FILTER_ITEMS}
-              onValueChange={(value) => {
-                if (
-                  value === 'ALL' ||
-                  value === 'ACTIVE' ||
-                  value === 'DISABLED'
-                ) {
-                  setStatusFilter(value)
-                }
-              }}
+            <ConnectedButtonGroup<StatusFilter>
+              aria-label="按状态筛选"
+              onValueChange={(value) => setStatusFilter(value)}
+              size="sm"
               value={statusFilter}
             >
-              <SelectTrigger className="w-28" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectPopup>
-                {STATUS_FILTER_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
+              <ConnectedButtonGroupItem value="ALL">全部</ConnectedButtonGroupItem>
+              <ConnectedButtonGroupItem value="ACTIVE">已启用</ConnectedButtonGroupItem>
+              <ConnectedButtonGroupItem value="DISABLED">已禁用</ConnectedButtonGroupItem>
+            </ConnectedButtonGroup>
           </div>
 
-          <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-            {hasFilters
-              ? `匹配 ${filteredUsers.length} / ${users.length}`
-              : `${users.length} 个结果`}
-          </span>
+          <div className="flex shrink-0 items-center justify-between gap-3">
+            <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+              {hasFilters
+                ? `匹配 ${filteredUsers.length} / ${users.length}`
+                : `${users.length} 个账户`}
+            </span>
+            <Button
+              onClick={() => {
+                setCreateError(null)
+                setCreateOpen(true)
+              }}
+              size="sm"
+              type="button"
+            >
+              <PlusIcon aria-hidden="true" />
+              创建用户
+            </Button>
+          </div>
         </div>
 
         {filteredUsers.length === 0 ? (
-          <div className="border-t bg-card">
+          <div className="rounded-[20px] bg-card">
             <Empty className="py-12 md:py-16">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -476,7 +438,7 @@ function AdminUsersPage() {
                 <EmptyDescription>
                   {hasFilters
                     ? '请尝试调整搜索关键词或筛选条件。'
-                    : '点击右上角“创建用户”添加第一位成员。'}
+                    : '点击“创建用户”添加第一位成员。'}
                 </EmptyDescription>
               </EmptyHeader>
               {hasFilters && (
@@ -485,7 +447,7 @@ function AdminUsersPage() {
                     onClick={clearFilters}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     清除筛选
                   </Button>
@@ -494,38 +456,40 @@ function AdminUsersPage() {
             </Empty>
           </div>
         ) : (
-          <Table variant="card">
+          <Table variant="segmented">
             <TableHeader>
-              <TableRow>
+              <TableRow className="border-0">
                 <TableHead>用户</TableHead>
-                <TableHead>邮箱</TableHead>
+                <TableHead className="hidden md:table-cell">邮箱</TableHead>
                 <TableHead>角色</TableHead>
                 <TableHead>状态</TableHead>
-                <TableHead>最近登录</TableHead>
+                <TableHead className="hidden lg:table-cell">最近登录</TableHead>
                 <TableHead className="text-end">操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredUsers.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow className="border-0" key={item.id}>
                   <TableCell>
-                    <div className="flex items-center gap-2.5">
-                      <Avatar className="[--avatar-size:--spacing(8)]">
-                        <AvatarFallback className="bg-muted font-medium text-foreground text-xs">
-                          {getUserInitials(item.displayName, item.username)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex min-w-0 flex-col leading-tight">
-                        <span className="truncate font-medium text-sm">
-                          {item.displayName}
-                        </span>
-                        <span className="truncate text-muted-foreground text-xs">
-                          @{item.username}
-                        </span>
+                    <TableRowAction onClick={() => openEditDialog(item)}>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar className="[--avatar-size:--spacing(8)]">
+                          <AvatarFallback className="bg-muted font-medium text-foreground text-xs">
+                            {getUserInitials(item.displayName, item.username)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex min-w-0 flex-col leading-tight">
+                          <span className="truncate font-medium text-sm">
+                            {item.displayName}
+                          </span>
+                          <span className="truncate text-muted-foreground text-xs">
+                            @{item.username}
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    </TableRowAction>
                   </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
+                  <TableCell className="hidden text-muted-foreground text-sm md:table-cell">
                     {item.email ?? '—'}
                   </TableCell>
                   <TableCell>
@@ -555,50 +519,52 @@ function AdminUsersPage() {
                       </span>
                     </span>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
+                  <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums lg:table-cell">
                     {formatDateTime(item.lastLoginAt, '从未登录')}
                   </TableCell>
                   <TableCell className="text-end">
-                    <Menu>
-                      <MenuTrigger
-                        render={
-                          <Button
-                            aria-label={`操作 ${item.username}`}
-                            size="icon-sm"
-                            type="button"
-                            variant="ghost"
-                          />
-                        }
-                      >
-                        <EllipsisIcon aria-hidden="true" />
-                      </MenuTrigger>
-                      <MenuPopup align="end">
-                        <MenuItem onClick={() => openEditDialog(item)}>
-                          <PencilIcon aria-hidden="true" />
-                          编辑资料与权限
-                        </MenuItem>
-                        <MenuItem onClick={() => openResetDialog(item)}>
-                          <KeyRoundIcon aria-hidden="true" />
-                          重置密码
-                        </MenuItem>
-                        <MenuSeparator />
-                        <MenuItem
-                          disabled={item.id === currentUser.id}
-                          onClick={() => openDeleteDialog(item)}
-                          variant="destructive"
+                    <TableRowControls>
+                      <Menu>
+                        <MenuTrigger
+                          render={
+                            <Button
+                              aria-label={`操作 ${item.username}`}
+                              size="icon-sm"
+                              type="button"
+                              variant="ghost"
+                            />
+                          }
                         >
-                          <Trash2Icon aria-hidden="true" />
-                          删除用户
-                        </MenuItem>
-                      </MenuPopup>
-                    </Menu>
+                          <EllipsisIcon aria-hidden="true" />
+                        </MenuTrigger>
+                        <MenuPopup align="end">
+                          <MenuItem onClick={() => openEditDialog(item)}>
+                            <PencilIcon aria-hidden="true" />
+                            编辑资料与权限
+                          </MenuItem>
+                          <MenuItem onClick={() => openResetDialog(item)}>
+                            <KeyRoundIcon aria-hidden="true" />
+                            重置密码
+                          </MenuItem>
+                          <MenuSeparator />
+                          <MenuItem
+                            disabled={item.id === currentUser.id}
+                            onClick={() => openDeleteDialog(item)}
+                            variant="destructive"
+                          >
+                            <Trash2Icon aria-hidden="true" />
+                            删除用户
+                          </MenuItem>
+                        </MenuPopup>
+                      </Menu>
+                    </TableRowControls>
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )}
-      </CardFrame>
+      </div>
 
       {/* 创建用户弹窗 */}
       <Dialog onOpenChange={setCreateOpen} open={createOpen}>
@@ -856,10 +822,10 @@ function AdminUsersPage() {
                   minLength={8}
                   name="newPassword"
                   onChange={(event) => setResetNewPassword(event.target.value)}
-                  placeholder="至少 8 个字符"
                   required
                   value={resetNewPassword}
                 />
+                <FieldDescription>8–72 位字符。</FieldDescription>
               </Field>
             </DialogPanel>
             <DialogFooter>

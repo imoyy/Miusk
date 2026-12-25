@@ -1,15 +1,17 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { hasPermission, hasRole } from '@miusk/shared'
 import type { UserProfileResponse } from '@miusk/shared'
-import {
-  ChevronsUpDownIcon,
-  ClipboardListIcon,
-  LayoutDashboardIcon,
-  LogOutIcon,
-  MusicIcon,
-  SettingsIcon,
-  UsersIcon,
-} from 'lucide-react'
+import ChevronsUpDownIcon from '~icons/material-symbols/unfold-more-rounded'
+import ClipboardListIcon from '~icons/material-symbols/fact-check-outline-rounded'
+import ClipboardListFilledIcon from '~icons/material-symbols/fact-check-rounded'
+import LayoutDashboardIcon from '~icons/material-symbols/dashboard-outline-rounded'
+import LayoutDashboardFilledIcon from '~icons/material-symbols/dashboard-rounded'
+import LogOutIcon from '~icons/material-symbols/logout-rounded'
+import MusicIcon from '~icons/material-symbols/music-note-rounded'
+import SettingsIcon from '~icons/material-symbols/settings-outline-rounded'
+import SettingsFilledIcon from '~icons/material-symbols/settings-rounded'
+import UsersIcon from '~icons/material-symbols/group-outline-rounded'
+import UsersFilledIcon from '~icons/material-symbols/group-rounded'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   Menu,
@@ -45,7 +47,12 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
-  const { setOpenMobile } = useSidebar()
+  const { state, isMobile, setOpenMobile } = useSidebar()
+  const isCollapsedRail = state === 'collapsed' && !isMobile
+  const isDashboardActive = pathname === '/dashboard'
+  const isSettingsActive = pathname.startsWith('/settings')
+  const isUsersActive = pathname.startsWith('/admin/users')
+  const isAuditActive = pathname.startsWith('/admin/audit')
 
   const canManageUsers =
     hasRole(user, 'ADMIN') && hasPermission(user, 'USERS_MANAGE')
@@ -55,7 +62,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
   return (
     <Sidebar collapsible="icon" variant="inset">
       {/* 切换按钮固定在第一行最左侧，展开和收起时都不移动 */}
-      <SidebarHeader className="h-12 flex-row items-center overflow-hidden">
+      <SidebarHeader className="h-16 flex-row items-center overflow-hidden">
         <SidebarTrigger className="max-md:hidden" />
         <Link
           className="flex min-w-0 items-center gap-2 rounded-lg px-1 font-heading font-semibold text-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
@@ -73,21 +80,29 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={pathname === '/dashboard'}
+                  isActive={isDashboardActive}
                   render={<Link onClick={closeMobile} to="/dashboard" />}
                   tooltip="概览"
                 >
-                  <LayoutDashboardIcon aria-hidden="true" />
+                  {isDashboardActive ? (
+                    <LayoutDashboardFilledIcon aria-hidden="true" />
+                  ) : (
+                    <LayoutDashboardIcon aria-hidden="true" />
+                  )}
                   <span>概览</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={pathname.startsWith('/settings')}
+                  isActive={isSettingsActive}
                   render={<Link onClick={closeMobile} to="/settings" />}
                   tooltip="设置"
                 >
-                  <SettingsIcon aria-hidden="true" />
+                  {isSettingsActive ? (
+                    <SettingsFilledIcon aria-hidden="true" />
+                  ) : (
+                    <SettingsIcon aria-hidden="true" />
+                  )}
                   <span>设置</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -102,21 +117,29 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    isActive={pathname.startsWith('/admin/users')}
+                    isActive={isUsersActive}
                     render={<Link onClick={closeMobile} to="/admin/users" />}
                     tooltip="用户管理"
                   >
-                    <UsersIcon aria-hidden="true" />
+                    {isUsersActive ? (
+                      <UsersFilledIcon aria-hidden="true" />
+                    ) : (
+                      <UsersIcon aria-hidden="true" />
+                    )}
                     <span>用户管理</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    isActive={pathname.startsWith('/admin/audit')}
+                    isActive={isAuditActive}
                     render={<Link onClick={closeMobile} to="/admin/audit" />}
                     tooltip="审计日志"
                   >
-                    <ClipboardListIcon aria-hidden="true" />
+                    {isAuditActive ? (
+                      <ClipboardListFilledIcon aria-hidden="true" />
+                    ) : (
+                      <ClipboardListIcon aria-hidden="true" />
+                    )}
                     <span>审计日志</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -158,7 +181,13 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                 />
               </MenuTrigger>
 
-              <MenuPopup align="start" className="w-60" side="top">
+              <MenuPopup
+                align={isCollapsedRail ? 'end' : 'center'}
+                className={
+                  isCollapsedRail ? 'w-60' : 'w-(--anchor-width) min-w-52'
+                }
+                side={isCollapsedRail ? 'right' : 'top'}
+              >
                 <div className="flex items-center gap-2.5 px-2 py-2">
                   <Avatar className="[--avatar-size:--spacing(8)]">
                     <AvatarFallback className="bg-muted font-medium text-foreground text-xs">

@@ -2,20 +2,16 @@ import { useEffect, useMemo } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { hasPermission, hasRole } from '@miusk/shared'
 import type { UserProfileResponse } from '@miusk/shared'
-import {
-  ClipboardListIcon,
-  KeyRoundIcon,
-  LaptopIcon,
-  LayoutDashboardIcon,
-  LockIcon,
-  MonitorIcon,
-  MoonIcon,
-  PaletteIcon,
-  SunIcon,
-  UserIcon,
-  UsersIcon,
-} from 'lucide-react'
-import type { ComponentType } from 'react'
+import ClipboardListIcon from '~icons/material-symbols/fact-check-outline-rounded'
+import KeyRoundIcon from '~icons/material-symbols/key-outline-rounded'
+import LayoutDashboardIcon from '~icons/material-symbols/dashboard-outline-rounded'
+import MonitorIcon from '~icons/material-symbols/desktop-windows-outline-rounded'
+import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded'
+import PaletteIcon from '~icons/material-symbols/palette-outline-rounded'
+import SunIcon from '~icons/material-symbols/light-mode-outline-rounded'
+import UserIcon from '~icons/material-symbols/person-outline-rounded'
+import UsersIcon from '~icons/material-symbols/group-outline-rounded'
+import type { ComponentType, SVGProps } from 'react'
 import {
   Command,
   CommandCollection,
@@ -38,7 +34,7 @@ interface CommandEntry {
   id: string
   label: string
   keywords: string
-  icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
+  icon: ComponentType<SVGProps<SVGSVGElement>>
   onSelect: () => void
 }
 
@@ -113,50 +109,33 @@ export function CommandPalette({
       )
     }
 
-    const accountItems: CommandEntry[] = [
+    const settingsItems: CommandEntry[] = [
       {
-        id: 'settings-appearance',
+        id: 'settings-general',
         label: '外观与主题',
-        keywords: 'settings theme monet appearance 设置 主题 配色 外观 彩虹',
+        keywords: 'settings general theme appearance 设置 通用 主题 配色 外观',
         icon: PaletteIcon,
         onSelect: () => {
-          void router.navigate({ to: '/settings', search: { tab: 'appearance' } })
+          void router.navigate({ to: '/settings', search: { tab: 'general' } })
         },
       },
       {
-        id: 'settings-profile',
-        label: '个人资料',
-        keywords: 'profile 昵称 显示名称 邮箱',
+        id: 'settings-account',
+        label: '账户与登录设备',
+        keywords:
+          'account profile password sessions devices 账户 个人资料 昵称 显示名称 邮箱 密码 安全 登录设备 会话',
         icon: UserIcon,
         onSelect: () => {
-          void router.navigate({ to: '/settings', search: { tab: 'profile' } })
+          void router.navigate({ to: '/settings', search: { tab: 'account' } })
         },
       },
       {
-        id: 'settings-password',
-        label: '修改密码',
-        keywords: 'password security 登录密码',
-        icon: LockIcon,
-        onSelect: () => {
-          void router.navigate({ to: '/settings', search: { tab: 'password' } })
-        },
-      },
-      {
-        id: 'settings-sessions',
-        label: '登录设备',
-        keywords: 'sessions devices 会话 在线设备',
-        icon: LaptopIcon,
-        onSelect: () => {
-          void router.navigate({ to: '/settings', search: { tab: 'sessions' } })
-        },
-      },
-      {
-        id: 'settings-subsonic',
-        label: 'Subsonic 凭据',
-        keywords: 'subsonic opensubsonic api key 应用密码 客户端',
+        id: 'settings-client',
+        label: '客户端凭据',
+        keywords: 'client subsonic opensubsonic api key 应用密码 客户端 凭据',
         icon: KeyRoundIcon,
         onSelect: () => {
-          void router.navigate({ to: '/settings', search: { tab: 'subsonic' } })
+          void router.navigate({ to: '/settings', search: { tab: 'client' } })
         },
       },
     ]
@@ -187,7 +166,7 @@ export function CommandPalette({
 
     return [
       { value: '导航', items: navigationItems },
-      { value: '账户与凭据', items: accountItems },
+      { value: '设置', items: settingsItems },
       { value: '外观', items: themeItems },
     ]
   }, [canManageUsers, router, setTheme])
@@ -210,7 +189,7 @@ export function CommandPalette({
             return String(item ?? '')
           }}
         >
-          <CommandInput placeholder="搜索页面、账户设置或操作…" />
+          <CommandInput placeholder="搜索" />
           <CommandPanel>
             <CommandEmpty>未找到匹配的结果</CommandEmpty>
             <CommandList>
@@ -228,10 +207,7 @@ export function CommandPalette({
                             onClick={() => handleSelect(item)}
                             value={item}
                           >
-                            <Icon
-                              aria-hidden="true"
-                              className="size-4 text-muted-foreground"
-                            />
+                            <Icon aria-hidden="true" className="size-4.5" />
                             <span>{item.label}</span>
                           </CommandItem>
                         )
