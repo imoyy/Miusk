@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckIcon, CopyIcon } from 'lucide-react'
+import CheckIcon from '~icons/material-symbols/check-rounded'
+import CopyIcon from '~icons/material-symbols/content-copy-outline-rounded'
 import type { ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import { toastManager } from '@/components/ui/toast'
@@ -20,7 +21,7 @@ export function CopyButton({
   copiedLabel = '已复制',
   toastMessage = '已复制到剪贴板',
   size = 'xs',
-  variant = 'outline',
+  variant = 'secondary',
   className,
 }: CopyButtonProps) {
   const [copied, setCopied] = useState(false)

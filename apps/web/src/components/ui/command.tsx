@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
-import { SearchIcon } from "lucide-react";
+import SearchIcon from "~icons/material-symbols/search-rounded";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 import {
@@ -43,7 +43,7 @@ export function CommandDialogBackdrop({
   return (
     <CommandDialogPrimitive.Backdrop
       className={cn(
-        "fixed inset-0 z-50 bg-black/32 backdrop-blur-sm transition-all duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-[-webkit-touch-callout:none]:absolute",
+        "fixed inset-0 z-50 bg-black/32 backdrop-blur-xs transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-[-webkit-touch-callout:none]:absolute",
         className,
       )}
       data-slot="command-dialog-backdrop"
@@ -82,7 +82,7 @@ export function CommandDialogPopup({
       <CommandDialogViewport>
         <CommandDialogPrimitive.Popup
           className={cn(
-            "relative row-start-2 flex max-h-105 min-h-0 w-full min-w-0 max-w-xl -translate-y-[calc(1.25rem*var(--nested-dialogs))] scale-[calc(1-0.1*var(--nested-dialogs))] flex-col rounded-2xl border bg-popover not-dark:bg-clip-padding text-popover-foreground opacity-[calc(1-0.1*var(--nested-dialogs))] shadow-lg/5 outline-none transition-[scale,opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-2xl)-1px)] before:bg-muted/72 before:shadow-[0_1px_--theme(--color-black/4%)] data-nested:data-ending-style:translate-y-8 data-nested:data-starting-style:translate-y-8 data-nested-dialog-open:origin-top data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 **:data-[slot=scroll-area-viewport]:data-has-overflow-y:pe-1 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+            "relative row-start-2 flex max-h-108 min-h-0 w-full min-w-0 max-w-xl flex-col overflow-hidden rounded-[28px] border border-border/70 bg-popover text-popover-foreground shadow-xl/14 outline-none transition-[opacity,scale] duration-150 ease-out will-change-[opacity,scale] data-ending-style:scale-96 data-starting-style:scale-96 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none dark:shadow-xl/50",
             className,
           )}
           data-slot="command-dialog-popup"
@@ -117,16 +117,16 @@ export function CommandInput({
   ...props
 }: React.ComponentProps<typeof AutocompleteInput>): React.ReactElement {
   return (
-    <div className="px-2.5 py-1.5">
+    <div className="border-border/60 border-b px-3 py-2">
       <AutocompleteInput
         autoFocus
         className={cn(
-          "border-transparent! bg-transparent! shadow-none before:hidden has-focus-visible:ring-0",
+          "border-transparent! bg-transparent! shadow-none ring-0! hover:bg-transparent! has-focus-visible:border-transparent! has-focus-visible:bg-transparent! has-focus-visible:ring-0!",
           className,
         )}
         placeholder={placeholder}
         size="lg"
-        startAddon={<SearchIcon />}
+        startAddon={<SearchIcon aria-hidden="true" />}
         {...props}
       />
     </div>
@@ -152,7 +152,7 @@ export function CommandEmpty({
 }: React.ComponentProps<typeof AutocompleteEmpty>): React.ReactElement {
   return (
     <AutocompleteEmpty
-      className={cn("not-empty:py-6", className)}
+      className={cn("not-empty:py-8", className)}
       data-slot="command-empty"
       {...props}
     />
@@ -165,10 +165,8 @@ export function CommandPanel({
 }: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div
-      className={cn(
-        "relative -mx-px not-has-[+[data-slot=command-footer]]:-mb-px min-h-0 rounded-t-xl not-has-[+[data-slot=command-footer]]:rounded-b-2xl border border-b-0 bg-popover bg-clip-padding shadow-xs/5 [clip-path:inset(0_1px)] not-has-[+[data-slot=command-footer]]:[clip-path:inset(0_1px_1px_1px_round_0_0_calc(var(--radius-2xl)-1px)_calc(var(--radius-2xl)-1px))] before:pointer-events-none before:absolute before:inset-0 before:rounded-t-[calc(var(--radius-xl)-1px)] **:data-[slot=scroll-area-scrollbar]:mt-2",
-        className,
-      )}
+      className={cn("min-h-0 flex-1 overflow-hidden", className)}
+      data-slot="command-panel"
       {...props}
     />
   );
@@ -180,7 +178,7 @@ export function CommandGroup({
 }: React.ComponentProps<typeof AutocompleteGroup>): React.ReactElement {
   return (
     <AutocompleteGroup
-      className={className}
+      className={cn("flex flex-col gap-0.5", className)}
       data-slot="command-group"
       {...props}
     />
@@ -193,7 +191,10 @@ export function CommandGroupLabel({
 }: React.ComponentProps<typeof AutocompleteGroupLabel>): React.ReactElement {
   return (
     <AutocompleteGroupLabel
-      className={className}
+      className={cn(
+        "px-3.5 pt-2 pb-1 font-medium text-muted-foreground text-xs",
+        className,
+      )}
       data-slot="command-group-label"
       {...props}
     />
@@ -209,7 +210,7 @@ export function CommandItem({
   return (
     <AutocompleteItem
       className={cn(
-        "gap-2 py-1.5 [&>svg:not([class*='size-'])]:size-4 [&>svg]:pointer-events-none [&>svg]:shrink-0",
+        "flex min-h-10 cursor-pointer select-none items-center gap-3 rounded-[18px] px-3.5 py-2 text-foreground text-sm outline-none transition-[border-radius,background-color,color] duration-250 ease-spring active:rounded-[10px] data-highlighted:bg-selected data-highlighted:font-medium data-highlighted:text-selected-foreground data-highlighted:[&_svg]:text-selected-foreground motion-reduce:transition-colors [&>svg:not([class*='size-'])]:size-4.5 [&>svg]:pointer-events-none [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
         className,
       )}
       data-slot="command-item"
@@ -224,7 +225,7 @@ export function CommandSeparator({
 }: React.ComponentProps<typeof AutocompleteSeparator>): React.ReactElement {
   return (
     <AutocompleteSeparator
-      className={cn("my-2", className)}
+      className={cn("mx-3 my-1.5 h-px bg-border/70", className)}
       data-slot="command-separator"
       {...props}
     />
@@ -238,7 +239,7 @@ export function CommandShortcut({
   return (
     <kbd
       className={cn(
-        "ms-auto font-medium font-sans text-muted-foreground/72 text-xs tracking-widest",
+        "ms-auto font-mono text-muted-foreground text-xs",
         className,
       )}
       data-slot="command-shortcut"
@@ -254,7 +255,7 @@ export function CommandFooter({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-2 rounded-b-[calc(var(--radius-2xl)-1px)] border-t px-5 py-3 text-muted-foreground text-xs",
+        "flex items-center justify-between gap-2 border-border/60 border-t bg-background/50 px-4 py-2.5 text-muted-foreground text-xs",
         className,
       )}
       data-slot="command-footer"

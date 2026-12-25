@@ -3,7 +3,8 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
-import { PanelLeftIcon } from "lucide-react";
+import LeftPanelCloseIcon from "~icons/material-symbols/left-panel-close-outline-rounded";
+import LeftPanelOpenIcon from "~icons/material-symbols/left-panel-open-outline-rounded";
 import * as React from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
@@ -296,7 +297,7 @@ export function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>): React.ReactElement {
-  const { toggleSidebar } = useSidebar();
+  const { state, toggleSidebar } = useSidebar();
 
   return (
     <Button
@@ -312,7 +313,11 @@ export function SidebarTrigger({
       variant="ghost"
       {...props}
     >
-      <PanelLeftIcon aria-hidden="true" />
+      {state === "expanded" ? (
+        <LeftPanelCloseIcon aria-hidden="true" />
+      ) : (
+        <LeftPanelOpenIcon aria-hidden="true" />
+      )}
       <span className="sr-only">切换侧边栏</span>
     </Button>
   );

@@ -35,7 +35,7 @@ function RowIcon({ icon }: Pick<RowContentProps, "icon">) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-6 shrink-0 items-center justify-center text-muted-foreground [&_svg:not([class*='size-'])]:size-5"
+      className="flex size-6 shrink-0 items-center justify-center text-muted-foreground in-data-selected:text-selected-foreground/85 [&_svg:not([class*='size-'])]:size-5"
     >
       {icon}
     </span>
@@ -43,7 +43,8 @@ function RowIcon({ icon }: Pick<RowContentProps, "icon">) {
 }
 
 const titleClassName = "font-medium text-sm";
-const descriptionClassName = "text-muted-foreground text-sm";
+const descriptionClassName =
+  "text-muted-foreground text-sm in-data-selected:text-selected-foreground/80";
 
 export interface SegmentedListItemProps extends RowContentProps {
   /** 右侧的状态文字或控件，例如 ConnectedButtonGroup。 */
@@ -138,7 +139,7 @@ export function SegmentedListActionItem({
           )}
         </div>
         {trailing && (
-          <div className="relative z-1 flex shrink-0 items-center gap-2 text-muted-foreground text-sm">
+          <div className="relative z-1 flex shrink-0 items-center gap-2 text-muted-foreground text-sm in-data-selected:text-selected-foreground/85">
             {trailing}
           </div>
         )}

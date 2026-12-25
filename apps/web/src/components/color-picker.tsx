@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
-import { MinusIcon, PipetteIcon, PlusIcon } from 'lucide-react'
+import MinusIcon from '~icons/material-symbols/remove-rounded'
+import PipetteIcon from '~icons/material-symbols/colorize-rounded'
+import PlusIcon from '~icons/material-symbols/add-rounded'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -165,7 +167,7 @@ export function ColorPicker({
       </PopoverTrigger>
       <PopoverPopup
         aria-label={label}
-        className="w-80 rounded-3xl before:hidden"
+        className="w-80"
         sideOffset={8}
       >
         <ColorPanel alpha={alpha} onValueChange={onValueChange} value={value} />
@@ -284,6 +286,7 @@ function ColorPanel({
           <SelectTrigger
             aria-label="颜色格式"
             className="me-1 w-19 min-w-0 shrink-0"
+            size="sm"
           >
             <SelectValue />
           </SelectTrigger>
@@ -504,6 +507,7 @@ function DraftInput({
         event.preventDefault()
         commit()
       }}
+      size="sm"
       spellCheck={false}
       type="text"
       value={draft ?? value}
