@@ -7,15 +7,22 @@
 - **框架**：TanStack Start `1.170.1` + TanStack Router + TanStack Query
 - **构建 / 样式**：Vite 8 + Tailwind CSS v4
 - **组件库**：`@coss/ui`（基于 `@base-ui/react`，已安装于 `src/components/ui/`；新增组件用 `bunx --bun shadcn@latest add @coss/<name>`，**严禁混入 Radix 原语**）
-- **动态配色**：`@material/material-color-utilities` `^0.4.0`（官方 Monet 引擎，`specVersion: '2025'`，默认 `RAINBOW`）
+- **动态配色**：`@material/material-color-utilities` `^0.4.0`（官方 Monet 引擎，`specVersion: '2025'`，固定使用 `EXPRESSIVE`）
 - **校验与图标**：Zod + `lucide-react`
 - **共享契约**：`@miusk/shared`（`workspace:*`）
 
 ## UI/UX 设计指导
 
-开展前端界面工作时，先阅读 miusk-admin-ui Skill，按需读取其 references 下的导航、视觉和页面结构说明。coss/Base UI 是实现组件的来源，不决定页面是否需要容器、说明文案或更多配置项。
+开展前端界面工作时，先阅读 miusk-admin-ui Skill，按需读取其 references 下的说明。整体气质是活泼但克制，组件外观以 [component-style.md](../../.agents/skills/miusk-admin-ui/references/component-style.md) 为准。组件正在从 coss 默认样式逐步改为项目自维护，行为继续使用 Base UI；已自维护的组件不要再用 CLI 覆盖。
 
-核心方向是直接、安静、耐用。先识别用户要完成的事和必要信息，再选择最少的布局和交互。Card、Frame 与 CardFrame 都需要具体理由，设置页和普通表单默认采用开放画布。为常用路径给出产品判断和可信默认值，不把实现支持的所有选项全部暴露。能由标签、值或状态读出的说明文案删掉，必要补充使用 Tooltip；输入标签、验证错误、格式约束和重要操作后果保持清楚可见。
+**写页面前先查 [“用哪个组件”](../../.agents/skills/miusk-admin-ui/references/component-style.md#用哪个组件)**：分区用 `PageSection`，设置项用 `SegmentedList`，数据用 `Table variant="segmented"`，单选用 `ConnectedButtonGroup`，颜色用 `ColorPicker`。
+
+最容易做错的四点：
+
+1. **页面要饱满**：不允许一整页只有一小块 Card 有内容、其余全空。去掉边框但内容仍缩在一角，同样不合格。能铺满页面的容器可以使用。
+2. **替用户做决定**：指删去“从图片取色”这类意义不明的功能，不是删减现有功能。用途清楚的功能必须保留，想删去指导未点名的功能先问用户。
+3. **说明只删废话**：删去复述标题的句子和技术术语，有用的说明直接显示，不藏进 Tooltip。
+4. **切换控件不位移**：侧边栏切换按钮等控件在切换前后停在同一屏幕位置。
 
 当前导航与权限约定见 [navigation-ia.md](../../.agents/skills/miusk-admin-ui/references/navigation-ia.md)。实现页面时，按实际需要查阅 [visual-system.md](../../.agents/skills/miusk-admin-ui/references/visual-system.md) 与 [page-archetypes.md](../../.agents/skills/miusk-admin-ui/references/page-archetypes.md)。
 
@@ -45,11 +52,12 @@ apps/web/
     ├── styles.css               # Tailwind v4 + @coss/style 语义变量 + 字体导入
     ├── routeTree.gen.ts         # 自动生成的路由树（勿手改）
     ├── components/
-    │   ├── ui/                  # @coss/ui 原语组件
-    │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / page-header / auth-stage 等）
+    │   ├── color-picker.tsx     # 自维护取色器（ColorPicker / ColorSwatch）
+    │   ├── ui/                  # 基础组件（coss 与自维护，清单见 component-style.md）
+    │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / page-header / page-section / auth-stage 等）
     │   └── settings/            # 设置页分区组件（appearance / profile / password / sessions / subsonic）
     ├── hooks/                   # @coss 相关 hooks
-    ├── lib/                     # utils / format / monet / theme 等工具
+    ├── lib/                     # utils / format / monet / color / theme 等工具
     ├── integrations/            # TanStack Query 集成
     ├── server/
     │   ├── ktor-client.ts       # Ktor REST 请求封装与 KtorApiError
