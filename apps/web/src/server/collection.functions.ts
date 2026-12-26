@@ -4,6 +4,8 @@ import type {
   CreatePlaylistRequest,
   FavoritesResponse,
   MessageResponse,
+  PlayedAlbumPageResponse,
+  PlayedTrackPageResponse,
   PlaylistDetailResponse,
   PlaylistListResponse,
   PlaylistResponse,
@@ -27,6 +29,26 @@ const scrobbleSchema = z.object({
   playedAtMs: z.number().int().optional(),
   submission: z.boolean().optional(),
 })
+
+const playStatsQuerySchema = z
+  .object({
+    limit: z.number().int().min(1).max(100).optional(),
+    offset: z.number().int().min(0).optional(),
+    libraryId: z.string().min(1).optional(),
+  })
+  .optional()
+
+function buildPlayStatsPath(
+  basePath: string,
+  data?: { limit?: number; offset?: number; libraryId?: string },
+): string {
+  const params = new URLSearchParams()
+  if (data?.limit !== undefined) params.set('limit', String(data.limit))
+  if (data?.offset !== undefined) params.set('offset', String(data.offset))
+  if (data?.libraryId) params.set('libraryId', data.libraryId)
+  const query = params.toString()
+  return query ? `${basePath}?${query}` : basePath
+}
 
 const createPlaylistSchema = z.object({
   name: z
@@ -96,6 +118,46 @@ export const scrobbleTrackFn = createServerFn({ method: 'POST' })
         body: payload,
       })
     }),
+  )
+
+export const listRecentPlayedTracksFn = createServerFn({ method: 'GET' })
+  .validator((input: unknown) => playStatsQuerySchema.parse(input))
+  .handler(async ({ data }): Promise<ApiResult<PlayedTrackPageResponse>> =>
+    runAuthed(() =>
+      authenticatedKtorFetch<PlayedTrackPageResponse>(
+        buildPlayStatsPath('/api/v1/plays/recent/tracks', data),
+      ),
+    ),
+  )
+
+export const listRecentPlayedAlbumsFn = createServerFn({ method: 'GET' })
+  .validator((input: unknown) => playStatsQuerySchema.parse(input))
+  .handler(async ({ data }): Promise<ApiResult<PlayedAlbumPageResponse>> =>
+    runAuthed(() =>
+      authenticatedKtorFetch<PlayedAlbumPageResponse>(
+        buildPlayStatsPath('/api/v1/plays/recent/albums', data),
+      ),
+    ),
+  )
+
+export const listFrequentPlayedTracksFn = createServerFn({ method: 'GET' })
+  .validator((input: unknown) => playStatsQuerySchema.parse(input))
+  .handler(async ({ data }): Promise<ApiResult<PlayedTrackPageResponse>> =>
+    runAuthed(() =>
+      authenticatedKtorFetch<PlayedTrackPageResponse>(
+        buildPlayStatsPath('/api/v1/plays/frequent/tracks', data),
+      ),
+    ),
+  )
+
+export const listFrequentPlayedAlbumsFn = createServerFn({ method: 'GET' })
+  .validator((input: unknown) => playStatsQuerySchema.parse(input))
+  .handler(async ({ data }): Promise<ApiResult<PlayedAlbumPageResponse>> =>
+    runAuthed(() =>
+      authenticatedKtorFetch<PlayedAlbumPageResponse>(
+        buildPlayStatsPath('/api/v1/plays/frequent/albums', data),
+      ),
+    ),
   )
 
 export const listPlaylistsFn = createServerFn({ method: 'GET' }).handler(

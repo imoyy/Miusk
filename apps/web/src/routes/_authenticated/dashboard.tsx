@@ -24,6 +24,7 @@ import {
   SegmentedListActionItem,
   SegmentedListItem,
 } from '@/components/ui/segmented-list'
+import { ListeningOverview } from '@/features/dashboard/listening-overview'
 import { useScanEvents } from '@/features/library/use-scan-events'
 import { ArtworkImage } from '@/features/music/artwork'
 import { TrackDetailDrawer } from '@/features/music/track-detail-drawer'
@@ -37,6 +38,12 @@ import {
 import { unwrapResult } from '@/lib/loader-result'
 import { cn } from '@/lib/utils'
 import {
+  listFrequentPlayedAlbumsFn,
+  listFrequentPlayedTracksFn,
+  listRecentPlayedAlbumsFn,
+  listRecentPlayedTracksFn,
+} from '@/server/collection.functions'
+import {
   getLibraryStatsFn,
   listLibrariesFn,
   listRecentTracksFn,
@@ -49,22 +56,55 @@ export const Route = createFileRoute('/_authenticated/dashboard')({
     const canManageLibraries =
       canScan || hasPermission(context.user, 'SYSTEM_ADMIN')
 
-    const [statsRes, librariesRes, tracksRes, scanRes] = await Promise.all([
+    const [
+      statsRes,
+      librariesRes,
+      tracksRes,
+      scanRes,
+      recentPlayedTracksRes,
+      recentPlayedAlbumsRes,
+      frequentPlayedTracksRes,
+      frequentPlayedAlbumsRes,
+    ] = await Promise.all([
       getLibraryStatsFn(),
       listLibrariesFn(),
       listRecentTracksFn({ data: { limit: 8 } }),
       canScan ? listScanJobsFn({ data: { limit: 5 } }) : Promise.resolve(null),
+      listRecentPlayedTracksFn({ data: { limit: 6 } }),
+      listRecentPlayedAlbumsFn({ data: { limit: 6 } }),
+      listFrequentPlayedTracksFn({ data: { limit: 6 } }),
+      listFrequentPlayedAlbumsFn({ data: { limit: 6 } }),
     ])
 
     const stats = unwrapResult(statsRes, '/dashboard')
     const libraries = unwrapResult(librariesRes, '/dashboard')
     const recentTracks = unwrapResult(tracksRes, '/dashboard').items
     const scanData = scanRes ? unwrapResult(scanRes, '/dashboard') : null
+    const recentPlayedTracks = unwrapResult(
+      recentPlayedTracksRes,
+      '/dashboard',
+    ).items
+    const recentPlayedAlbums = unwrapResult(
+      recentPlayedAlbumsRes,
+      '/dashboard',
+    ).items
+    const frequentPlayedTracks = unwrapResult(
+      frequentPlayedTracksRes,
+      '/dashboard',
+    ).items
+    const frequentPlayedAlbums = unwrapResult(
+      frequentPlayedAlbumsRes,
+      '/dashboard',
+    ).items
 
     return {
       stats,
       libraries,
       recentTracks,
+      recentPlayedTracks,
+      recentPlayedAlbums,
+      frequentPlayedTracks,
+      frequentPlayedAlbums,
       recentJobs: scanData?.jobs ?? [],
       initialActiveScans: scanData?.activeScans ?? [],
       canScan,
@@ -80,6 +120,10 @@ function DashboardPage() {
     stats,
     libraries,
     recentTracks,
+    recentPlayedTracks,
+    recentPlayedAlbums,
+    frequentPlayedTracks,
+    frequentPlayedAlbums,
     recentJobs,
     initialActiveScans,
     canScan,
@@ -188,6 +232,19 @@ function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* 最近播放与常听统计 */}
+      <ListeningOverview
+        frequentAlbums={frequentPlayedAlbums}
+        frequentTracks={frequentPlayedTracks}
+        hasLibraryTracks={stats.trackCount > 0}
+        onSelectTrack={(trackId) => {
+          setDetailTrackId(trackId)
+          setDetailOpen(true)
+        }}
+        recentAlbums={recentPlayedAlbums}
+        recentTracks={recentPlayedTracks}
+      />
 
       {/* 主体 2:1 布局 */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

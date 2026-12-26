@@ -22,6 +22,18 @@ data class AlbumPlayStat(
     val lastPlayedAt: Long,
 )
 
+data class TrackPlayEntry(
+    val trackId: String,
+    val playCount: Int,
+    val lastPlayedAt: Long,
+)
+
+data class AlbumPlayEntry(
+    val albumId: String,
+    val playCount: Int,
+    val lastPlayedAt: Long,
+)
+
 data class PlaylistRecord(
     val id: String,
     val ownerUserId: String,
@@ -103,6 +115,37 @@ data class FavoritesResponse(
     val artists: List<ArtistResponse>,
     val albums: List<AlbumResponse>,
     val tracks: List<TrackResponse>,
+)
+
+@Serializable
+data class PlayedTrackResponse(
+    val track: TrackResponse,
+    val albumTitle: String? = null,
+    val playCount: Int,
+    val lastPlayedAt: Long,
+)
+
+@Serializable
+data class PlayedAlbumResponse(
+    val album: AlbumResponse,
+    val playCount: Int,
+    val lastPlayedAt: Long,
+)
+
+@Serializable
+data class PlayedTrackPageResponse(
+    val items: List<PlayedTrackResponse>,
+    val total: Long,
+    val limit: Int,
+    val offset: Long,
+)
+
+@Serializable
+data class PlayedAlbumPageResponse(
+    val items: List<PlayedAlbumResponse>,
+    val total: Long,
+    val limit: Int,
+    val offset: Long,
 )
 
 fun PlaylistSummary.toResponse(): PlaylistResponse = PlaylistResponse(
