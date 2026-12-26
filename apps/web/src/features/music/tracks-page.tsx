@@ -6,17 +6,9 @@ import type {
   TrackResponse,
   UserProfileResponse,
 } from '@miusk/shared'
-import ArrowDownIcon from '~icons/material-symbols/arrow-downward-rounded'
-import ArrowUpIcon from '~icons/material-symbols/arrow-upward-rounded'
-import CloseIcon from '~icons/material-symbols/close-rounded'
 import PlayIcon from '~icons/material-symbols/play-arrow-rounded'
-import SearchIcon from '~icons/material-symbols/search-rounded'
 import { TrackIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import {
-  ConnectedButtonGroup,
-  ConnectedButtonGroupItem,
-} from '@/components/ui/button-group'
 import {
   Empty,
   EmptyContent,
@@ -25,38 +17,17 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from '@/components/ui/input-group'
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
-  Tooltip,
-  TooltipPopup,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import { usePlayer } from '@/features/player/player-context'
 import { AddToPlaylistDialog } from './add-to-playlist-dialog'
 import type { BrowseScope, SortOrder } from './albums-page'
+import { BrowseToolbar } from './browse-toolbar'
 import { PaginationBar } from './pagination-bar'
 import { TrackDetailDrawer } from './track-detail-drawer'
 import { TrackTable } from './track-table'
 import { useFavorites } from './use-favorites'
 
 export type TrackSort =
-  | 'title'
-  | 'artist'
-  | 'year'
-  | 'duration'
-  | 'bitrate'
-  | 'recent'
+  'title' | 'artist' | 'year' | 'duration' | 'bitrate' | 'recent'
 
 export interface TracksSearchParams {
   q?: string
@@ -104,7 +75,9 @@ export function TracksPage({
   const sort: TrackSort = search.sort ?? 'title'
   const order: SortOrder =
     search.order ??
-    (sort === 'recent' || sort === 'year' || sort === 'bitrate' ? 'desc' : 'asc')
+    (sort === 'recent' || sort === 'year' || sort === 'bitrate'
+      ? 'desc'
+      : 'asc')
   const page = search.page ?? 1
   const libraryId = search.libraryId ?? ''
   const genreId = search.genreId ?? ''
@@ -146,16 +119,6 @@ export function TracksPage({
     return () => window.clearTimeout(timer)
   }, [searchInput, search.q])
 
-  const libraryItems = [
-    { value: '', label: '全部曲库' },
-    ...libraries.map((lib) => ({ value: lib.id, label: lib.name })),
-  ]
-
-  const genreItems = [
-    { value: '', label: '全部流派' },
-    ...genres.map((genre) => ({ value: genre.id, label: genre.name })),
-  ]
-
   const hasFilters = Boolean(search.q?.trim() || libraryId || genreId)
 
   const displayedTracks =
@@ -184,178 +147,59 @@ export function TracksPage({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 筛选工具栏 */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          <InputGroup className="w-full sm:max-w-xs" variant="pill">
-            <InputGroupInput
-              aria-label="搜索曲目"
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="搜索"
-              size="sm"
-              type="search"
-              value={searchInput}
-            />
-            <InputGroupAddon align="inline-start">
-              <SearchIcon aria-hidden="true" />
-            </InputGroupAddon>
-          </InputGroup>
-
-          <ConnectedButtonGroup<BrowseScope>
-            aria-label="曲目范围"
-            onValueChange={(nextScope) =>
-              updateSearch({ scope: nextScope, page: undefined })
-            }
-            value={scope}
-          >
-            <ConnectedButtonGroupItem value="all">全部</ConnectedButtonGroupItem>
-            <ConnectedButtonGroupItem value="favorites">
-              收藏
-            </ConnectedButtonGroupItem>
-          </ConnectedButtonGroup>
-
-          {scope === 'all' && libraries.length > 1 && (
-            <Select
-              items={libraryItems}
-              onValueChange={(val) =>
-                updateSearch({ libraryId: val || undefined, page: undefined })
+      <BrowseToolbar
+        label="曲目"
+        query={searchInput}
+        onQueryChange={setSearchInput}
+        favorites={scope === 'favorites'}
+        onToggleFavorites={() =>
+          updateSearch({
+            scope: scope === 'all' ? 'favorites' : 'all',
+            page: undefined,
+          })
+        }
+        filters={
+          scope === 'all'
+            ? {
+                libraries,
+                genres,
+                values: { libraryId, genreId },
+                onChange: (patch) =>
+                  updateSearch({ ...patch, page: undefined }),
               }
-              value={libraryId}
-            >
-              <SelectTrigger aria-label="筛选曲库" className="w-36" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectPopup>
-                {libraryItems.map((item) => (
-                  <SelectItem key={item.value || '__all__'} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          )}
+            : undefined
+        }
+        sortItems={scope === 'all' ? TRACK_SORT_ITEMS : []}
+        sort={sort}
+        order={order}
+        onSortChange={(sort, order) =>
+          updateSearch({ sort, order, page: undefined })
+        }
+        count={
+          scope === 'favorites' && favoritesLoading
+            ? '正在加载收藏…'
+            : `${displayedTotal.toLocaleString('zh-CN')} 首曲目`
+        }
+        onClear={() => {
+          setSearchInput('')
+          updateSearch({
+            q: undefined,
+            libraryId: undefined,
+            genreId: undefined,
+            page: undefined,
+          })
+        }}
+      >
+        <Button
+          aria-label="播放当前列表"
+          disabled={displayedTracks.length === 0}
+          onClick={() => playQueue(displayedTracks, 0)}
+        >
+          <PlayIcon aria-hidden="true" />
+          播放
+        </Button>
+      </BrowseToolbar>
 
-          {scope === 'all' && genres.length > 0 && (
-            <Select
-              items={genreItems}
-              onValueChange={(val) =>
-                updateSearch({ genreId: val || undefined, page: undefined })
-              }
-              value={genreId}
-            >
-              <SelectTrigger aria-label="筛选流派" className="w-36" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectPopup>
-                {genreItems.map((item) => (
-                  <SelectItem key={item.value || '__all__'} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          )}
-
-          {scope === 'all' && (
-            <div className="inline-flex items-center gap-1.5">
-              <Select
-                items={TRACK_SORT_ITEMS}
-                onValueChange={(val) => {
-                  if (!val) return
-                  const nextSort = val as TrackSort
-                  const defaultOrder: SortOrder =
-                    nextSort === 'recent' ||
-                    nextSort === 'year' ||
-                    nextSort === 'bitrate'
-                      ? 'desc'
-                      : 'asc'
-                  updateSearch({
-                    sort: nextSort,
-                    order: defaultOrder,
-                    page: undefined,
-                  })
-                }}
-                value={sort}
-              >
-                <SelectTrigger aria-label="排序方式" className="w-28" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectPopup>
-                  {TRACK_SORT_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={order === 'asc' ? '切换为降序' : '切换为升序'}
-                      onClick={() =>
-                        updateSearch({
-                          order: order === 'asc' ? 'desc' : 'asc',
-                          page: undefined,
-                        })
-                      }
-                      size="icon-sm"
-                      type="button"
-                      variant="secondary"
-                    />
-                  }
-                >
-                  {order === 'asc' ? (
-                    <ArrowUpIcon aria-hidden="true" />
-                  ) : (
-                    <ArrowDownIcon aria-hidden="true" />
-                  )}
-                </TooltipTrigger>
-                <TooltipPopup>
-                  {order === 'asc' ? '当前升序，点击降序' : '当前降序，点击升序'}
-                </TooltipPopup>
-              </Tooltip>
-            </div>
-          )}
-
-          {hasFilters && (
-            <Button
-              onClick={() => {
-                setSearchInput('')
-                updateSearch({
-                  q: undefined,
-                  libraryId: undefined,
-                  genreId: undefined,
-                  page: undefined,
-                })
-              }}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              <CloseIcon aria-hidden="true" />
-              清除
-            </Button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="text-muted-foreground text-xs tabular-nums">
-            共 {displayedTotal.toLocaleString('zh-CN')} 首曲目
-          </span>
-          <Button
-            disabled={displayedTracks.length === 0}
-            onClick={() => playQueue(displayedTracks, 0)}
-            size="sm"
-            type="button"
-          >
-            <PlayIcon aria-hidden="true" />
-            播放当前列表
-          </Button>
-        </div>
-      </div>
-
-      {/* 曲目列表 */}
       {scope === 'favorites' && favoritesLoading ? (
         <div className="rounded-[20px] bg-card py-16 text-center text-muted-foreground text-sm">
           正在加载收藏曲目…

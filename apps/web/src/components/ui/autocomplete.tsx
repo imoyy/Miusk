@@ -229,13 +229,15 @@ export const AutocompleteValue: typeof AutocompletePrimitive.Value =
 
 export function AutocompleteList({
   className,
+  scrollbarGutter = true,
   ...props
-}: AutocompletePrimitive.List.Props): React.ReactElement {
+}: AutocompletePrimitive.List.Props & { scrollbarGutter?: boolean }): React.ReactElement {
   return (
-    <ScrollArea overscrollContain scrollbarGutter scrollFade>
+    <ScrollArea overscrollContain scrollbarGutter={scrollbarGutter} scrollFade>
       <AutocompletePrimitive.List
         className={cn(
-          "not-empty:scroll-py-1 not-empty:p-1 in-data-has-overflow-y:pe-3",
+          "not-empty:scroll-py-1 not-empty:p-1",
+          scrollbarGutter && "in-data-has-overflow-y:pe-3",
           className,
         )}
         data-slot="autocomplete-list"

@@ -14,6 +14,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
@@ -207,7 +208,11 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
                 val artworkId = call.parameters["id"]?.takeIf { it.isNotBlank() }
                     ?: throw ValidationException("Artwork id is required")
                 val resolved = libraryService.resolveArtwork(artworkId)
-                val etag = "\"${resolved.record.contentHash}\""
+                val safeMime = ArtworkStore.normalizeSafeMimeOrNull(resolved.record.mimeType)
+                val thumbnail = if (safeMime != null && call.request.queryParameters["thumbnail"] == "true") {
+                    resizeCoverArtOrNull(resolved.path, 128, resolved.record.contentHash)
+                } else null
+                val etag = thumbnail?.etag ?: "\"${resolved.record.contentHash}\""
                 call.response.header(HttpHeaders.ETag, etag)
                 call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
                 call.response.header("X-Content-Type-Options", "nosniff")
@@ -216,7 +221,10 @@ fun Route.configureLibraryRoutes(libraryService: LibraryService) {
                     call.respond(HttpStatusCode.NotModified)
                     return@get
                 }
-                val safeMime = ArtworkStore.normalizeSafeMimeOrNull(resolved.record.mimeType)
+                if (thumbnail != null) {
+                    call.respondBytes(thumbnail.bytes, ContentType.parse(thumbnail.mimeType), HttpStatusCode.OK)
+                    return@get
+                }
                 val contentType = if (safeMime != null) {
                     parseContentTypeSafe(safeMime, ContentType.Application.OctetStream)
                 } else {

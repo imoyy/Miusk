@@ -24,7 +24,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { UserAvatar } from '@/components/layout/user-avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -88,7 +88,6 @@ import {
   formatClientError,
   formatDateTime,
   formatRoleLabel,
-  getUserInitials,
 } from '@/lib/format'
 import { unwrapResult } from '@/lib/loader-result'
 import { cn } from '@/lib/utils'
@@ -479,11 +478,7 @@ function AdminUsersPage() {
                   <TableCell>
                     <TableRowAction onClick={() => openEditDialog(item)}>
                       <div className="flex items-center gap-2.5">
-                        <Avatar className="[--avatar-size:--spacing(8)]">
-                          <AvatarFallback className="bg-muted font-medium text-foreground text-xs">
-                            {getUserInitials(item.displayName, item.username)}
-                          </AvatarFallback>
-                        </Avatar>
+                        <UserAvatar user={item} />
                         <div className="flex min-w-0 max-w-28 flex-col leading-tight sm:max-w-40 xl:max-w-48">
                           <span
                             className="truncate font-medium text-sm"

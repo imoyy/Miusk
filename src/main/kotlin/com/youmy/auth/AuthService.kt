@@ -269,6 +269,16 @@ class AuthService(
         return user.toProfileResponse()
     }
 
+    suspend fun avatar(principal: UserPrincipal, userId: String): ByteArray? {
+        if (principal.userId != userId && Permission.USERS_MANAGE !in principal.permissions) {
+            throw ForbiddenException()
+        }
+        val user = userRepository.findById(userId) ?: return null
+        if (user.hasAvatar) userRepository.avatar(userId)?.let { return it }
+        if (user.email.isNullOrBlank()) return null
+        return Avatars.gravatar(user.email)
+    }
+
     suspend fun updateProfile(
         principal: UserPrincipal,
         request: UpdateProfileRequest,
@@ -290,6 +300,7 @@ class AuthService(
             displayName = normalizedDisplayName,
             email = normalizedEmail,
             clearEmail = clearEmail,
+            avatar = request.avatarBase64?.let { Avatars.upload(it) },
         )
 
         auditLogRepository.record(

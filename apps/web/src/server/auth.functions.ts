@@ -52,6 +52,7 @@ const registerSchema = z.object({
 })
 
 const updateProfileSchema = z.object({
+  avatarBase64: z.string().max(262144).optional(),
   displayName: z.string().trim().min(1, '显示名称不能为空').max(64, '显示名称最多 64 个字符').optional(),
   email: z.string().trim().email('邮箱格式不正确').max(255).optional().or(z.literal('')),
 })
@@ -199,10 +200,7 @@ export const updateProfileFn = createServerFn({ method: 'POST' })
     runAuthed(() =>
       authenticatedKtorFetch<UserProfileResponse>('/api/v1/auth/me', {
         method: 'PATCH',
-        body: {
-          displayName: data.displayName,
-          email: data.email,
-        },
+        body: data,
       }),
     ),
   )

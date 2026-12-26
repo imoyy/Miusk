@@ -3,12 +3,15 @@ package com.youmy.auth
 import com.youmy.common.ClientIpResolver
 import com.youmy.common.ValidationException
 import com.youmy.plugins.AUTH_PUBLIC_RATE_LIMIT
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
+import io.ktor.server.response.header
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
@@ -81,8 +84,17 @@ fun Route.configureAuthRoutes(
                 )
             }
 
+            /** Returns the account avatar for its owner or a user administrator. */
+            get("/avatars/{id}") {
+                val id = call.parameters["id"] ?: throw ValidationException("Missing user id")
+                val image = authService.avatar(call.currentUser(), id)
+                call.response.header(HttpHeaders.CacheControl, "private, no-cache")
+                if (image == null) call.respond(HttpStatusCode.NoContent)
+                else call.respondBytes(image, ContentType.Image.JPEG)
+            }
+
             /**
-             * Updates display name or email of the currently authenticated user.
+             * Updates the profile and uploaded avatar.
              */
             patch("/me") {
                 val principal = call.currentUser()

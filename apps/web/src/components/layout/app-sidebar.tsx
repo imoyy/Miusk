@@ -15,7 +15,7 @@ import {
   UsersIcon,
 } from '@/components/icons'
 import { Logo } from '@/components/layout/logo'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { UserAvatar } from '@/components/layout/user-avatar'
 import {
   Menu,
   MenuItem,
@@ -38,7 +38,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { formatRoleLabel, getUserInitials } from '@/lib/format'
+import { formatRoleLabel } from '@/lib/format'
 
 interface AppSidebarProps {
   user: UserProfileResponse
@@ -231,11 +231,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                   />
                 }
               >
-                <Avatar className="[--avatar-size:--spacing(8)]">
-                  <AvatarFallback className="bg-primary/12 font-medium text-foreground text-xs">
-                    {getUserInitials(user.displayName, user.username)}
-                  </AvatarFallback>
-                </Avatar>
+                <UserAvatar user={user} />
                 <div className="flex min-w-0 flex-1 flex-col text-start leading-tight">
                   <span className="truncate font-medium text-foreground text-sm">
                     {user.displayName}
@@ -258,11 +254,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
                 side={isCollapsedRail ? 'right' : 'top'}
               >
                 <div className="flex items-center gap-2.5 px-2 py-2">
-                  <Avatar className="[--avatar-size:--spacing(8)]">
-                    <AvatarFallback className="bg-muted font-medium text-foreground text-xs">
-                      {getUserInitials(user.displayName, user.username)}
-                    </AvatarFallback>
-                  </Avatar>
+                  <UserAvatar user={user} />
                   <div className="flex min-w-0 flex-1 flex-col leading-tight">
                     <span className="truncate font-medium text-foreground text-sm">
                       {user.displayName}

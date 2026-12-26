@@ -1,16 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { ArtistResponse } from '@miusk/shared'
-import ArrowDownIcon from '~icons/material-symbols/arrow-downward-rounded'
-import ArrowUpIcon from '~icons/material-symbols/arrow-upward-rounded'
-import CloseIcon from '~icons/material-symbols/close-rounded'
-import SearchIcon from '~icons/material-symbols/search-rounded'
 import { ArtistIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import {
-  ConnectedButtonGroup,
-  ConnectedButtonGroupItem,
-} from '@/components/ui/button-group'
 import {
   Empty,
   EmptyContent,
@@ -19,25 +11,9 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from '@/components/ui/input-group'
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
-  Tooltip,
-  TooltipPopup,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import type { BrowseScope, SortOrder } from './albums-page'
 import { ArtistCard } from './catalog-cards'
+import { BrowseToolbar } from './browse-toolbar'
 import { PaginationBar } from './pagination-bar'
 import { useFavorites } from './use-favorites'
 
@@ -72,8 +48,7 @@ export function ArtistsPage({ artists, total, search }: ArtistsPageProps) {
 
   const scope: BrowseScope = search.scope ?? 'all'
   const sort: ArtistSort = search.sort ?? 'name'
-  const order: SortOrder =
-    search.order ?? (sort === 'name' ? 'asc' : 'desc')
+  const order: SortOrder = search.order ?? (sort === 'name' ? 'asc' : 'desc')
   const page = search.page ?? 1
 
   const [searchInput, setSearchInput] = useState(search.q ?? '')
@@ -122,114 +97,34 @@ export function ArtistsPage({ artists, total, search }: ArtistsPageProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 工具栏 */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          <InputGroup className="w-full sm:max-w-xs" variant="pill">
-            <InputGroupInput
-              aria-label="搜索艺术家"
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="搜索"
-              size="sm"
-              type="search"
-              value={searchInput}
-            />
-            <InputGroupAddon align="inline-start">
-              <SearchIcon aria-hidden="true" />
-            </InputGroupAddon>
-          </InputGroup>
+      <BrowseToolbar
+        label="艺术家"
+        query={searchInput}
+        onQueryChange={setSearchInput}
+        favorites={scope === 'favorites'}
+        onToggleFavorites={() =>
+          updateSearch({
+            scope: scope === 'all' ? 'favorites' : 'all',
+            page: undefined,
+          })
+        }
+        sortItems={scope === 'all' && !isSearching ? ARTIST_SORT_ITEMS : []}
+        sort={sort}
+        order={order}
+        onSortChange={(sort, order) =>
+          updateSearch({ sort, order, page: undefined })
+        }
+        count={
+          scope === 'favorites' && favoritesLoading
+            ? '正在加载收藏…'
+            : `${displayedTotal.toLocaleString('zh-CN')} 位艺术家`
+        }
+        onClear={() => {
+          setSearchInput('')
+          updateSearch({ q: undefined, page: undefined })
+        }}
+      />
 
-          <ConnectedButtonGroup<BrowseScope>
-            aria-label="艺术家范围"
-            onValueChange={(nextScope) =>
-              updateSearch({ scope: nextScope, page: undefined })
-            }
-            value={scope}
-          >
-            <ConnectedButtonGroupItem value="all">全部</ConnectedButtonGroupItem>
-            <ConnectedButtonGroupItem value="favorites">
-              收藏
-            </ConnectedButtonGroupItem>
-          </ConnectedButtonGroup>
-
-          {scope === 'all' && !isSearching && (
-            <div className="inline-flex items-center gap-1.5">
-              <Select
-                items={ARTIST_SORT_ITEMS}
-                onValueChange={(val) => {
-                  if (!val) return
-                  const nextSort = val as ArtistSort
-                  updateSearch({
-                    sort: nextSort,
-                    order: nextSort === 'name' ? 'asc' : 'desc',
-                    page: undefined,
-                  })
-                }}
-                value={sort}
-              >
-                <SelectTrigger aria-label="排序方式" className="w-28" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectPopup>
-                  {ARTIST_SORT_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={order === 'asc' ? '切换为降序' : '切换为升序'}
-                      onClick={() =>
-                        updateSearch({
-                          order: order === 'asc' ? 'desc' : 'asc',
-                          page: undefined,
-                        })
-                      }
-                      size="icon-sm"
-                      type="button"
-                      variant="secondary"
-                    />
-                  }
-                >
-                  {order === 'asc' ? (
-                    <ArrowUpIcon aria-hidden="true" />
-                  ) : (
-                    <ArrowDownIcon aria-hidden="true" />
-                  )}
-                </TooltipTrigger>
-                <TooltipPopup>
-                  {order === 'asc' ? '当前升序，点击降序' : '当前降序，点击升序'}
-                </TooltipPopup>
-              </Tooltip>
-            </div>
-          )}
-
-          {isSearching && (
-            <Button
-              onClick={() => {
-                setSearchInput('')
-                updateSearch({ q: undefined, page: undefined })
-              }}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              <CloseIcon aria-hidden="true" />
-              清除
-            </Button>
-          )}
-        </div>
-
-        <span className="text-muted-foreground text-xs tabular-nums">
-          共 {displayedTotal.toLocaleString('zh-CN')} 位艺术家
-        </span>
-      </div>
-
-      {/* 艺术家网格 */}
       {scope === 'favorites' && favoritesLoading ? (
         <div className="rounded-[20px] bg-card py-16 text-center text-muted-foreground text-sm">
           正在加载收藏艺术家…

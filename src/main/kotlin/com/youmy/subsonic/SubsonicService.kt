@@ -17,6 +17,7 @@ import com.youmy.library.AlbumRecord
 import com.youmy.library.ArtistQueryFilter
 import com.youmy.library.ArtistRecord
 import com.youmy.library.ArtworkStore
+import com.youmy.library.resizeCoverArtOrNull
 import com.youmy.library.GenreRecord
 import com.youmy.library.LibraryCatalogRepository
 import com.youmy.library.LibraryRepository
@@ -29,16 +30,8 @@ import com.youmy.library.TrackArtistCredit
 import com.youmy.library.TrackQueryFilter
 import com.youmy.library.TrackRecord
 import com.youmy.library.scanner.AudioFileLockManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
-import java.nio.file.Path
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import javax.imageio.ImageIO
-import kotlin.math.roundToInt
 
 class SubsonicService(
     private val libraryRepository: LibraryRepository,
@@ -676,7 +669,8 @@ class SubsonicService(
             return original
         }
 
-        return resizeCoverArtOrNull(resolved.path, size, resolved.record.contentHash) ?: original
+        val scaled = resizeCoverArtOrNull(resolved.path, size, resolved.record.contentHash) ?: return original
+        return ResolvedCoverArt.ScaledBytes(scaled.bytes, scaled.mimeType, scaled.etag)
     }
 
     suspend fun resolveStream(trackId: String): ResolvedAudioStream = try {
@@ -934,65 +928,6 @@ class SubsonicService(
         )
     }
 
-    private suspend fun resizeCoverArtOrNull(
-        path: Path,
-        maxSide: Int,
-        contentHash: String,
-    ): ResolvedCoverArt.ScaledBytes? = withContext(Dispatchers.IO) {
-        runCatching {
-            val file = path.toFile()
-            val (origW, origH) = ImageIO.createImageInputStream(file).use { input ->
-                if (input == null) return@withContext null
-                val readers = ImageIO.getImageReaders(input)
-                if (!readers.hasNext()) return@withContext null
-                val reader = readers.next()
-                try {
-                    reader.setInput(input, true, true)
-                    reader.getWidth(0) to reader.getHeight(0)
-                } finally {
-                    reader.dispose()
-                }
-            }
-            if (origW <= 0 || origH <= 0) return@withContext null
-            if (origW > MAX_DECODE_DIMENSION || origH > MAX_DECODE_DIMENSION) return@withContext null
-            if (maxOf(origW, origH) <= maxSide) return@withContext null
-
-            val src = ImageIO.read(file) ?: return@withContext null
-            val scale = maxSide.toDouble() / maxOf(origW, origH).toDouble()
-            val targetW = (origW * scale).roundToInt().coerceAtLeast(1)
-            val targetH = (origH * scale).roundToInt().coerceAtLeast(1)
-            val hasAlpha = src.colorModel.hasAlpha()
-            val imageType = if (hasAlpha) BufferedImage.TYPE_INT_ARGB else BufferedImage.TYPE_INT_RGB
-
-            val resized = BufferedImage(targetW, targetH, imageType)
-            val g2d = resized.createGraphics()
-            try {
-                g2d.setRenderingHint(
-                    RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_BILINEAR,
-                )
-                g2d.setRenderingHint(
-                    RenderingHints.KEY_RENDERING,
-                    RenderingHints.VALUE_RENDER_QUALITY,
-                )
-                g2d.drawImage(src, 0, 0, targetW, targetH, null)
-            } finally {
-                g2d.dispose()
-            }
-
-            val format = if (hasAlpha) "png" else "jpeg"
-            val mime = if (hasAlpha) "image/png" else "image/jpeg"
-            val out = ByteArrayOutputStream()
-            if (!ImageIO.write(resized, format, out)) return@withContext null
-
-            ResolvedCoverArt.ScaledBytes(
-                bytes = out.toByteArray(),
-                mimeType = mime,
-                etag = "\"$contentHash-s$maxSide\"",
-            )
-        }.getOrNull()
-    }
-
     private fun msToSeconds(ms: Long): Int =
         (ms / 1000L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
@@ -1005,7 +940,6 @@ class SubsonicService(
         private const val ROLE_ALBUM_ARTIST = "ALBUM_ARTIST"
         private const val MIN_COVER_SIZE = 16
         private const val MAX_COVER_SIZE = 2048
-        private const val MAX_DECODE_DIMENSION = 8192
         private val LRC_TIMESTAMP_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
         private val LRC_OFFSET_REGEX = Regex("""^\[offset:\s*([+-]?\d+)\s*]$""", RegexOption.IGNORE_CASE)
         private val LRC_META_REGEX = Regex("""^\[(?:ar|ti|al|au|by|re|ve|length|id|la):.*]$""", RegexOption.IGNORE_CASE)

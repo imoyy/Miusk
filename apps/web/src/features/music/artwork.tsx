@@ -11,6 +11,7 @@ type ArtworkFallbackKind = 'album' | 'artist' | 'track' | 'playlist'
 
 interface ArtworkImageProps {
   artworkId?: string | null
+  thumbnail?: boolean
   alt?: string
   kind?: ArtworkFallbackKind
   shape?: 'square' | 'circle'
@@ -20,6 +21,7 @@ interface ArtworkImageProps {
 
 export function ArtworkImage({
   artworkId,
+  thumbnail = false,
   alt = '',
   kind = 'album',
   shape = 'square',
@@ -65,9 +67,10 @@ export function ArtworkImage({
         shapeClass,
         className,
       )}
+      decoding="async"
       loading="lazy"
       onError={() => setFailed(true)}
-      src={`/api/artworks/${encodeURIComponent(artworkId)}`}
+      src={`/api/artworks/${encodeURIComponent(artworkId)}${thumbnail ? '?thumbnail=true' : ''}`}
     />
   )
 }

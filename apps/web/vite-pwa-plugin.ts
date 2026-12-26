@@ -28,6 +28,8 @@ export function miuskPwaPlugin(): Plugin {
       await viteBuild({
         configFile: false,
         logLevel: 'warn',
+        // Library mode otherwise leaves Serwist's Node environment checks in sw.js.
+        define: { 'process.env.NODE_ENV': JSON.stringify('production') },
         build: {
           outDir: clientDist,
           emptyOutDir: false,

@@ -334,7 +334,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const total = Number.isFinite(audio.duration) && audio.duration > 0
       ? audio.duration
       : 0
-    if (total <= 0) return
+    if (total <= 0 || !navigator.mediaSession.setPositionState) return
     try {
       navigator.mediaSession.setPositionState({
         duration: total,
@@ -346,17 +346,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  // 切歌、清空队列或登出后，系统播放器不能继续展示上一首的进度和封面。
+  useEffect(() => {
+    if (!navigator.mediaSession) return
+    const session = navigator.mediaSession
+    return () => {
+      session.metadata = null
+      session.playbackState = 'none'
+      session.setPositionState?.()
+    }
+  }, [currentTrack?.id])
+
   // Media Session API integration.
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
       return
     }
     const ms = navigator.mediaSession
-    if (!currentTrack) {
-      ms.metadata = null
-      ms.playbackState = 'none'
-      return
-    }
+    if (!currentTrack) return
     const artwork = currentTrack.artworkId
       ? [
           {
@@ -384,8 +391,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         // Ignore unsupported action handlers.
       }
     }
-    safeSetAction('play', () => togglePlay())
-    safeSetAction('pause', () => togglePlay())
+    safeSetAction('play', () => {
+      if (audioRef.current?.paused) togglePlay()
+    })
+    safeSetAction('pause', () => audioRef.current?.pause())
     safeSetAction('previoustrack', () => prev())
     safeSetAction('nexttrack', () => next())
     safeSetAction('seekbackward', (details) => {

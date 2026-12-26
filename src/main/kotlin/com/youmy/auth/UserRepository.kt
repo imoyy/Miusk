@@ -18,6 +18,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import java.util.UUID
 
 interface UserRepository {
+    suspend fun avatar(userId: String): ByteArray?
     suspend fun count(): Long
     suspend fun findById(id: String): User?
     suspend fun findByUsername(username: String): User?
@@ -45,6 +46,7 @@ interface UserRepository {
         displayName: String?,
         email: String?,
         clearEmail: Boolean,
+        avatar: ByteArray?,
     ): User
 
     suspend fun updatePasswordAndBumpVersion(
@@ -70,6 +72,11 @@ interface UserRepository {
 class ExposedUserRepository(
     private val dbManager: DatabaseManager,
 ) : UserRepository {
+
+    override suspend fun avatar(userId: String): ByteArray? = dbManager.dbRead {
+        UserAvatarsTable.selectAll().where { UserAvatarsTable.userId eq userId }
+            .singleOrNull()?.get(UserAvatarsTable.jpeg)
+    }
 
     override suspend fun count(): Long = dbManager.dbRead {
         UsersTable.selectAll().count()
@@ -157,6 +164,7 @@ class ExposedUserRepository(
         displayName: String?,
         email: String?,
         clearEmail: Boolean,
+        avatar: ByteArray?,
     ): User = dbManager.dbWrite {
         val existing = UsersTable.selectAll()
             .where { UsersTable.id eq userId }
@@ -179,15 +187,28 @@ class ExposedUserRepository(
             }
         }
 
+        // null leaves the avatar untouched, an empty payload removes it.
+        if (avatar != null) {
+            UserAvatarsTable.deleteWhere { UserAvatarsTable.userId eq userId }
+            if (avatar.isNotEmpty()) {
+                UserAvatarsTable.insert {
+                    it[UserAvatarsTable.userId] = userId
+                    it[UserAvatarsTable.jpeg] = avatar
+                }
+            }
+        }
+        val hasAvatar = avatar?.isNotEmpty() ?: existing.hasAvatar
         val nextDisplayName = displayName ?: existing.displayName
         val now = System.currentTimeMillis()
         UsersTable.update({ UsersTable.id eq userId }) {
+            it[UsersTable.hasAvatar] = hasAvatar
             it[UsersTable.displayName] = nextDisplayName
             it[UsersTable.email] = nextEmail
             it[UsersTable.updatedAt] = now
         }
 
         existing.copy(
+            hasAvatar = hasAvatar,
             displayName = nextDisplayName,
             email = nextEmail,
             updatedAt = now,
@@ -324,6 +345,7 @@ class ExposedUserRepository(
             }
         }
 
+        UserAvatarsTable.deleteWhere { userId eq targetUserId }
         deleteUserCollections(targetUserId)
         UserSessionsTable.deleteWhere { UserSessionsTable.userId eq targetUserId }
         UserApiKeysTable.deleteWhere { UserApiKeysTable.userId eq targetUserId }
@@ -429,6 +451,7 @@ class ExposedUserRepository(
 
     private fun ResultRow.toUser(): User = User(
         id = this[UsersTable.id],
+        hasAvatar = this[UsersTable.hasAvatar],
         username = this[UsersTable.username],
         displayName = this[UsersTable.displayName],
         email = this[UsersTable.email],

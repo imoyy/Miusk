@@ -9,6 +9,7 @@ import ChevronRightIcon from '~icons/material-symbols/chevron-right-rounded'
 import MailIcon from '~icons/material-symbols/mail-outline-rounded'
 import UserIcon from '~icons/material-symbols/person-outline-rounded'
 import type { FormEvent } from 'react'
+import { AvatarSetting } from './avatar-setting'
 import { PageSection } from '@/components/layout/page-section'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -117,6 +118,7 @@ export function ProfileSection({ user }: ProfileSectionProps) {
     <>
       <PageSection title="个人资料">
         <SegmentedList>
+          <AvatarSetting user={user} />
           <SegmentedListItem
             description={<span className="font-mono">{user.username}</span>}
             icon={<AtSignIcon />}

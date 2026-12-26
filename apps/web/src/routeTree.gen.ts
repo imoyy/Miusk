@@ -28,6 +28,7 @@ import { Route as AuthenticatedArtistsArtistIdRouteImport } from './routes/_auth
 import { Route as AuthenticatedPlaylistsIndexRouteImport } from './routes/_authenticated/playlists.index'
 import { Route as AuthenticatedPlaylistsPlaylistIdRouteImport } from './routes/_authenticated/playlists.$playlistId'
 import { Route as ApiArtworksIdRouteImport } from './routes/api/artworks.$id'
+import { Route as ApiAvatarsIdRouteImport } from './routes/api/avatars.$id'
 import { Route as ApiScansEventsRouteImport } from './routes/api/scans.events'
 import { Route as ApiTracksIdStreamRouteImport } from './routes/api/tracks.$id.stream'
 
@@ -131,6 +132,11 @@ const ApiArtworksIdRoute = ApiArtworksIdRouteImport.update({
   path: '/api/artworks/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAvatarsIdRoute = ApiAvatarsIdRouteImport.update({
+  id: '/api/avatars/$id',
+  path: '/api/avatars/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiScansEventsRoute = ApiScansEventsRouteImport.update({
   id: '/api/scans/events',
   path: '/api/scans/events',
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/artists/$artistId': typeof AuthenticatedArtistsArtistIdRoute
   '/playlists/$playlistId': typeof AuthenticatedPlaylistsPlaylistIdRoute
   '/api/artworks/$id': typeof ApiArtworksIdRoute
+  '/api/avatars/$id': typeof ApiAvatarsIdRoute
   '/api/scans/events': typeof ApiScansEventsRoute
   '/albums/': typeof AuthenticatedAlbumsIndexRoute
   '/artists/': typeof AuthenticatedArtistsIndexRoute
@@ -180,6 +187,7 @@ export interface FileRoutesByTo {
   '/artists/$artistId': typeof AuthenticatedArtistsArtistIdRoute
   '/playlists/$playlistId': typeof AuthenticatedPlaylistsPlaylistIdRoute
   '/api/artworks/$id': typeof ApiArtworksIdRoute
+  '/api/avatars/$id': typeof ApiAvatarsIdRoute
   '/api/scans/events': typeof ApiScansEventsRoute
   '/albums': typeof AuthenticatedAlbumsIndexRoute
   '/artists': typeof AuthenticatedArtistsIndexRoute
@@ -204,6 +212,7 @@ export interface FileRoutesById {
   '/_authenticated/artists/$artistId': typeof AuthenticatedArtistsArtistIdRoute
   '/_authenticated/playlists/$playlistId': typeof AuthenticatedPlaylistsPlaylistIdRoute
   '/api/artworks/$id': typeof ApiArtworksIdRoute
+  '/api/avatars/$id': typeof ApiAvatarsIdRoute
   '/api/scans/events': typeof ApiScansEventsRoute
   '/_authenticated/albums/': typeof AuthenticatedAlbumsIndexRoute
   '/_authenticated/artists/': typeof AuthenticatedArtistsIndexRoute
@@ -228,6 +237,7 @@ export interface FileRouteTypes {
     | '/artists/$artistId'
     | '/playlists/$playlistId'
     | '/api/artworks/$id'
+    | '/api/avatars/$id'
     | '/api/scans/events'
     | '/albums/'
     | '/artists/'
@@ -250,6 +260,7 @@ export interface FileRouteTypes {
     | '/artists/$artistId'
     | '/playlists/$playlistId'
     | '/api/artworks/$id'
+    | '/api/avatars/$id'
     | '/api/scans/events'
     | '/albums'
     | '/artists'
@@ -273,6 +284,7 @@ export interface FileRouteTypes {
     | '/_authenticated/artists/$artistId'
     | '/_authenticated/playlists/$playlistId'
     | '/api/artworks/$id'
+    | '/api/avatars/$id'
     | '/api/scans/events'
     | '/_authenticated/albums/'
     | '/_authenticated/artists/'
@@ -288,6 +300,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
   ApiArtworksIdRoute: typeof ApiArtworksIdRoute
+  ApiAvatarsIdRoute: typeof ApiAvatarsIdRoute
   ApiScansEventsRoute: typeof ApiScansEventsRoute
   ApiTracksIdStreamRoute: typeof ApiTracksIdStreamRoute
 }
@@ -427,6 +440,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiArtworksIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/avatars/$id': {
+      id: '/api/avatars/$id'
+      path: '/api/avatars/$id'
+      fullPath: '/api/avatars/$id'
+      preLoaderRoute: typeof ApiAvatarsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/scans/events': {
       id: '/api/scans/events'
       path: '/api/scans/events'
@@ -486,6 +506,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
   ApiArtworksIdRoute: ApiArtworksIdRoute,
+  ApiAvatarsIdRoute: ApiAvatarsIdRoute,
   ApiScansEventsRoute: ApiScansEventsRoute,
   ApiTracksIdStreamRoute: ApiTracksIdStreamRoute,
 }

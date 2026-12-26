@@ -1,16 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { AlbumResponse, GenreResponse } from '@miusk/shared'
-import ArrowDownIcon from '~icons/material-symbols/arrow-downward-rounded'
-import ArrowUpIcon from '~icons/material-symbols/arrow-upward-rounded'
-import CloseIcon from '~icons/material-symbols/close-rounded'
-import SearchIcon from '~icons/material-symbols/search-rounded'
 import { AlbumIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import {
-  ConnectedButtonGroup,
-  ConnectedButtonGroupItem,
-} from '@/components/ui/button-group'
 import {
   Empty,
   EmptyContent,
@@ -19,24 +11,8 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from '@/components/ui/input-group'
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
-  Tooltip,
-  TooltipPopup,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import { AlbumCard } from './catalog-cards'
+import { BrowseToolbar } from './browse-toolbar'
 import { PaginationBar } from './pagination-bar'
 import { useFavorites } from './use-favorites'
 
@@ -113,11 +89,6 @@ export function AlbumsPage({ albums, total, genres, search }: AlbumsPageProps) {
     return () => window.clearTimeout(timer)
   }, [searchInput, search.q])
 
-  const genreItems = [
-    { value: '', label: '全部流派' },
-    ...genres.map((genre) => ({ value: genre.id, label: genre.name })),
-  ]
-
   const isSearching = Boolean(search.q?.trim())
   const hasFilters = Boolean(search.q?.trim() || genreId)
 
@@ -137,139 +108,44 @@ export function AlbumsPage({ albums, total, genres, search }: AlbumsPageProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 筛选工具栏 */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          <InputGroup className="w-full sm:max-w-xs" variant="pill">
-            <InputGroupInput
-              aria-label="搜索专辑"
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="搜索"
-              size="sm"
-              type="search"
-              value={searchInput}
-            />
-            <InputGroupAddon align="inline-start">
-              <SearchIcon aria-hidden="true" />
-            </InputGroupAddon>
-          </InputGroup>
-
-          <ConnectedButtonGroup<BrowseScope>
-            aria-label="专辑范围"
-            onValueChange={(nextScope) =>
-              updateSearch({ scope: nextScope, page: undefined })
-            }
-            value={scope}
-          >
-            <ConnectedButtonGroupItem value="all">全部</ConnectedButtonGroupItem>
-            <ConnectedButtonGroupItem value="favorites">
-              收藏
-            </ConnectedButtonGroupItem>
-          </ConnectedButtonGroup>
-
-          {scope === 'all' && !isSearching && genres.length > 0 && (
-            <Select
-              items={genreItems}
-              onValueChange={(val) =>
-                updateSearch({ genreId: val || undefined, page: undefined })
+      <BrowseToolbar
+        label="专辑"
+        query={searchInput}
+        onQueryChange={setSearchInput}
+        favorites={scope === 'favorites'}
+        onToggleFavorites={() =>
+          updateSearch({
+            scope: scope === 'all' ? 'favorites' : 'all',
+            page: undefined,
+          })
+        }
+        filters={
+          scope === 'all' && !isSearching
+            ? {
+                genres,
+                values: { genreId },
+                onChange: (patch) =>
+                  updateSearch({ ...patch, page: undefined }),
               }
-              value={genreId}
-            >
-              <SelectTrigger aria-label="筛选流派" className="w-36" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectPopup>
-                {genreItems.map((item) => (
-                  <SelectItem key={item.value || '__all__'} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          )}
+            : undefined
+        }
+        sortItems={scope === 'all' && !isSearching ? ALBUM_SORT_ITEMS : []}
+        sort={sort}
+        order={order}
+        onSortChange={(sort, order) =>
+          updateSearch({ sort, order, page: undefined })
+        }
+        count={
+          scope === 'favorites' && favoritesLoading
+            ? '正在加载收藏…'
+            : `${displayedTotal.toLocaleString('zh-CN')} 张专辑`
+        }
+        onClear={() => {
+          setSearchInput('')
+          updateSearch({ q: undefined, genreId: undefined, page: undefined })
+        }}
+      />
 
-          {scope === 'all' && !isSearching && (
-            <div className="inline-flex items-center gap-1.5">
-              <Select
-                items={ALBUM_SORT_ITEMS}
-                onValueChange={(val) => {
-                  if (!val) return
-                  const nextSort = val as AlbumSort
-                  const defaultOrder: SortOrder =
-                    nextSort === 'recent' || nextSort === 'year'
-                      ? 'desc'
-                      : 'asc'
-                  updateSearch({
-                    sort: nextSort,
-                    order: defaultOrder,
-                    page: undefined,
-                  })
-                }}
-                value={sort}
-              >
-                <SelectTrigger aria-label="排序方式" className="w-28" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectPopup>
-                  {ALBUM_SORT_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={order === 'asc' ? '切换为降序' : '切换为升序'}
-                      onClick={() =>
-                        updateSearch({
-                          order: order === 'asc' ? 'desc' : 'asc',
-                          page: undefined,
-                        })
-                      }
-                      size="icon-sm"
-                      type="button"
-                      variant="secondary"
-                    />
-                  }
-                >
-                  {order === 'asc' ? (
-                    <ArrowUpIcon aria-hidden="true" />
-                  ) : (
-                    <ArrowDownIcon aria-hidden="true" />
-                  )}
-                </TooltipTrigger>
-                <TooltipPopup>
-                  {order === 'asc' ? '当前升序，点击降序' : '当前降序，点击升序'}
-                </TooltipPopup>
-              </Tooltip>
-            </div>
-          )}
-
-          {hasFilters && (
-            <Button
-              onClick={() => {
-                setSearchInput('')
-                updateSearch({ q: undefined, genreId: undefined, page: undefined })
-              }}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              <CloseIcon aria-hidden="true" />
-              清除
-            </Button>
-          )}
-        </div>
-
-        <span className="text-muted-foreground text-xs tabular-nums">
-          共 {displayedTotal.toLocaleString('zh-CN')} 张专辑
-        </span>
-      </div>
-
-      {/* 专辑网格 */}
       {scope === 'favorites' && favoritesLoading ? (
         <div className="rounded-[20px] bg-card py-16 text-center text-muted-foreground text-sm">
           正在加载收藏专辑…

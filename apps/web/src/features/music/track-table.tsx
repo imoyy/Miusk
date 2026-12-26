@@ -83,19 +83,23 @@ export function TrackTable({
   }
 
   return (
-    <Table variant="segmented">
+    <Table
+      className="table-fixed"
+      render={<div className="@container" style={{ overflow: 'visible' }} />}
+      variant="segmented"
+    >
       <TableHeader>
         <TableRow>
-          <TableHead className="w-12">{mode === 'trackNumber' ? '#' : ''}</TableHead>
+          <TableHead className="w-14">{mode === 'trackNumber' ? '#' : ''}</TableHead>
           <TableHead>曲目</TableHead>
           {showArtist && (
-            <TableHead className="hidden md:table-cell">艺术家</TableHead>
+            <TableHead className="hidden w-1/4 @xl:table-cell">艺术家</TableHead>
           )}
-          <TableHead className="hidden lg:table-cell">规格</TableHead>
+          <TableHead className="hidden w-56 @3xl:table-cell">规格</TableHead>
           {showYear && (
-            <TableHead className="hidden xl:table-cell">年份</TableHead>
+            <TableHead className="hidden w-16 @5xl:table-cell">年份</TableHead>
           )}
-          <TableHead className="w-18 text-end">时长</TableHead>
+          <TableHead className="w-16 text-end">时长</TableHead>
           <TableHead className="w-22 text-end">操作</TableHead>
         </TableRow>
       </TableHeader>
@@ -117,7 +121,7 @@ export function TrackTable({
                         : `播放「${track.title}」`
                     }
                     className={cn(
-                      'flex size-8 cursor-pointer items-center justify-center rounded-full text-xs tabular-nums outline-none transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring',
+                      'relative z-1 flex size-8 cursor-pointer items-center justify-center rounded-full text-xs tabular-nums outline-none transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring',
                       isCurrent
                         ? 'font-semibold text-primary'
                         : 'text-muted-foreground',
@@ -150,7 +154,7 @@ export function TrackTable({
                         ? `暂停「${track.title}」`
                         : `播放「${track.title}」`
                     }
-                    className="relative block size-9 shrink-0 cursor-pointer overflow-hidden rounded-[9px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="relative z-1 block size-9 shrink-0 cursor-pointer overflow-hidden rounded-[9px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={(event) => handlePlayToggle(event, track)}
                     type="button"
                   >
@@ -158,6 +162,7 @@ export function TrackTable({
                       artworkId={track.artworkId}
                       className="size-9 rounded-[9px]"
                       kind="track"
+                      thumbnail
                     />
                     <span
                       aria-hidden="true"
@@ -181,12 +186,12 @@ export function TrackTable({
               {/* 曲目标题（点击整行打开音频技术信息与标签抽屉） */}
               <TableCell className="min-w-0">
                 <TableRowAction
-                  className="max-w-full flex-col items-start gap-0.5 text-start"
+                  className="flex w-full flex-col items-start gap-0.5 text-start"
                   onClick={() => onInspectTrack(track.id)}
                 >
                   <span
                     className={cn(
-                      'block max-w-52 truncate font-medium leading-snug sm:max-w-72 lg:max-w-80 xl:max-w-96',
+                      'block w-full truncate font-medium leading-snug',
                       isCurrent && 'text-primary',
                     )}
                     title={track.title}
@@ -195,7 +200,7 @@ export function TrackTable({
                   </span>
                   {showArtist && (
                     <span
-                      className="block max-w-52 truncate font-normal text-muted-foreground text-xs md:hidden"
+                      className="block w-full truncate font-normal text-muted-foreground text-xs @xl:hidden"
                       title={track.displayArtist}
                     >
                       {track.displayArtist}
@@ -206,9 +211,9 @@ export function TrackTable({
 
               {/* 艺术家 */}
               {showArtist && (
-                <TableCell className="hidden text-muted-foreground md:table-cell">
+                <TableCell className="hidden text-muted-foreground @xl:table-cell">
                   <span
-                    className="block max-w-36 truncate lg:max-w-44"
+                    className="block truncate"
                     title={track.displayArtist}
                   >
                     {track.displayArtist}
@@ -217,7 +222,7 @@ export function TrackTable({
               )}
 
               {/* 规格 */}
-              <TableCell className="hidden lg:table-cell">
+              <TableCell className="hidden w-56 @3xl:table-cell">
                 <span className="inline-flex items-center gap-2 whitespace-nowrap">
                   <Badge
                     className="uppercase"
@@ -234,7 +239,7 @@ export function TrackTable({
 
               {/* 年份 */}
               {showYear && (
-                <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums xl:table-cell">
+                <TableCell className="hidden whitespace-nowrap text-muted-foreground text-xs tabular-nums @5xl:table-cell">
                   {track.year ?? '—'}
                 </TableCell>
               )}

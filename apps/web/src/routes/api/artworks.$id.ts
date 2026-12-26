@@ -4,7 +4,6 @@ import { authenticatedRawFetch } from '@/server/authed-ktor'
 const FORWARDED_ARTWORK_HEADERS = [
   'content-type',
   'etag',
-  'cache-control',
   'x-content-type-options',
   'content-security-policy',
   'content-disposition',
@@ -20,17 +19,17 @@ export const Route = createFileRoute('/api/artworks/$id')({
           headers['If-None-Match'] = ifNoneMatch
         }
 
+        const thumbnail = new URL(request.url).searchParams.get('thumbnail') === 'true'
         const upstream = await authenticatedRawFetch(
-          `/api/v1/artworks/${encodeURIComponent(params.id)}`,
+          `/api/v1/artworks/${encodeURIComponent(params.id)}${thumbnail ? '?thumbnail=true' : ''}`,
           { headers, signal: request.signal },
         )
 
+        // 浏览器可复用图片内容，但每次须经过当前会话鉴权和 ETag 校验。
+        const responseHeaders = new Headers({ 'Cache-Control': 'private, no-cache' })
         if (upstream.status === 304) {
-          const responseHeaders = new Headers()
-          for (const key of ['etag', 'cache-control'] as const) {
-            const value = upstream.headers.get(key)
-            if (value) responseHeaders.set(key, value)
-          }
+          const etag = upstream.headers.get('etag')
+          if (etag) responseHeaders.set('etag', etag)
           return new Response(null, { status: 304, headers: responseHeaders })
         }
 
@@ -38,7 +37,6 @@ export const Route = createFileRoute('/api/artworks/$id')({
           return new Response(null, { status: upstream.status })
         }
 
-        const responseHeaders = new Headers()
         for (const key of FORWARDED_ARTWORK_HEADERS) {
           const value = upstream.headers.get(key)
           if (value) responseHeaders.set(key, value)

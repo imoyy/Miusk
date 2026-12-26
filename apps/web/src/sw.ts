@@ -17,11 +17,12 @@ declare global {
 declare const self: ServiceWorkerGlobalScope
 
 const STATIC_CACHE_NAME = 'miusk-static-v1'
-const ARTWORKS_CACHE_NAME = 'miusk-artworks-v1'
-const PRIVATE_CACHES = [ARTWORKS_CACHE_NAME]
 const OFFLINE_FALLBACK_URL = '/offline.html'
 
-const BYPASS_PATHS = ['/api/scans/events', '/api/tracks/', '/_serverFn/']
+// 旧版按 URL 存储了需要鉴权的封面，升级时移除遗留缓存。
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.delete('miusk-artworks-v1'))
+})
 
 interface StaticRouteRule {
   condition: { urlPattern: string | URLPattern }
@@ -40,8 +41,7 @@ self.addEventListener('install', (event) => {
   routingEvent.waitUntil(
     routingEvent
       .addRoutes([
-        { condition: { urlPattern: '/api/scans/events' }, source: 'network' },
-        { condition: { urlPattern: '/api/tracks/*' }, source: 'network' },
+        { condition: { urlPattern: '/api/*' }, source: 'network' },
         { condition: { urlPattern: '/_serverFn/*' }, source: 'network' },
       ])
       .catch(() => {
@@ -61,13 +61,10 @@ const serwist = new Serwist({
   runtimeCaching: [
     // Never cache authenticated SSR HTML navigations; fall back to offline.html when unreachable.
     {
-      matcher: ({ request }) => request.mode === 'navigate',
-      handler: new NetworkOnly(),
-    },
-    // Always pass through SSE, audio Range streams, and Server Functions.
-    {
-      matcher: ({ url }) =>
-        BYPASS_PATHS.some((prefix) => url.pathname.startsWith(prefix)),
+      matcher: ({ request, url }) =>
+        request.mode === 'navigate' &&
+        !url.pathname.startsWith('/api/') &&
+        !url.pathname.startsWith('/_serverFn/'),
       handler: new NetworkOnly(),
     },
     // Runtime cache for hashed assets & font subsets excluded from precache.
@@ -75,7 +72,7 @@ const serwist = new Serwist({
       matcher: ({ request, url }) =>
         request.method === 'GET' &&
         url.origin === self.location.origin &&
-        (url.pathname.startsWith('/assets/') || url.pathname.endsWith('.woff2')),
+        url.pathname.startsWith('/assets/'),
       handler: new CacheFirst({
         cacheName: STATIC_CACHE_NAME,
         plugins: [
@@ -83,23 +80,6 @@ const serwist = new Serwist({
           new ExpirationPlugin({
             maxEntries: 120,
             maxAgeSeconds: 30 * 24 * 60 * 60,
-          }),
-        ],
-      }),
-    },
-    // Authenticated artwork cache (cleared explicitly on logout / user switch).
-    {
-      matcher: ({ request, url }) =>
-        request.method === 'GET' &&
-        url.origin === self.location.origin &&
-        url.pathname.startsWith('/api/artworks/'),
-      handler: new CacheFirst({
-        cacheName: ARTWORKS_CACHE_NAME,
-        plugins: [
-          new CacheableResponsePlugin({ statuses: [200] }),
-          new ExpirationPlugin({
-            maxEntries: 300,
-            maxAgeSeconds: 14 * 24 * 60 * 60,
           }),
         ],
       }),
@@ -116,21 +96,3 @@ const serwist = new Serwist({
 })
 
 serwist.addEventListeners()
-
-self.addEventListener('message', (event) => {
-  const data = event.data as { type?: string } | null
-  if (!data || typeof data.type !== 'string') return
-
-  if (data.type === 'SKIP_WAITING') {
-    void self.skipWaiting()
-    return
-  }
-
-  if (data.type === 'CLEAR_PRIVATE_CACHES') {
-    event.waitUntil(
-      Promise.all(PRIVATE_CACHES.map((name) => caches.delete(name))).then(
-        () => undefined,
-      ),
-    )
-  }
-})

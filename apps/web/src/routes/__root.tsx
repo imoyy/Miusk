@@ -34,16 +34,6 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         content: 'width=device-width, initial-scale=1, viewport-fit=cover',
       },
       {
-        name: 'theme-color',
-        content: '#f5f5f5',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        name: 'theme-color',
-        content: '#161616',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
         title: matches.some(
           (match) => match._notFound || match.status === 'notFound',
         )

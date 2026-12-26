@@ -30,36 +30,24 @@ const useIsomorphicLayoutEffect =
 const DEFAULT_LIGHT_BG = '#f5f5f5'
 const DEFAULT_DARK_BG = '#161616'
 
+// 与动态 favicon 一样，主题脚本独立维护此标签，避免删除 HeadContent 管理的节点。
 const THEME_COLOR_INIT_HELPER = [
   'function setThemeColor(c){',
-  'if(!document.head)return;',
-  "var ms=document.querySelectorAll('meta[name=\"theme-color\"]');",
-  'var t=ms[0];',
+  'var t=document.head.querySelector(\'meta[name="theme-color"]\');',
   "if(!t){t=document.createElement('meta');t.name='theme-color';document.head.appendChild(t);}",
-  "t.removeAttribute('media');",
-  "if(t.getAttribute('content')!==c)t.setAttribute('content',c);",
-  'for(var i=1;i<ms.length;i++){ms[i].remove();}',
+  't.content=c;',
   '}',
 ].join('')
 
 function applyThemeColor(color: string): void {
-  if (typeof document === 'undefined' || !document.head) return
-  const metas = document.querySelectorAll<HTMLMetaElement>(
-    'meta[name="theme-color"]',
-  )
-  let primary = metas[0]
-  if (!primary) {
-    primary = document.createElement('meta')
-    primary.name = 'theme-color'
-    document.head.appendChild(primary)
+  if (typeof document === 'undefined') return
+  let meta = document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (!meta) {
+    meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    document.head.appendChild(meta)
   }
-  primary.removeAttribute('media')
-  if (primary.getAttribute('content') !== color) {
-    primary.setAttribute('content', color)
-  }
-  for (let i = 1; i < metas.length; i += 1) {
-    metas[i].remove()
-  }
+  if (meta.content !== color) meta.content = color
 }
 
 export const THEME_INIT_SCRIPT = [

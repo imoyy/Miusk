@@ -445,6 +445,33 @@ class LibraryRoutesTest {
     }
 
     @Test
+    fun `artwork thumbnails preserve aspect ratio and have separate cache validators`() = withLibrary {
+        val cover = java.awt.image.BufferedImage(512, 256, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        javax.imageio.ImageIO.write(cover, "png", music.resolve("cover.png").toFile())
+        scan()
+        val artworkId = assertNotNull(get<TrackPageResponse>("tracks").items.single().artworkId)
+        val url = "/api/v1/artworks/$artworkId"
+        val original = client.get(url) { header(HttpHeaders.Authorization, "Bearer $token") }
+        val originalTag = assertNotNull(original.headers[HttpHeaders.ETag])
+        val thumbnail = client.get("$url?thumbnail=true") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header(HttpHeaders.IfNoneMatch, originalTag)
+        }
+        assertEquals(HttpStatusCode.OK, thumbnail.status)
+        assertEquals("image/jpeg", thumbnail.headers[HttpHeaders.ContentType])
+        val scaled = javax.imageio.ImageIO.read(thumbnail.readRawBytes().inputStream())
+        assertEquals(128, scaled.width)
+        assertEquals(64, scaled.height)
+        val thumbnailTag = assertNotNull(thumbnail.headers[HttpHeaders.ETag])
+        assertNotEquals(originalTag, thumbnailTag)
+        val cached = client.get("$url?thumbnail=true") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header(HttpHeaders.IfNoneMatch, thumbnailTag)
+        }
+        assertEquals(HttpStatusCode.NotModified, cached.status)
+    }
+
+    @Test
     fun `artwork endpoint enforces safe mime headers, weak etag 304, and store self-heals deleted cache`() = withLibrary {
         val pngBytes = byteArrayOf(
             0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(),

@@ -138,7 +138,7 @@ function LoginPage() {
           </Alert>
         )}
 
-        <Form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+        <Form className="flex flex-col gap-4" method="post" onSubmit={handleSubmit}>
           <Field>
             <FieldLabel htmlFor="login-username">用户名或邮箱</FieldLabel>
             <Input

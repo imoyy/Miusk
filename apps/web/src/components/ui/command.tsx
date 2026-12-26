@@ -139,7 +139,8 @@ export function CommandList({
 }: React.ComponentProps<typeof AutocompleteList>): React.ReactElement {
   return (
     <AutocompleteList
-      className={cn("not-empty:scroll-py-2 not-empty:p-2", className)}
+      className={cn("not-empty:scroll-py-2 not-empty:px-3 not-empty:py-2", className)}
+      scrollbarGutter={false}
       data-slot="command-list"
       {...props}
     />

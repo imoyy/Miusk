@@ -11,6 +11,7 @@ import com.youmy.auth.JwtService
 import com.youmy.auth.SubsonicCrypto
 import com.youmy.auth.UserApiKeysTable
 import com.youmy.auth.UserSessionsTable
+import com.youmy.auth.UserAvatarsTable
 import com.youmy.auth.UsersTable
 import com.youmy.collection.AllCollectionTables
 import com.youmy.collection.CollectionService
@@ -52,6 +53,7 @@ fun Application.module() {
     val databaseManager = DatabaseFactory.init(
         appConfig,
         UsersTable,
+        UserAvatarsTable,
         UserSessionsTable,
         UserApiKeysTable,
         AuthAuditLogsTable,

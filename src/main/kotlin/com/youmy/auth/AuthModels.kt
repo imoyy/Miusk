@@ -35,6 +35,7 @@ data class User(
     val tokenVersion: Int = 0,
     val lastLoginAt: Long? = null,
     val subsonicCredentialEnc: String? = null,
+    val hasAvatar: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
 )
@@ -133,6 +134,8 @@ data class RefreshTokenRequest(
 data class UpdateProfileRequest(
     val displayName: String? = null,
     val email: String? = null,
+    // Omit to keep the current image, send an empty string to remove it.
+    val avatarBase64: String? = null,
 )
 
 @Serializable
@@ -175,6 +178,7 @@ data class UserProfileResponse(
     val isActive: Boolean,
     val lastLoginAt: Long? = null,
     val hasSubsonicPassword: Boolean = false,
+    val hasAvatar: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
 )
@@ -289,6 +293,7 @@ fun User.toProfileResponse(): UserProfileResponse = UserProfileResponse(
     permissions = role.permissions,
     isActive = isActive,
     lastLoginAt = lastLoginAt,
+    hasAvatar = hasAvatar,
     hasSubsonicPassword = !subsonicCredentialEnc.isNullOrBlank(),
     createdAt = createdAt,
     updatedAt = updatedAt,

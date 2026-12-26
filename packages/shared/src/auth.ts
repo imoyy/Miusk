@@ -40,6 +40,7 @@ export interface RefreshTokenRequest {
 }
 
 export interface UpdateProfileRequest {
+  avatarBase64?: string | null
   displayName?: string | null
   email?: string | null
 }
@@ -79,6 +80,7 @@ export interface UserProfileResponse {
   isActive: boolean
   lastLoginAt?: number | null
   hasSubsonicPassword: boolean
+  hasAvatar: boolean
   createdAt: number
   updatedAt: number
 }
@@ -193,6 +195,7 @@ export function isAdmin(
 }
 
 const ERROR_CODE_MESSAGES: Record<string, string> = {
+  INVALID_AVATAR: '头像无效，请重新选择图片',
   INVALID_CREDENTIALS: '用户名、邮箱或密码不正确',
   INVALID_REFRESH_TOKEN: '登录会话已过期，请重新登录',
   USERNAME_TAKEN: '该用户名已被占用',
