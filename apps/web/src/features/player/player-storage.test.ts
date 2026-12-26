@@ -13,6 +13,7 @@ import {
   sliceQueueWindow,
   writeStoredMuted,
 } from './player-storage'
+import { createPlaybackWriter } from './playback-writer'
 import type { StorageLike } from './player-storage'
 
 function createMemoryStorage(maxBytes?: number): StorageLike & {
@@ -359,5 +360,54 @@ describe('persisted queue and cursor storage', () => {
     expect(storage.getItem(getQueueStorageKey('user-b'))).not.toBeNull()
     expect(storage.getItem(getCursorStorageKey('user-b'))).not.toBeNull()
     expect(readStoredMuted(storage)).toBe(true)
+  })
+})
+
+describe('playback writer ownership', () => {
+  const queue = [makeTrack('a'), makeTrack('b')]
+  const cursor = {
+    currentIndex: 1,
+    currentTrackId: 'b',
+    currentTime: 28,
+    scrobbled: false,
+  }
+
+  test('passive restoration and stale pagehide cannot overwrite the active tab', () => {
+    const storage = createMemoryStorage()
+    const first = createPlaybackWriter('user', storage)
+    const second = createPlaybackWriter('user', storage)
+    first.claim()
+    first.save(queue, cursor)
+    second.save(queue, { ...cursor, currentTime: 0 })
+    expect(loadPersistedPlayback('user', storage)?.currentTime).toBe(28)
+
+    const other = [makeTrack('c')]
+    second.claim()
+    second.save(other, { ...cursor, currentIndex: 0, currentTrackId: 'c' })
+    first.save(queue, cursor)
+    expect(loadPersistedPlayback('user', storage)?.queue).toEqual(other)
+
+    first.claim()
+    first.save(queue, cursor)
+    expect(loadPersistedPlayback('user', storage)).toEqual({
+      queue, currentIndex: 1, currentTime: 28, scrobbled: false,
+    })
+  })
+
+  test('explicitly clearing a restored queue prevents stale saves from reviving it', () => {
+    const storage = createMemoryStorage()
+    const first = createPlaybackWriter('user', storage)
+    first.claim()
+    first.save(queue, cursor)
+    createPlaybackWriter('user', storage).clear()
+    first.save(queue, cursor)
+    expect(loadPersistedPlayback('user', storage)).toBeNull()
+  })
+
+  test('disabled storage does not interrupt player controls', () => {
+    const writer = createPlaybackWriter('user', createThrowingStorage())
+    writer.claim()
+    writer.save(queue, cursor)
+    writer.clear()
   })
 })

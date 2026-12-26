@@ -24,15 +24,12 @@ import {
 import type { PlayMode } from './playback-mode'
 import {
   clampRestoredTime,
-  clearPersistedPlayback,
   loadPersistedPlayback,
   PROGRESS_PERSIST_INTERVAL_MS,
   readStoredMuted,
-  savePersistedCursor,
-  savePersistedQueue,
   writeStoredMuted,
 } from './player-storage'
-import type { PersistedQueueWindow } from './player-storage'
+import { createPlaybackWriter } from './playback-writer'
 
 const VOLUME_STORAGE_KEY = 'miusk.player.volume'
 
@@ -111,12 +108,7 @@ export function PlayerProvider({
   const hydratedRef = useRef(false)
   const queueRef = useRef<TrackResponse[]>([])
   const currentIndexRef = useRef(-1)
-  const persistedWindowRef = useRef<PersistedQueueWindow>({
-    start: 0,
-    length: 0,
-  })
-  const skipNextQueuePersistRef = useRef(false)
-  const skipNextCursorPersistRef = useRef(false)
+  const writer = useMemo(() => createPlaybackWriter(userId), [userId])
   const pendingRestoreRef = useRef<{
     trackId: string
     time: number
@@ -155,17 +147,6 @@ export function PlayerProvider({
       const activeTrackId = currentTrackIdRef.current
       if (activeQueue.length === 0 || activeIndex < 0 || !activeTrackId) return
 
-      let win = persistedWindowRef.current
-      if (activeIndex < win.start || activeIndex >= win.start + win.length) {
-        const nextWin = savePersistedQueue(userId, activeQueue, activeIndex)
-        if (!nextWin) return
-        win = nextWin
-        persistedWindowRef.current = nextWin
-      }
-
-      const mappedIndex = activeIndex - win.start
-      if (mappedIndex < 0 || mappedIndex >= win.length) return
-
       let time = 0
       if (overrideTime !== undefined && Number.isFinite(overrideTime)) {
         time = Math.max(0, overrideTime)
@@ -178,15 +159,15 @@ export function PlayerProvider({
         time = audioRef.current.currentTime
       }
 
-      savePersistedCursor(userId, {
-        currentIndex: mappedIndex,
+      writer.save(activeQueue, {
+        currentIndex: activeIndex,
         currentTrackId: activeTrackId,
         currentTime: time,
         scrobbled: scrobbledTrackIdRef.current === activeTrackId,
       })
       lastCursorPersistAtRef.current = Date.now()
     },
-    [userId],
+    [writer],
   )
 
   const applyPendingSeek = useCallback(
@@ -229,10 +210,6 @@ export function PlayerProvider({
         time: restored.currentTime,
         scrobbled: restored.scrobbled,
       }
-      persistedWindowRef.current = { start: 0, length: restored.queue.length }
-      scrobbledTrackIdRef.current = restored.scrobbled ? track.id : null
-      skipNextQueuePersistRef.current = true
-      skipNextCursorPersistRef.current = true
       setQueue(restored.queue)
       setCurrentIndex(restored.currentIndex)
       setCurrentTime(restored.currentTime)
@@ -334,36 +311,9 @@ export function PlayerProvider({
     }
   }, [currentTrack?.id, hydrated])
 
-  // Persist queue snapshot on mutations (declared after audio track-change effect).
   useEffect(() => {
-    if (!hydrated) return
-    if (skipNextQueuePersistRef.current) {
-      skipNextQueuePersistRef.current = false
-      return
-    }
-    if (queue.length === 0) {
-      clearPersistedPlayback(userId)
-      persistedWindowRef.current = { start: 0, length: 0 }
-      return
-    }
-    const saved = savePersistedQueue(userId, queue, currentIndexRef.current)
-    if (saved) {
-      persistedWindowRef.current = saved
-      persistCursorNow()
-    }
-  }, [queue, hydrated, userId, persistCursorNow])
-
-  // Persist playback cursor when active index or track changes.
-  useEffect(() => {
-    if (!hydrated) return
-    if (skipNextCursorPersistRef.current) {
-      skipNextCursorPersistRef.current = false
-      return
-    }
-    if (currentIndex >= 0 && currentTrack?.id) {
-      persistCursorNow()
-    }
-  }, [currentIndex, currentTrack?.id, hydrated, persistCursorNow])
+    if (hydrated && currentIndex >= 0) persistCursorNow()
+  }, [queue, currentIndex, hydrated, persistCursorNow])
 
   // Flush playback cursor reliably before reload, hide, or unmount.
   useEffect(() => {
@@ -387,10 +337,28 @@ export function PlayerProvider({
     }
   }, [hydrated, persistCursorNow])
 
+  const replayCurrentTrack = useCallback((autoplay = true) => {
+    const audio = audioRef.current
+    if (!audio) return
+    pendingSeekRef.current = null
+    isPassiveRestoreLoadRef.current = false
+    scrobbledTrackIdRef.current = null
+    audio.currentTime = 0
+    setCurrentTime(0)
+    persistCursorNow(0)
+    if (!autoplay) return
+    void audio.play().catch((err: unknown) => {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      setIsPlaying(false)
+      setIsLoading(false)
+    })
+  }, [persistCursorNow])
+
   const playQueue = useCallback(
     (tracks: TrackResponse[], startIndex = 0) => {
       if (tracks.length === 0) return
       const safeIndex = Math.min(Math.max(startIndex, 0), tracks.length - 1)
+      writer.claim()
       const target = tracks[safeIndex]
       const audio = audioRef.current
 
@@ -403,7 +371,8 @@ export function PlayerProvider({
         if (audio.error) {
           audio.load()
         }
-        if (audio.paused) {
+        if (audio.paused && safeIndex === currentIndexRef.current) {
+          persistCursorNow()
           if (audio.readyState < 3) {
             setIsLoading(true)
           }
@@ -413,11 +382,7 @@ export function PlayerProvider({
             setIsPlaying(false)
           })
         } else {
-          pendingSeekRef.current = null
-          audio.currentTime = 0
-          setCurrentTime(0)
-          persistCursorNow(0)
-          void audio.play().catch(() => {})
+          replayCurrentTrack()
         }
         return
       }
@@ -427,7 +392,7 @@ export function PlayerProvider({
       setQueue(tracks)
       setCurrentIndex(safeIndex)
     },
-    [persistCursorNow],
+    [persistCursorNow, replayCurrentTrack, writer],
   )
 
   const playTrack = useCallback(
@@ -446,6 +411,7 @@ export function PlayerProvider({
   )
 
   const enqueueNext = useCallback((track: TrackResponse) => {
+    writer.claim()
     setQueue((prev) => {
       if (prev.length === 0) {
         shouldAutoplayRef.current = true
@@ -465,9 +431,10 @@ export function PlayerProvider({
       description: track.title,
       type: 'success',
     })
-  }, [currentIndex])
+  }, [currentIndex, writer])
 
   const appendToQueue = useCallback((track: TrackResponse) => {
+    writer.claim()
     setQueue((prev) => {
       if (prev.length === 0) {
         shouldAutoplayRef.current = true
@@ -481,12 +448,14 @@ export function PlayerProvider({
       description: track.title,
       type: 'success',
     })
-  }, [])
+  }, [writer])
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current
     if (!audio || !currentTrack) return
     if (audio.paused) {
+      writer.claim()
+      persistCursorNow()
       isPassiveRestoreLoadRef.current = false
       if (audio.error) {
         audio.load()
@@ -508,23 +477,21 @@ export function PlayerProvider({
     } else {
       audio.pause()
     }
-  }, [currentTrack])
+  }, [currentTrack, writer, persistCursorNow])
 
-  const replayCurrentTrack = useCallback(() => {
-    const audio = audioRef.current
-    if (!audio) return
-    pendingSeekRef.current = null
-    isPassiveRestoreLoadRef.current = false
-    scrobbledTrackIdRef.current = null
-    audio.currentTime = 0
-    setCurrentTime(0)
-    persistCursorNow(0)
-    void audio.play().catch((err: unknown) => {
-      if (err instanceof DOMException && err.name === 'AbortError') return
-      setIsPlaying(false)
-      setIsLoading(false)
-    })
-  }, [persistCursorNow])
+  // A queue position can change without changing the audio URL. Only an
+  // actual selection should restart it, never a reindex after removing a row.
+  const selectIndex = useCallback(
+    (index: number) => {
+      if (queue[index].id === currentTrackIdRef.current) {
+        replayCurrentTrack()
+      } else {
+        shouldAutoplayRef.current = true
+      }
+      setCurrentIndex(index)
+    },
+    [queue, replayCurrentTrack],
+  )
 
   const advanceTrack = useCallback(
     (reason: 'ended' | 'manual') => {
@@ -535,14 +502,10 @@ export function PlayerProvider({
         reason,
       })
       if (!transition) return
-      if (transition.replayCurrent) {
-        replayCurrentTrack()
-        return
-      }
-      shouldAutoplayRef.current = true
-      setCurrentIndex(transition.index)
+      if (reason === 'manual') writer.claim()
+      selectIndex(transition.index)
     },
-    [queue.length, currentIndex, playMode, replayCurrentTrack],
+    [queue.length, currentIndex, playMode, selectIndex, writer],
   )
 
   const next = useCallback(() => {
@@ -554,6 +517,8 @@ export function PlayerProvider({
   }, [advanceTrack])
 
   const prev = useCallback(() => {
+    if (!queue.length) return
+    writer.claim()
     const audio = audioRef.current
     const effectiveTime =
       pendingSeekRef.current?.trackId === currentTrackIdRef.current
@@ -583,14 +548,14 @@ export function PlayerProvider({
       persistCursorNow(0)
       return
     }
-    shouldAutoplayRef.current = true
-    setCurrentIndex(transition.index)
-  }, [queue.length, currentIndex, playMode, persistCursorNow])
+    selectIndex(transition.index)
+  }, [queue.length, currentIndex, playMode, persistCursorNow, selectIndex, writer])
 
   const seek = useCallback(
     (seconds: number) => {
       const audio = audioRef.current
-      if (!audio || !Number.isFinite(seconds)) return
+      if (!audio || !currentTrackIdRef.current || !Number.isFinite(seconds)) return
+      writer.claim()
       const max =
         Number.isFinite(audio.duration) && audio.duration > 0
           ? audio.duration
@@ -609,7 +574,7 @@ export function PlayerProvider({
       setCurrentTime(clamped)
       persistCursorNow(clamped)
     },
-    [duration, persistCursorNow],
+    [duration, persistCursorNow, writer],
   )
 
   const setVolume = useCallback((nextVolume: number) => {
@@ -641,37 +606,44 @@ export function PlayerProvider({
         togglePlay()
         return
       }
-      shouldAutoplayRef.current = true
-      setCurrentIndex(index)
+      writer.claim()
+      selectIndex(index)
     },
-    [queue.length, currentIndex, togglePlay],
+    [queue.length, currentIndex, togglePlay, writer, selectIndex],
   )
 
-  const removeFromQueue = useCallback((index: number) => {
-    setQueue((prev) => {
-      if (index < 0 || index >= prev.length) return prev
-      const updated = prev.filter((_, i) => i !== index)
-      setCurrentIndex((prevIdx) => {
-        if (updated.length === 0) return -1
-        if (index < prevIdx) return prevIdx - 1
-        if (index === prevIdx) {
-          pendingSeekRef.current = null
-          shouldAutoplayRef.current = isPlaying
-          return Math.min(prevIdx, updated.length - 1)
-        }
-        return prevIdx
-      })
-      return updated
-    })
-  }, [isPlaying])
-
   const clearQueue = useCallback(() => {
+    writer.clear()
+    shouldAutoplayRef.current = false
     pendingRestoreRef.current = null
     pendingSeekRef.current = null
     isPassiveRestoreLoadRef.current = false
     setQueue([])
     setCurrentIndex(-1)
-  }, [])
+  }, [writer])
+
+  const removeFromQueue = useCallback((index: number) => {
+    if (index < 0 || index >= queue.length) return
+    if (queue.length === 1) {
+      clearQueue()
+      return
+    }
+    writer.claim()
+    const updated = queue.filter((_, i) => i !== index)
+    if (index < currentIndex) {
+      setCurrentIndex(currentIndex - 1)
+    } else if (index === currentIndex) {
+      const nextIndex = Math.min(currentIndex, updated.length - 1)
+      pendingSeekRef.current = null
+      if (updated[nextIndex].id === currentTrackIdRef.current) {
+        replayCurrentTrack(isPlaying)
+      } else {
+        shouldAutoplayRef.current = isPlaying
+      }
+      setCurrentIndex(nextIndex)
+    }
+    setQueue(updated)
+  }, [queue, currentIndex, isPlaying, writer, clearQueue, replayCurrentTrack])
 
   const closePlayer = clearQueue
 

@@ -274,13 +274,27 @@ export const Lyrics = memo(function Lyrics({
     [],
   )
 
-  // Detect audio elements mounted alongside or after this component without polling.
+  // Refs attached in the same commit are available before paint.
   useLayoutEffect(() => {
     const next = resolveAudioElement(audio)
     if (next !== resolvedAudio) {
       setResolvedAudio(next)
     }
   })
+
+  // A ref assignment alone cannot re-render a memoized Lyrics. Retry only
+  // while waiting for a dynamic source, never for an intentionally null prop.
+  useEffect(() => {
+    if (!audio || resolvedAudio) return
+    const timer = window.setInterval(() => {
+      const element = resolveAudioElement(audio)
+      if (element) {
+        window.clearInterval(timer)
+        setResolvedAudio(element)
+      }
+    }, 100)
+    return () => window.clearInterval(timer)
+  }, [audio, resolvedAudio])
 
   useLayoutEffect(() => {
     const prevLines = prevLinesRef.current
