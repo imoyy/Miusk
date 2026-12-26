@@ -28,13 +28,12 @@ import {
 } from '@/components/ui/drawer'
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatLyricsSource } from '@/lib/format'
+import { buildLyricsVariantLabels, formatLyricsMeta } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getTrackLyricsFn } from '@/server/catalog.functions'
 import { toAmllLyricLines } from './amll-adapter'
@@ -313,19 +312,39 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
     setSelectedId(null)
   }, [currentTrack?.id])
 
-  const activeVariant = useMemo(() => {
-    if (variants.length === 0) return null
+  const parsedVariants = useMemo(
+    () =>
+      variants.map((item) => ({
+        item,
+        parsed: parseLyrics(item.content, item.isSynced),
+      })),
+    [variants],
+  )
+
+  const variantLabels = useMemo(
+    () =>
+      buildLyricsVariantLabels(
+        parsedVariants.map((entry) => ({
+          lyrics: entry.item,
+          isWordSynced: entry.parsed.isWordSynced,
+        })),
+      ),
+    [parsedVariants],
+  )
+
+  const activeEntry = useMemo(() => {
+    if (parsedVariants.length === 0) return null
     if (selectedId) {
-      const found = variants.find((item) => item.id === selectedId)
+      const found = parsedVariants.find((entry) => entry.item.id === selectedId)
       if (found) return found
     }
-    return variants.find((item) => item.isPrimary) ?? variants[0]
-  }, [variants, selectedId])
+    return (
+      parsedVariants.find((entry) => entry.item.isPrimary) ?? parsedVariants[0]
+    )
+  }, [parsedVariants, selectedId])
 
-  const parsed = useMemo(() => {
-    if (!activeVariant) return null
-    return parseLyrics(activeVariant.content, activeVariant.isSynced)
-  }, [activeVariant])
+  const activeVariant = activeEntry?.item ?? null
+  const parsed = activeEntry?.parsed ?? null
 
   const stableTrackDurationMs =
     currentTrack && currentTrack.durationMs > 0
@@ -339,19 +358,13 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
     return toAmllLyricLines(parsed.lines, stableTrackDurationMs)
   }, [parsed, stableTrackDurationMs])
 
-  const variantMeta = activeVariant
-    ? [
-        formatLyricsSource(activeVariant.sourceType),
-        parsed?.isWordSynced
-          ? '逐字时间轴'
-          : parsed?.isSynced
-            ? '时间轴'
-            : '纯文本',
-        activeVariant.lang || null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : null
+  const variantMeta =
+    activeVariant && parsed
+      ? formatLyricsMeta(activeVariant, {
+          isWordSynced: parsed.isWordSynced,
+          offsetMs: parsed.offsetMs,
+        })
+      : null
 
   const isSyncedView = Boolean(
     currentTrack &&
@@ -372,19 +385,22 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
               ? `${currentTrack.title} · ${currentTrack.displayArtist}`
               : '未选择曲目'}
           </DrawerDescription>
-          {variants.length > 1 && activeVariant && (
+          {parsedVariants.length > 1 && activeVariant && (
             <ConnectedButtonGroup
-              aria-label="歌词来源"
-              className="mt-2 self-start"
+              aria-label="歌词版本"
+              className="mt-2 max-w-full self-start overflow-x-auto"
               onValueChange={(nextValue) => {
                 if (typeof nextValue === 'string') setSelectedId(nextValue)
               }}
+              size="sm"
               value={activeVariant.id}
             >
-              {variants.map((item) => (
-                <ConnectedButtonGroupItem key={item.id} value={item.id}>
-                  {formatLyricsSource(item.sourceType)}
-                  {item.lang ? ` · ${item.lang}` : ''}
+              {parsedVariants.map((entry, index) => (
+                <ConnectedButtonGroupItem
+                  key={entry.item.id}
+                  value={entry.item.id}
+                >
+                  {variantLabels[index]}
                 </ConnectedButtonGroupItem>
               ))}
             </ConnectedButtonGroup>
@@ -431,9 +447,6 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
                   <LyricsIcon aria-hidden="true" />
                 </EmptyMedia>
                 <EmptyTitle>暂无歌词</EmptyTitle>
-                <EmptyDescription>
-                  当前曲目尚未收录内嵌或同名 LRC 歌词。
-                </EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : isSyncedView && currentTrack ? (
@@ -457,7 +470,7 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
         </DrawerPanel>
 
         <DrawerFooter className="items-center justify-between">
-          <span className="truncate text-muted-foreground text-xs">
+          <span className="truncate font-mono text-muted-foreground text-xs">
             {variantMeta ?? ''}
           </span>
           <DrawerClose render={<Button type="button" variant="ghost" />}>

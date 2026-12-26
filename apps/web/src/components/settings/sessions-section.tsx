@@ -20,7 +20,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -143,9 +142,6 @@ export function SessionsSection({ sessions }: SessionsSectionProps) {
                     <LaptopIcon aria-hidden="true" />
                   </EmptyMedia>
                   <EmptyTitle className="text-base">暂无活跃设备</EmptyTitle>
-                  <EmptyDescription>
-                    当前没有查询到已登录的设备会话。
-                  </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             </div>

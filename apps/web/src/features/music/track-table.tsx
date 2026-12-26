@@ -29,7 +29,11 @@ import {
   TableRowControls,
 } from '@/components/ui/table'
 import { usePlayer } from '@/features/player/player-context'
-import { formatAudioSpecSummary, formatTrackDuration } from '@/lib/format'
+import {
+  formatAudioBadgeLabel,
+  formatAudioSpecSummary,
+  formatTrackDuration,
+} from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ArtworkImage } from './artwork'
 import { FavoriteButton } from './favorite-button'
@@ -225,11 +229,10 @@ export function TrackTable({
               <TableCell className="hidden w-56 @3xl:table-cell">
                 <span className="inline-flex items-center gap-2 whitespace-nowrap">
                   <Badge
-                    className="uppercase"
                     size="sm"
                     variant={track.isLossless ? 'success' : 'secondary'}
                   >
-                    {track.containerFormat}
+                    {formatAudioBadgeLabel(track)}
                   </Badge>
                   <span className="text-muted-foreground text-xs tabular-nums">
                     {specSummary}

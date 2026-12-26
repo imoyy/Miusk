@@ -36,7 +36,6 @@ import {
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -281,11 +280,6 @@ export function ScanJobsSection({
               <EmptyTitle className="text-base">
                 {hasFilters ? '没有匹配的扫描记录' : '暂无扫描记录'}
               </EmptyTitle>
-              <EmptyDescription>
-                {hasFilters
-                  ? '请尝试调整曲库或状态筛选。'
-                  : '在“曲库目录”发起扫描后，进度结果与异常文件将记录在这里。'}
-              </EmptyDescription>
             </EmptyHeader>
             {hasFilters && (
               <EmptyContent>
@@ -373,8 +367,8 @@ export function ScanJobsSection({
                     )}
                   >
                     <span className="inline-flex items-center gap-2.5">
-                      <span>+{job.addedCount}</span>
-                      <span>~{job.updatedCount}</span>
+                      <span>新增 {job.addedCount}</span>
+                      <span>更新 {job.updatedCount}</span>
                       {job.errorCount > 0 && (
                         <span
                           className={
@@ -465,7 +459,7 @@ export function ScanJobsSection({
                     title="新增 / 更新"
                     trailing={
                       <span className="tabular-nums">
-                        +{activeJob.addedCount} / ~{activeJob.updatedCount}
+                        {activeJob.addedCount} / {activeJob.updatedCount}
                       </span>
                     }
                   />

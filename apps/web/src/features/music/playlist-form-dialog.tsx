@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogClose,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -109,11 +108,6 @@ export function PlaylistFormDialog({
       <DialogPopup>
         <DialogHeader>
           <DialogTitle>{isEditing ? '编辑歌单' : '新建歌单'}</DialogTitle>
-          <DialogDescription>
-            {isEditing
-              ? '修改歌单名称、简介或可见性。'
-              : '创建一个新的歌单来整理常听曲目。'}
-          </DialogDescription>
         </DialogHeader>
         <Form className="contents" onSubmit={handleSubmit}>
           <DialogPanel className="flex flex-col gap-4">

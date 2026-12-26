@@ -26,7 +26,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import {
@@ -110,7 +110,7 @@ export function ScanRulesSection({
     try {
       await saveConfig(
         { ...config, enabled },
-        enabled ? '已启用艺人名称拆分' : '已关闭艺人名称拆分',
+        enabled ? '已启用艺术家拆分' : '已关闭艺术家拆分',
       )
     } finally {
       setSavingSwitch(false)
@@ -123,7 +123,7 @@ export function ScanRulesSection({
     try {
       await saveConfig(
         { ...config, splitBracketedFeatures },
-        splitBracketedFeatures ? '已启用括号合作艺人拆分' : '已关闭括号合作艺人拆分',
+        splitBracketedFeatures ? '已启用括号合作艺术家拆分' : '已关闭括号合作艺术家拆分',
       )
     } finally {
       setSavingSwitch(false)
@@ -237,20 +237,20 @@ export function ScanRulesSection({
           <SegmentedList>
             <SegmentedListSwitchItem
               checked={config.enabled}
-              description="按下方分隔符将复合艺术家字段拆分为独立条目。"
+              description="按下方分隔符将单标签内的多位艺术家拆分为独立艺术家"
               disabled={!canAdmin || savingSwitch}
               icon={<GroupIcon />}
               onCheckedChange={handleToggleEnabled}
-              title="启用艺人名称拆分"
+              title="启用艺术家拆分"
             />
 
             <SegmentedListSwitchItem
               checked={config.splitBracketedFeatures}
-              description="识别如 (feat. A) 或 [with B] 形式的合作艺人。"
+              description="识别 (feat. A)、[with B] 等括号内的合作艺术家"
               disabled={!canAdmin || !config.enabled || savingSwitch}
               icon={<TuneIcon />}
               onCheckedChange={handleToggleBrackets}
-              title="拆分括号内的合作艺人"
+              title="拆分括号内的合作艺术家"
             />
 
             {canAdmin ? (
@@ -384,11 +384,6 @@ export function ScanRulesSection({
                     添加
                   </Button>
                 </div>
-                {editorKind === 'separators' && (
-                  <FieldDescription>
-                    输入后点击“添加”或按回车加入列表。
-                  </FieldDescription>
-                )}
               </Field>
 
               <div className="flex min-h-14 flex-wrap items-start gap-2 rounded-[16px] bg-background p-3">

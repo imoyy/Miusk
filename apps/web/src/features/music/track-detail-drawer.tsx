@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
@@ -12,6 +12,10 @@ import { CopyButton } from '@/components/layout/copy-button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  ConnectedButtonGroup,
+  ConnectedButtonGroupItem,
+} from '@/components/ui/button-group'
 import {
   Drawer,
   DrawerClose,
@@ -31,17 +35,20 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { parseLyrics } from '@/features/player/lrc'
 import { usePlayer } from '@/features/player/player-context'
 import {
+  buildLyricsVariantLabels,
+  formatAudioContainerAndCodec,
   formatBitDepth,
   formatChannels,
   formatCreditRole,
   formatDateTime,
   formatFileSize,
-  formatLyricsSource,
+  formatLyricsMeta,
   formatMetadataSource,
   formatReplayGain,
   formatSampleRate,
   formatTrackDuration,
   formatWritebackStatus,
+  getDsdRateLabel,
 } from '@/lib/format'
 import { getTrackDetailFn } from '@/server/catalog.functions'
 import { AddToPlaylistDialog } from './add-to-playlist-dialog'
@@ -64,6 +71,11 @@ export function TrackDetailDrawer({
   const fetchDetail = useServerFn(getTrackDetailFn)
   const { currentTrack, isPlaying, playTrack, togglePlay } = usePlayer()
   const [playlistDialogOpen, setPlaylistDialogOpen] = useState(false)
+  const [selectedLyricsId, setSelectedLyricsId] = useState<string | null>(null)
+
+  useEffect(() => {
+    setSelectedLyricsId(null)
+  }, [trackId])
 
   const query = useQuery({
     queryKey: ['track-detail', trackId],
@@ -81,11 +93,40 @@ export function TrackDetailDrawer({
   const detail = query.data
   const track = detail?.track
   const isThisTrackCurrent = Boolean(track && currentTrack?.id === track.id)
-  const primaryLyrics =
-    detail?.lyrics.find((item) => item.isPrimary) ?? detail?.lyrics[0] ?? null
-  const parsedPrimaryLyrics = primaryLyrics
-    ? parseLyrics(primaryLyrics.content, primaryLyrics.isSynced)
-    : null
+  const lyricsEntries = useMemo(
+    () =>
+      (detail?.lyrics ?? []).map((item) => ({
+        item,
+        parsed: parseLyrics(item.content, item.isSynced),
+      })),
+    [detail?.lyrics],
+  )
+  const lyricsVariantLabels = useMemo(
+    () =>
+      buildLyricsVariantLabels(
+        lyricsEntries.map((entry) => ({
+          lyrics: entry.item,
+          isWordSynced: entry.parsed.isWordSynced,
+        })),
+      ),
+    [lyricsEntries],
+  )
+  const activeLyrics = useMemo(() => {
+    if (lyricsEntries.length === 0) return null
+    if (selectedLyricsId) {
+      const found = lyricsEntries.find(
+        (entry) => entry.item.id === selectedLyricsId,
+      )
+      if (found) return found
+    }
+    return (
+      lyricsEntries.find((entry) => entry.item.isPrimary) ?? lyricsEntries[0]
+    )
+  }, [lyricsEntries, selectedLyricsId])
+  const dsdRateLabel =
+    track && track.codec.toUpperCase() === 'DSD'
+      ? getDsdRateLabel(track.sampleRate)
+      : null
   const trackRg = track
     ? formatReplayGain(track.rgTrackGain, track.rgTrackPeak)
     : null
@@ -322,15 +363,11 @@ export function TrackDetailDrawer({
                       title="格式与编码"
                       trailing={
                         <span className="inline-flex items-center gap-1.5">
-                          <Badge
-                            className="uppercase"
-                            size="sm"
-                            variant="secondary"
-                          >
-                            {track.containerFormat}
-                          </Badge>
-                          <span className="font-mono text-xs uppercase">
-                            {track.codec}
+                          <span className="font-mono text-xs">
+                            {formatAudioContainerAndCodec(
+                              track.containerFormat,
+                              track.codec,
+                            )}
                           </span>
                           <Badge
                             size="sm"
@@ -355,7 +392,9 @@ export function TrackDetailDrawer({
                       title="采样率"
                       trailing={
                         <span className="tabular-nums">
-                          {formatSampleRate(track.sampleRate)}
+                          {dsdRateLabel
+                            ? `${formatSampleRate(track.sampleRate)} (${dsdRateLabel})`
+                            : formatSampleRate(track.sampleRate)}
                         </span>
                       }
                     />
@@ -389,7 +428,7 @@ export function TrackDetailDrawer({
                     />
                     {trackRg && (
                       <SegmentedListItem
-                        title="音轨增益"
+                        title="ReplayGain（音轨）"
                         trailing={
                           <span className="font-mono text-xs tabular-nums">
                             {trackRg}
@@ -399,7 +438,7 @@ export function TrackDetailDrawer({
                     )}
                     {albumRg && (
                       <SegmentedListItem
-                        title="专辑增益"
+                        title="ReplayGain（专辑）"
                         trailing={
                           <span className="font-mono text-xs tabular-nums">
                             {albumRg}
@@ -466,9 +505,9 @@ export function TrackDetailDrawer({
                     <SegmentedListItem
                       title="歌词"
                       trailing={
-                        track.hasLyrics
-                          ? `已收录（${detail.lyrics.length} 份）`
-                          : '暂无'
+                        detail.lyrics.length > 0
+                          ? `${detail.lyrics.length} 份`
+                          : '无'
                       }
                     />
                     {track.musicbrainzRecordingId && (
@@ -499,32 +538,51 @@ export function TrackDetailDrawer({
                 </section>
 
                 {/* 歌词预览 */}
-                {primaryLyrics && parsedPrimaryLyrics && (
+                {activeLyrics && (
                   <section className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2 px-1">
                       <h3 className="font-medium text-muted-foreground text-xs">
                         歌词预览
                       </h3>
-                      <span className="text-muted-foreground text-xs">
-                        {formatLyricsSource(primaryLyrics.sourceType)} ·{' '}
-                        {parsedPrimaryLyrics.isWordSynced
-                          ? '逐字时间轴'
-                          : parsedPrimaryLyrics.isSynced
-                            ? '时间轴'
-                            : '纯文本'}
-                        {primaryLyrics.lang ? ` · ${primaryLyrics.lang}` : ''}
+                      <span className="font-mono text-muted-foreground text-xs">
+                        {formatLyricsMeta(activeLyrics.item, {
+                          isWordSynced: activeLyrics.parsed.isWordSynced,
+                          offsetMs: activeLyrics.parsed.offsetMs,
+                        })}
                       </span>
                     </div>
+                    {lyricsEntries.length > 1 && (
+                      <ConnectedButtonGroup
+                        aria-label="歌词版本"
+                        className="max-w-full self-start overflow-x-auto"
+                        onValueChange={(nextValue) => {
+                          if (typeof nextValue === 'string') {
+                            setSelectedLyricsId(nextValue)
+                          }
+                        }}
+                        size="sm"
+                        value={activeLyrics.item.id}
+                      >
+                        {lyricsEntries.map((entry, index) => (
+                          <ConnectedButtonGroupItem
+                            key={entry.item.id}
+                            value={entry.item.id}
+                          >
+                            {lyricsVariantLabels[index]}
+                          </ConnectedButtonGroupItem>
+                        ))}
+                      </ConnectedButtonGroup>
+                    )}
                     <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-[20px] bg-background px-4 py-3.5 font-sans text-foreground text-sm leading-relaxed">
-                      {parsedPrimaryLyrics.isSynced
-                        ? parsedPrimaryLyrics.lines
+                      {activeLyrics.parsed.isSynced
+                        ? activeLyrics.parsed.lines
                             .map((line) =>
                               line.translation
                                 ? `${line.text}\n${line.translation}`
                                 : line.text,
                             )
                             .join('\n')
-                        : parsedPrimaryLyrics.plainText}
+                        : activeLyrics.parsed.plainText}
                     </pre>
                   </section>
                 )}

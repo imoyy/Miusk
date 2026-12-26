@@ -30,6 +30,7 @@ import { ArtworkImage } from '@/features/music/artwork'
 import { TrackDetailDrawer } from '@/features/music/track-detail-drawer'
 import { usePlayer } from '@/features/player/player-context'
 import {
+  formatAudioBadgeLabel,
   formatFileSize,
   formatShortDateTime,
   formatTotalDuration,
@@ -347,11 +348,10 @@ function DashboardPage() {
                     trailing={
                       <span className="flex items-center gap-2.5 whitespace-nowrap text-xs tabular-nums">
                         <Badge
-                          className="uppercase"
                           size="sm"
                           variant={track.isLossless ? 'success' : 'secondary'}
                         >
-                          {track.containerFormat}
+                          {formatAudioBadgeLabel(track)}
                         </Badge>
                         <span>{formatTrackDuration(track.durationMs)}</span>
                         <span className="hidden text-muted-foreground sm:inline">

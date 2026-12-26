@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -143,13 +142,6 @@ export function ArtistsPage({ artists, total, search }: ArtistsPageProps) {
                     ? '未找到匹配的艺术家'
                     : '曲库中还没有艺术家'}
               </EmptyTitle>
-              <EmptyDescription>
-                {scope === 'favorites'
-                  ? '点击艺术家卡片右上角的爱心即可加入收藏。'
-                  : isSearching
-                    ? '请尝试调整搜索词。'
-                    : '完成曲库扫描后，艺术家会显示在这里。'}
-              </EmptyDescription>
             </EmptyHeader>
             {isSearching && (
               <EmptyContent>

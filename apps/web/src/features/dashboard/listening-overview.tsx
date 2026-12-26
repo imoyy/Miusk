@@ -18,7 +18,6 @@ import {
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -78,9 +77,6 @@ export function ListeningOverview({
                 <TrackIcon />
               </EmptyMedia>
               <EmptyTitle className="text-base">暂无播放记录</EmptyTitle>
-              <EmptyDescription>
-                播放曲库中的音乐后，最近播放与常听内容会显示在这里。
-              </EmptyDescription>
             </EmptyHeader>
             {hasLibraryTracks && (
               <EmptyContent>
@@ -322,9 +318,6 @@ function PlayedAlbumGrid({
               <AlbumIcon />
             </EmptyMedia>
             <EmptyTitle className="text-base">暂无专辑播放记录</EmptyTitle>
-            <EmptyDescription>
-              已播放的曲目未归属专辑时，专辑统计暂不展示。
-            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       </div>

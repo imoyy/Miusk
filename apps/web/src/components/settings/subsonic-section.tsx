@@ -38,7 +38,6 @@ import {
 } from '@/components/ui/dialog'
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -315,11 +314,6 @@ export function SubsonicSection({
       >
         <SegmentedList>
           <SegmentedListActionItem
-            description={
-              subsonicStatus.hasSubsonicPassword
-                ? '已配置，点击重新生成或自定义'
-                : '未配置，点击生成或设置'
-            }
             icon={<KeyRoundIcon />}
             onClick={openPasswordDialog}
             title="应用密码"
@@ -391,9 +385,6 @@ export function SubsonicSection({
                   <EmptyTitle className="text-base">
                     尚未创建 API Key
                   </EmptyTitle>
-                  <EmptyDescription>
-                    创建一个密钥即可连接支持 API Key 的音乐客户端。
-                  </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             </div>

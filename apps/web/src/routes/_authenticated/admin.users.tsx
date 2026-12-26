@@ -44,7 +44,6 @@ import {
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -440,11 +439,6 @@ function AdminUsersPage() {
                 <EmptyTitle className="text-base">
                   {hasFilters ? '没有匹配的账户' : '暂无账户'}
                 </EmptyTitle>
-                <EmptyDescription>
-                  {hasFilters
-                    ? '请尝试调整搜索关键词或筛选条件。'
-                    : '点击“创建用户”添加第一位成员。'}
-                </EmptyDescription>
               </EmptyHeader>
               {hasFilters && (
                 <EmptyContent>

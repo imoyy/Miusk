@@ -34,7 +34,6 @@ import {
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -226,9 +225,6 @@ export function PlaylistsPage({ playlists, tab, user }: PlaylistsPageProps) {
                   <PlaylistIcon />
                 </EmptyMedia>
                 <EmptyTitle className="text-base">尚未创建歌单</EmptyTitle>
-                <EmptyDescription>
-                  创建一个歌单来收藏和整理喜欢的曲目。
-                </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
                 <Button onClick={openCreateDialog} size="sm" type="button">
@@ -367,9 +363,6 @@ export function PlaylistsPage({ playlists, tab, user }: PlaylistsPageProps) {
                   <FavoriteOutlineIcon aria-hidden="true" />
                 </EmptyMedia>
                 <EmptyTitle className="text-base">暂无收藏内容</EmptyTitle>
-                <EmptyDescription>
-                  在专辑、艺术家或曲目上点击爱心即可收藏。
-                </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
                 <Button

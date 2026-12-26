@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -164,13 +163,6 @@ export function AlbumsPage({ albums, total, genres, search }: AlbumsPageProps) {
                     ? '未找到匹配的专辑'
                     : '曲库中还没有专辑'}
               </EmptyTitle>
-              <EmptyDescription>
-                {scope === 'favorites'
-                  ? '点击专辑封面右上角的爱心即可加入收藏。'
-                  : hasFilters
-                    ? '请尝试调整搜索词或清除筛选条件。'
-                    : '完成曲库扫描后，专辑封面会显示在这里。'}
-              </EmptyDescription>
             </EmptyHeader>
             {hasFilters && (
               <EmptyContent>

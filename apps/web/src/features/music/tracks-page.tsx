@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button'
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -218,13 +217,6 @@ export function TracksPage({
                     ? '未找到匹配的曲目'
                     : '曲库中还没有曲目'}
               </EmptyTitle>
-              <EmptyDescription>
-                {scope === 'favorites'
-                  ? '点击任意曲目右侧的爱心即可加入收藏。'
-                  : hasFilters
-                    ? '请尝试调整搜索词或清除筛选条件。'
-                    : '完成曲库扫描后，曲目会显示在这里。'}
-              </EmptyDescription>
             </EmptyHeader>
             {hasFilters && (
               <EmptyContent>

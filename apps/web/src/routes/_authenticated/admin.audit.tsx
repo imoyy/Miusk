@@ -26,7 +26,6 @@ import {
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -216,11 +215,6 @@ function AdminAuditPage() {
                 <EmptyTitle className="text-base">
                   {hasFilters ? '没有匹配的审计记录' : '暂无审计日志'}
                 </EmptyTitle>
-                <EmptyDescription>
-                  {hasFilters
-                    ? '请尝试调整搜索关键词或结果筛选。'
-                    : '系统的认证、会话与管理操作记录将显示在这里。'}
-                </EmptyDescription>
               </EmptyHeader>
               {hasFilters && (
                 <EmptyContent>

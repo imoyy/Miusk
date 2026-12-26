@@ -50,7 +50,6 @@ import {
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -460,13 +459,6 @@ export function LibrarySourcesSection({
               <EmptyTitle className="text-base">
                 {hasFilters ? '没有匹配的曲库' : '尚未添加曲库'}
               </EmptyTitle>
-              <EmptyDescription>
-                {hasFilters
-                  ? '请尝试调整搜索关键词或筛选条件。'
-                  : canAdmin
-                    ? '添加服务器上的音乐目录后即可开始扫描索引。'
-                    : '暂无可管理的音乐库目录。'}
-              </EmptyDescription>
             </EmptyHeader>
             {hasFilters ? (
               <EmptyContent>
@@ -790,7 +782,7 @@ export function LibrarySourcesSection({
                 <div className="flex flex-col gap-0.5">
                   <Label htmlFor="library-enabled">启用曲库</Label>
                   <span className="text-muted-foreground text-xs">
-                    停用后仍保留配置，但不会在日常维护中默认处理。
+                    停用后保留目录配置与已有索引，不参与自动扫描。
                   </span>
                 </div>
                 <Switch

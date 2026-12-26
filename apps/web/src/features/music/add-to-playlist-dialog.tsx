@@ -164,8 +164,8 @@ export function AddToPlaylistDialog({
           <DialogTitle>添加到歌单</DialogTitle>
           <DialogDescription>
             {title
-              ? `选择要加入「${title}」的歌单。`
-              : `将所选的 ${trackIds.length} 首曲目添加到歌单。`}
+              ? `将「${title}」添加到以下歌单`
+              : `将所选 ${trackIds.length} 首曲目添加到以下歌单`}
           </DialogDescription>
         </DialogHeader>
 
