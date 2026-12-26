@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { formatLibraryError } from '@miusk/shared'
-import type { LyricLine, LyricLineMouseEvent } from '@applemusic-like-lyrics/core'
-import type {
-  LyricPlayerProps,
-  LyricPlayerRef,
-} from '@applemusic-like-lyrics/react'
-import type { ComponentType, RefAttributes } from 'react'
+import FullscreenIcon from '~icons/material-symbols/fullscreen-rounded'
+import ExitFullscreenIcon from '~icons/material-symbols/fullscreen-exit-rounded'
+import TranslateIcon from '~icons/material-symbols/translate-rounded'
+import { SyncedLyrics } from './synced-lyrics'
 import AlertCircleIcon from '~icons/material-symbols/error-outline-rounded'
 import LyricsIcon from '~icons/material-symbols/lyrics-outline-rounded'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -40,257 +38,19 @@ import { toAmllLyricLines } from './amll-adapter'
 import { parseLyrics } from './lrc'
 import { usePlayer } from './player-context'
 
-type AmllLyricPlayerComponent = ComponentType<
-  LyricPlayerProps &
-    RefAttributes<LyricPlayerRef> & {
-      className?: string
-    }
->
-
 interface LyricsDrawerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-function useDocumentHidden(): boolean {
-  const [hidden, setHidden] = useState<boolean>(() =>
-    typeof document !== 'undefined'
-      ? document.visibilityState === 'hidden'
-      : false,
-  )
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return
-    const onVisibilityChange = () => {
-      setHidden(document.visibilityState === 'hidden')
-    }
-    onVisibilityChange()
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-    }
-  }, [])
-
-  return hidden
-}
-
-function isAudioMatchingTrack(
-  audio: HTMLAudioElement | null,
-  trackId: string,
-): boolean {
-  if (!audio) return false
-  return (
-    audio.getAttribute('src') ===
-    `/api/tracks/${encodeURIComponent(trackId)}/stream`
-  )
-}
-
-interface SyncedAmllViewProps {
-  trackId: string
-  lines: LyricLine[]
-  isPlaying: boolean
-  onSeekSeconds: (seconds: number) => void
-  getAudioElement: () => HTMLAudioElement | null
-}
-
-/**
- * Strictly client-only, lazily imported wrapper around AMLL `<LyricPlayer />`.
- * Only mounted while the lyrics drawer is open with synced lines, so zero
- * `requestAnimationFrame` work runs when closed or when the tab is hidden.
- */
-function SyncedAmllView({
-  trackId,
-  lines,
-  isPlaying,
-  onSeekSeconds,
-  getAudioElement,
-}: SyncedAmllViewProps) {
-  const [PlayerComponent, setPlayerComponent] =
-    useState<AmllLyricPlayerComponent | null>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
-  const playerRef = useRef<LyricPlayerRef | null>(null)
-  const isHidden = useDocumentHidden()
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    let cancelled = false
-    Promise.all([
-      import('@applemusic-like-lyrics/core/style.css'),
-      import('@applemusic-like-lyrics/react'),
-    ])
-      .then(([, mod]) => {
-        if (!cancelled) {
-          setPlayerComponent(() => mod.LyricPlayer as AmllLyricPlayerComponent)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setLoadFailed(true)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const initialTimeMs = useMemo(() => {
-    if (!PlayerComponent) return 0
-    const audio = getAudioElement()
-    if (!isAudioMatchingTrack(audio, trackId)) return 0
-    return Math.max(0, Math.round((audio?.currentTime || 0) * 1000))
-  }, [PlayerComponent, getAudioElement, lines, trackId])
-
-  // Sync audio playback position imperatively to AMLL to avoid 60fps React re-renders.
-  useEffect(() => {
-    if (!PlayerComponent || isHidden) return
-    const audio = getAudioElement()
-    if (!audio) return
-
-    const pushTime = (isSeeking: boolean) => {
-      const instance = playerRef.current?.lyricPlayer
-      if (!instance) return
-      const ms = isAudioMatchingTrack(audio, trackId)
-        ? Math.max(0, Math.round((audio.currentTime || 0) * 1000))
-        : 0
-      instance.setCurrentTime(ms, isSeeking)
-    }
-
-    pushTime(true)
-    const onTimeUpdate = () => pushTime(false)
-    const onSeeking = () => pushTime(true)
-    const onSeeked = () => pushTime(true)
-    const onPlay = () => pushTime(true)
-    const onPlaying = () => pushTime(true)
-    const onEmptied = () => pushTime(true)
-    const onLoadedMetadata = () => pushTime(true)
-    audio.addEventListener('timeupdate', onTimeUpdate)
-    audio.addEventListener('seeking', onSeeking)
-    audio.addEventListener('seeked', onSeeked)
-    audio.addEventListener('play', onPlay)
-    audio.addEventListener('playing', onPlaying)
-    audio.addEventListener('emptied', onEmptied)
-    audio.addEventListener('loadedmetadata', onLoadedMetadata)
-    return () => {
-      audio.removeEventListener('timeupdate', onTimeUpdate)
-      audio.removeEventListener('seeking', onSeeking)
-      audio.removeEventListener('seeked', onSeeked)
-      audio.removeEventListener('play', onPlay)
-      audio.removeEventListener('playing', onPlaying)
-      audio.removeEventListener('emptied', onEmptied)
-      audio.removeEventListener('loadedmetadata', onLoadedMetadata)
-    }
-  }, [PlayerComponent, getAudioElement, lines, isHidden, trackId])
-
-  // Re-snap AMLL word progress after pause/resume transitions so paused masks
-  // settle on the exact audio millisecond and resumed masks stay drift-free.
-  useEffect(() => {
-    if (!PlayerComponent || isHidden) return
-    const audio = getAudioElement()
-    const instance = playerRef.current?.lyricPlayer
-    if (!audio || !instance) return
-    const ms = isAudioMatchingTrack(audio, trackId)
-      ? Math.max(0, Math.round((audio.currentTime || 0) * 1000))
-      : 0
-    instance.setCurrentTime(ms, true)
-  }, [PlayerComponent, isPlaying, isHidden, getAudioElement, trackId])
-
-  // Push smooth playback timestamps via rAF only while playing and visible.
-  useEffect(() => {
-    if (!PlayerComponent || !isPlaying || isHidden) return
-    const audio = getAudioElement()
-    if (!audio) return
-
-    let rafId = 0
-    const tick = () => {
-      const instance = playerRef.current?.lyricPlayer
-      if (instance && isAudioMatchingTrack(audio, trackId)) {
-        const ms = Math.max(0, Math.round((audio.currentTime || 0) * 1000))
-        instance.setCurrentTime(ms, false)
-      }
-      rafId = window.requestAnimationFrame(tick)
-    }
-
-    rafId = window.requestAnimationFrame(tick)
-    return () => {
-      window.cancelAnimationFrame(rafId)
-    }
-  }, [PlayerComponent, isPlaying, isHidden, getAudioElement, trackId])
-
-  const handleLyricLineClick = useCallback(
-    (event: LyricLineMouseEvent) => {
-      const target = lines[event.lineIndex]
-      if (!target) return
-      const seconds = target.startTime / 1000
-      onSeekSeconds(seconds)
-      playerRef.current?.lyricPlayer?.setCurrentTime(
-        Math.max(0, Math.round(target.startTime)),
-        true,
-      )
-    },
-    [lines, onSeekSeconds],
-  )
-
-  if (loadFailed) {
-    return (
-      <div className="flex flex-col gap-3 rounded-[20px] bg-background px-4 py-4">
-        <p className="text-muted-foreground text-xs">
-          同步歌词组件加载失败，已切换为纯文本显示。
-        </p>
-        <div className="whitespace-pre-wrap break-words text-foreground text-sm leading-relaxed">
-          {lines
-            .map((line) => {
-              const main = line.words.map((word) => word.word).join('')
-              return line.translatedLyric
-                ? `${main}\n${line.translatedLyric}`
-                : main
-            })
-            .join('\n')}
-        </div>
-      </div>
-    )
-  }
-
-  if (!PlayerComponent) {
-    return (
-      <div className="flex flex-col gap-3 px-2 py-4">
-        <Skeleton className="h-7 w-4/5 rounded-xl" />
-        <Skeleton className="h-7 w-3/5 rounded-xl" />
-        <Skeleton className="h-7 w-11/12 rounded-xl" />
-        <Skeleton className="h-7 w-2/3 rounded-xl" />
-        <Skeleton className="h-7 w-3/4 rounded-xl" />
-      </div>
-    )
-  }
-
-  return (
-    <div
-      className="miusk-amll-lyrics min-h-0 w-full flex-1 overflow-hidden rounded-[20px] bg-background touch-pan-y"
-      data-base-ui-swipe-ignore
-    >
-      <PlayerComponent
-        alignAnchor="center"
-        alignPosition={0.35}
-        className="h-full w-full"
-        currentTime={initialTimeMs}
-        disabled={isHidden}
-        enableBlur={false}
-        enableScale
-        enableSpring
-        isSeeking
-        lyricLines={lines}
-        onLyricLineClick={handleLyricLineClick}
-        playing={isPlaying && !isHidden}
-        ref={playerRef}
-      />
-    </div>
-  )
-}
-
 export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
-  const { currentTrack, isPlaying, duration, seek, getAudioElement } =
+  const { currentTrack, duration, seek, getAudioElement } =
     usePlayer()
   const fetchLyrics = useServerFn(getTrackLyricsFn)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  const [expanded, setExpanded] = useState(false)
+  const [translations, setTranslations] = useState(true)
 
   const query = useQuery({
     queryKey: ['track-lyrics', currentTrack?.id],
@@ -358,6 +118,11 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
     return toAmllLyricLines(parsed.lines, stableTrackDurationMs)
   }, [parsed, stableTrackDurationMs])
 
+  const hasTranslation = useMemo(
+    () => amllLines.some((line) => line.translatedLyric),
+    [amllLines],
+  )
+
   const variantMeta =
     activeVariant && parsed
       ? formatLyricsMeta(activeVariant, {
@@ -368,23 +133,56 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
 
   const isSyncedView = Boolean(
     currentTrack &&
-      !query.isLoading &&
-      !query.isError &&
-      activeVariant &&
-      parsed?.isSynced &&
-      amllLines.length > 0,
+    !query.isLoading &&
+    !query.isError &&
+    activeVariant &&
+    parsed?.isSynced &&
+    amllLines.length > 0,
   )
 
   return (
-    <Drawer onOpenChange={onOpenChange} open={open} position="right">
-      <DrawerPopup showCloseButton variant="inset">
+    <Drawer
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={(visible) => {
+        if (!visible) setExpanded(false)
+      }}
+      open={open}
+      position="right"
+    >
+      <DrawerPopup
+        showCloseButton={!expanded}
+        variant={expanded ? 'straight' : 'inset'}
+        className={cn(expanded && 'lyrics-expanded w-full max-w-none border-0')}
+        data-hide-translation={!translations || undefined}
+      >
         <DrawerHeader>
-          <DrawerTitle>歌词</DrawerTitle>
-          <DrawerDescription className="truncate">
-            {currentTrack
-              ? `${currentTrack.title} · ${currentTrack.displayArtist}`
-              : '未选择曲目'}
-          </DrawerDescription>
+          <div className={cn('flex items-center gap-2', !expanded && 'pe-9')}>
+            <div className="min-w-0 flex-1">
+              <DrawerTitle className="truncate">
+                {expanded ? (currentTrack?.title ?? '歌词') : '歌词'}
+              </DrawerTitle>
+              <DrawerDescription className="mt-1 truncate">
+                {currentTrack
+                  ? expanded
+                    ? currentTrack.displayArtist
+                    : `${currentTrack.title} · ${currentTrack.displayArtist}`
+                  : '未选择曲目'}
+              </DrawerDescription>
+            </div>
+            <Button
+              aria-label={expanded ? '退出全屏' : '全屏歌词'}
+              className={cn(!expanded && '-mt-2 self-start')}
+              size="icon"
+              variant="ghost"
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? (
+                <ExitFullscreenIcon className="size-6" />
+              ) : (
+                <FullscreenIcon className="size-6" />
+              )}
+            </Button>
+          </div>
           {parsedVariants.length > 1 && activeVariant && (
             <ConnectedButtonGroup
               aria-label="歌词版本"
@@ -408,11 +206,8 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
         </DrawerHeader>
 
         <DrawerPanel
-          className={cn(
-            'flex min-h-0 flex-1 flex-col gap-3',
-            isSyncedView && 'overflow-hidden touch-pan-y',
-          )}
-          scrollable={!isSyncedView}
+          className="flex min-h-0 flex-1 touch-pan-y flex-col gap-3 overflow-hidden"
+          scrollable={false}
         >
           {!currentTrack ? (
             <Empty>
@@ -451,31 +246,49 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
             </Empty>
           ) : isSyncedView && currentTrack ? (
             open ? (
-              <SyncedAmllView
+              <SyncedLyrics
                 getAudioElement={getAudioElement}
-                isPlaying={isPlaying}
-                key={currentTrack.id}
+                key={activeVariant.id}
                 lines={amllLines}
                 onSeekSeconds={seek}
-                trackId={currentTrack.id}
               />
             ) : (
               <div className="min-h-0 flex-1 rounded-[20px] bg-background" />
             )
           ) : (
-            <div className="flex-1 overflow-y-auto whitespace-pre-wrap break-words rounded-[20px] bg-background px-4 py-4 font-sans text-foreground text-sm leading-loose">
+            <div
+              data-base-ui-swipe-ignore
+              className="lyrics-plain flex-1 touch-pan-y overflow-y-auto whitespace-pre-wrap break-words rounded-[20px] bg-background px-4 py-4 font-sans text-foreground text-sm leading-loose"
+            >
               {parsed.plainText}
             </div>
           )}
         </DrawerPanel>
 
-        <DrawerFooter className="items-center justify-between">
-          <span className="truncate font-mono text-muted-foreground text-xs">
+        <DrawerFooter className="flex-row items-center justify-between">
+          <span className="truncate text-muted-foreground text-xs">
             {variantMeta ?? ''}
           </span>
-          <DrawerClose render={<Button type="button" variant="ghost" />}>
-            关闭
-          </DrawerClose>
+          {hasTranslation && (
+            <Button
+              aria-label="显示译文"
+              aria-pressed={translations}
+              className={cn(
+                'ms-auto',
+                !translations && 'text-muted-foreground',
+              )}
+              size="icon"
+              variant={translations ? 'secondary' : 'ghost'}
+              onClick={() => setTranslations((value) => !value)}
+            >
+              <TranslateIcon className="size-5" />
+            </Button>
+          )}
+          {!expanded && (
+            <DrawerClose render={<Button type="button" variant="ghost" />}>
+              关闭
+            </DrawerClose>
+          )}
         </DrawerFooter>
       </DrawerPopup>
     </Drawer>

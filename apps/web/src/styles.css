@@ -264,30 +264,114 @@ body {
   }
 }
 
-/* Scoped theme overrides for @applemusic-like-lyrics/react inside the lyrics drawer. */
-.miusk-amll-lyrics .amll-lyric-player,
-.miusk-amll-lyrics .amll-lyric-player.dom {
+.lyrics-scroll {
+  mask-image: linear-gradient(transparent, black 10%, black 89%, transparent);
+}
+
+.lyrics-scroll .amll-lyric-player.dom {
   --amll-lp-color: var(--foreground);
-  --amll-lp-hover-bg-color: color-mix(in oklch, var(--foreground) 8%, transparent);
   --amll-lp-font-size: 1.35rem;
   --amll-lp-line-width-aspect: 1;
+  --amll-lp-hover-bg-color: color-mix(in oklch, var(--foreground) 8%, transparent);
   --lyric-line-padding-x: 0.75rem;
   mix-blend-mode: normal;
 }
 
-.miusk-amll-lyrics .amll-lyric-player * {
-  mix-blend-mode: normal;
+/* AMLL writes the filter inline. Upcoming lines should remain legible. */
+.lyrics-scroll [data-amll-role="line-wrapper"]:not([data-past]) {
+  filter: none !important;
 }
 
-.miusk-amll-lyrics .amll-lyric-player [data-amll-role="translation"],
-.miusk-amll-lyrics .amll-lyric-player [data-amll-role="romanization"] {
-  margin-top: 0.25rem;
-  font-size: 0.65em;
-  line-height: 1.45;
-  opacity: 0.48;
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-scroll [data-amll-role] {
+    transition: none !important;
+  }
 }
 
-.miusk-amll-lyrics .amll-lyric-player [data-amll-role="line"][class*="gradientMask"] > [data-amll-role="translation"],
-.miusk-amll-lyrics .amll-lyric-player [data-amll-role="line"][class*="gradientMask"] > [data-amll-role="romanization"] {
-  opacity: 0.78;
+.lyrics-scroll [data-amll-role="line"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  font-weight: 700;
+}
+
+/* Keep AMLL's bright and dim word layers aligned below the romanization. */
+.lyrics-scroll [data-amll-role="main"] {
+  grid-area: 2 / 1;
+  position: relative;
+  margin: -1em;
+}
+
+.lyrics-scroll [data-amll-role="main"][aria-hidden] {
+  inset: auto !important;
+  width: auto !important;
+  height: auto !important;
+}
+
+.lyrics-scroll [data-amll-role="translation"] {
+  grid-row: 3;
+}
+
+.lyrics-scroll :is([data-amll-role="romanization"], [data-amll-role="translation"]) {
+  opacity: 0.8;
+}
+
+.lyrics-scroll [data-amll-role="romanization"] {
+  grid-row: 1;
+  font-size: 0.48em;
+  word-spacing: 0.25em;
+}
+
+.lyrics-scroll [data-amll-role="translation"]:not(:empty) {
+  margin-top: 0.4em;
+  font-size: 0.78em;
+  font-weight: 600;
+}
+
+[data-hide-translation] [data-amll-role="translation"] {
+  display: none;
+}
+
+.lyrics-expanded {
+  --gutter: max(7vw, (100vw - 56rem) / 2, env(safe-area-inset-left), env(safe-area-inset-right));
+  padding-top: env(safe-area-inset-top);
+  background: radial-gradient(ellipse at 75% 40%, color-mix(in oklch, var(--primary) 16%, var(--background)), var(--background) 85%);
+}
+
+.lyrics-expanded :is([data-slot=drawer-header], [data-slot=drawer-footer], [data-slot=drawer-panel]) {
+  padding-inline: var(--gutter);
+}
+
+.lyrics-expanded [data-slot=drawer-title] {
+  font-size: clamp(1.25rem, 5.2vw, 1.75rem);
+}
+
+.lyrics-expanded :is(.lyrics-scroll, .lyrics-plain) {
+  background: transparent;
+  border-radius: 0;
+}
+
+.lyrics-expanded .amll-lyric-player.dom {
+  --amll-lp-font-size: clamp(1.5rem, 6.75vw, 2.75rem);
+  --lyric-line-padding-x: 0px;
+}
+
+.lyrics-expanded .lyrics-plain {
+  padding-inline: 0;
+  font-size: clamp(1.5rem, 6.75vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+@media (max-height: 500px) {
+  .lyrics-expanded :is([data-slot=drawer-header], [data-slot=drawer-footer]) {
+    padding-block: 0.25rem;
+  }
+
+  .lyrics-expanded .amll-lyric-player.dom {
+    --amll-lp-font-size: 1.4rem;
+  }
+
+  .lyrics-expanded .lyrics-plain {
+    font-size: 1.4rem;
+  }
 }
