@@ -226,7 +226,7 @@ function AuthenticatedShell({ user }: { user: UserProfileResponse }) {
 function AuthenticatedLayout() {
   const { user } = Route.useRouteContext()
   return (
-    <PlayerProvider>
+    <PlayerProvider key={user.id} userId={user.id}>
       <AuthenticatedShell user={user} />
     </PlayerProvider>
   )
