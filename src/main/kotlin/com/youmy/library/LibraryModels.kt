@@ -34,6 +34,7 @@ enum class MetadataSource {
 
 @Serializable
 enum class WritebackStatus {
+    LIBRARY_ONLY,
     SYNCED,
     PENDING_WRITE,
     WRITE_FAILED,

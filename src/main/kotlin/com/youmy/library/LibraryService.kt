@@ -4,6 +4,7 @@ import com.youmy.auth.UserPrincipal
 import com.youmy.common.ConflictException
 import com.youmy.common.NotFoundApiException
 import com.youmy.common.ValidationException
+import com.youmy.library.metadata.MetadataService
 import com.youmy.library.scanner.AudioFileLockManager
 import com.youmy.library.scanner.LibraryScannerEngine
 import com.youmy.library.scanner.ScanEventBus
@@ -34,6 +35,7 @@ data class ResolvedArtwork(
 )
 
 class LibraryService(
+    val metadata: MetadataService,
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: LibrarySettingsRepository,
     private val catalogRepository: LibraryCatalogRepository,

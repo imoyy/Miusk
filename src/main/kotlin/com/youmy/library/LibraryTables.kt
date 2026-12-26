@@ -27,6 +27,9 @@ object LibrarySettingsTable : Table("library_settings") {
 }
 
 object ArtistsTable : Table("artists") {
+    val lockedFields = text("locked_fields").default("[]")
+    val customFields = text("custom_fields").default("{}")
+    val metadataRevision = long("metadata_revision").default(0L)
     val id = varchar("id", 36)
     val name = varchar("name", 255)
     val normalizedName = varchar("normalized_name", 255).uniqueIndex()
@@ -43,6 +46,9 @@ object ArtistsTable : Table("artists") {
 }
 
 object AlbumsTable : Table("albums") {
+    val lockedFields = text("locked_fields").default("[]")
+    val customFields = text("custom_fields").default("{}")
+    val metadataRevision = long("metadata_revision").default(0L)
     val id = varchar("id", 36)
     val title = varchar("title", 512)
     val sortTitle = varchar("sort_title", 512)
@@ -67,6 +73,10 @@ object AlbumsTable : Table("albums") {
 }
 
 object TracksTable : Table("tracks") {
+    val lockedFields = text("locked_fields").default("[]")
+    val customFields = text("custom_fields").default("{}")
+    val metadataRevision = long("metadata_revision").default(0L)
+    val metadataOverrides = text("metadata_overrides").default("{}")
     val id = varchar("id", 36)
     val libraryId = varchar("library_id", 36).index()
     val relativePath = varchar("relative_path", 1024)

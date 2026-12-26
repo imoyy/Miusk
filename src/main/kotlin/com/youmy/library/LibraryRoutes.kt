@@ -1,6 +1,7 @@
 package com.youmy.library
 
 import com.youmy.auth.MessageResponse
+import com.youmy.library.metadata.metadataRoutes
 import com.youmy.auth.Permission
 import com.youmy.auth.currentUser
 import com.youmy.auth.requirePermissions
@@ -38,6 +39,7 @@ private val sseJson = Json {
 
 fun Route.configureLibraryRoutes(libraryService: LibraryService) {
     route("/api/v1") {
+        metadataRoutes(libraryService.metadata)
         requirePermissions(Permission.LIBRARY_READ) {
             /**
              * Returns aggregate music library statistics and active scan count.

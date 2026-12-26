@@ -4,6 +4,8 @@ import com.youmy.collection.FavoriteEntityType
 import com.youmy.collection.deleteFavorites
 import com.youmy.collection.deleteTrackCollections
 import com.youmy.db.DatabaseManager
+import com.youmy.library.metadata.*
+import com.youmy.library.scanner.ArtistNameSplitter
 import org.jetbrains.exposed.v1.core.LikePattern
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.Random
@@ -23,6 +25,7 @@ import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.core.sum
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.batchInsert
@@ -108,6 +111,17 @@ class ExposedLibraryCatalogRepository(
             val albumCache = mutableMapOf<String, String>()
             val genreCache = mutableMapOf<String, String>()
 
+            // Resolve identities (including moves) and locks in the same transaction as the upsert.
+            val unresolvedPaths = batch.filter { it.existingTrackId == null }.map { it.relativePath }
+            val byPath = if (unresolvedPaths.isEmpty()) emptyMap() else TracksTable.select(TracksTable.relativePath, TracksTable.id)
+                .where { (TracksTable.libraryId eq libraryId) and (TracksTable.relativePath inList unresolvedPaths) }
+                .associate { it[TracksTable.relativePath] to it[TracksTable.id] }
+            fun existingId(item: NormalizedTrackInput) = item.existingTrackId ?: byPath[item.relativePath]
+            val inputs = batch.mapNotNull { item -> existingId(item)?.let { it to item } }.toMap()
+            val merged = mergeScannedMetadata(libraryId, inputs)
+            fun effectiveGenres(item: NormalizedTrackInput) = merged[existingId(item)]?.first?.genres()
+                ?.map { it to ArtistNameSplitter.normalizeKey(it) } ?: item.genres
+
             // Preload existing artists/albums/genres referenced by this batch to minimize SQL round-trips.
             val allArtistKeys = batch.flatMap { input ->
                 input.trackArtists.map { it.normalizedName } + input.albumArtists.map { it.normalizedName }
@@ -125,7 +139,7 @@ class ExposedLibraryCatalogRepository(
                     .forEach { albumCache[it[AlbumsTable.groupKey]] = it[AlbumsTable.id] }
             }
 
-            val allGenreKeys = batch.flatMap { input -> input.genres.map { it.second } }.distinct()
+            val allGenreKeys = batch.flatMap { input -> effectiveGenres(input).map { it.second } }.distinct()
             if (allGenreKeys.isNotEmpty()) {
                 GenresTable.selectAll()
                     .where { GenresTable.normalizedName inList allGenreKeys }
@@ -172,7 +186,7 @@ class ExposedLibraryCatalogRepository(
                     null
                 }
 
-                val genreIds = item.genres.map { (name, norm) ->
+                val genreIds = effectiveGenres(item).map { (name, norm) ->
                     genreCache.getOrPut(norm) {
                         val existing = GenresTable.selectAll()
                             .where { GenresTable.normalizedName eq norm }
@@ -192,31 +206,17 @@ class ExposedLibraryCatalogRepository(
                     }
                 }.distinct()
 
-                if (albumId != null && genreIds.isNotEmpty()) {
-                    val existingAlbumGenres = AlbumGenresTable.selectAll()
-                        .where { AlbumGenresTable.albumId eq albumId }
-                        .map { it[AlbumGenresTable.genreId] }
-                        .toSet()
-                    val newAlbumGenres = genreIds.filterNot { it in existingAlbumGenres }
-                    if (newAlbumGenres.isNotEmpty()) {
-                        AlbumGenresTable.batchInsert(newAlbumGenres, shouldReturnGeneratedValues = false) { gid ->
-                            this[AlbumGenresTable.albumId] = albumId
-                            this[AlbumGenresTable.genreId] = gid
-                        }
-                    }
-                }
-
-                val existingRowId = item.existingTrackId
-                    ?: TracksTable.selectAll()
-                        .where { (TracksTable.libraryId eq libraryId) and (TracksTable.relativePath eq item.relativePath) }
-                        .firstOrNull()
-                        ?.get(TracksTable.id)
-
+                val existingRowId = existingId(item)
                 val trackId: String
                 if (existingRowId != null) {
                     trackId = existingRowId
                     TracksTable.update({ TracksTable.id eq trackId }) {
                         applyTrackColumns(it, libraryId, item, albumId, now, isInsert = false)
+                        it[metadataRevision] = TracksTable.metadataRevision + 1L
+                        merged[trackId]?.let { (values, state) ->
+                            values.writeTo(it)
+                            state.save(it, item.writebackStatus)
+                        }
                     }
                     updatedIds += trackId
                 } else {
@@ -397,6 +397,15 @@ class ExposedLibraryCatalogRepository(
                 ArtistsTable.deleteWhere { ArtistsTable.id inList chunk }
             }
 
+            // Reconcile both additions and removals without rewriting unchanged genre links.
+            exec("""DELETE FROM album_genres WHERE NOT EXISTS (
+                SELECT 1 FROM tracks t JOIN track_genres tg ON tg.track_id=t.id
+                WHERE t.album_id=album_genres.album_id AND tg.genre_id=album_genres.genre_id
+                    AND t.missing_since IS NULL)""")
+            exec("""INSERT INTO album_genres(album_id, genre_id)
+                SELECT t.album_id, tg.genre_id FROM tracks t JOIN track_genres tg ON tg.track_id=t.id
+                WHERE t.album_id IS NOT NULL AND t.missing_since IS NULL
+                EXCEPT SELECT album_id, genre_id FROM album_genres""")
             val trackGenreRefs = TrackGenresTable.select(TrackGenresTable.genreId)
             val albumGenreRefs = AlbumGenresTable.select(AlbumGenresTable.genreId)
             GenresTable.deleteWhere {

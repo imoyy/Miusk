@@ -26,6 +26,7 @@ import com.youmy.library.ExposedLibraryRepository
 import com.youmy.library.ExposedLibrarySettingsRepository
 import com.youmy.library.ExposedScanJobRepository
 import com.youmy.library.LibraryService
+import com.youmy.library.metadata.MetadataService
 import com.youmy.library.SqlLikeSearchIndex
 import com.youmy.library.SqliteFts5SearchIndex
 import com.youmy.library.scanner.AudioFileLockManager
@@ -84,6 +85,7 @@ fun Application.module() {
         eventBus = scanEventBus,
     )
     val libraryService = LibraryService(
+        metadata = MetadataService(databaseManager),
         libraryRepository = libraryRepository,
         settingsRepository = librarySettingsRepository,
         catalogRepository = libraryCatalogRepository,
