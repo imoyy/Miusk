@@ -1,6 +1,6 @@
 # @miusk/lyrics
 
-Miusk 的 React 歌词组件，支持 LRC、eLRC、译文和罗马音。解析器以毫秒为单位，播放器跳转回调使用秒。
+Miusk 的 React 19 歌词组件，支持 LRC、eLRC、译文和罗马音。解析器以毫秒为单位，播放器跳转回调使用秒。
 
 ## 接入
 
@@ -39,6 +39,10 @@ function TrackLyrics({ content, durationMs, audioRef }: {
 `audio` 支持直接传入 `HTMLMediaElement`、`RefObject<HTMLMediaElement | null>`、getter 函数或 `null`；音频元素与歌词同批或稍后挂载时会自动绑定。`onSeek` 为可选回调，不传时点击歌词行会直接更新 `audio.currentTime`。切换歌曲或歌词版本时建议用对应 ID 作为 React 的 `key`，手动滚动结束约 3 秒后恢复跟随。
 
 `showTranslation`、`showRomanization` 和 `blurPlayedLines` 默认开启。用 `alignPosition` 设置当前行在视口内的位置，默认值为 `0.3`。
+
+### 定位当前行
+
+在上例中从 React 导入 `useRef`，从 `@miusk/lyrics` 导入类型 `LyricsHandle`。在组件顶层创建 `const lyricsRef = useRef<LyricsHandle>(null)`，给 `<Lyrics>` 传入 `ref={lyricsRef}`。调用 `lyricsRef.current?.scrollToCurrent()` 可立即恢复跟随，播放进度保持不变。
 
 ### 外观定制
 

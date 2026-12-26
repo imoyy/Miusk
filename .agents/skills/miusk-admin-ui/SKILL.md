@@ -2,7 +2,7 @@
 name: miusk-admin-ui
 description: >-
   Guides product decisions and implementation for the Miusk Web Admin console.
-  Use when designing, implementing, or reviewing its navigation, pages, forms,
+  Use when designing, implementing, or reviewing its navigation, music browsing, playback controls, pages, forms,
   tables, copy, or visual system.
 ---
 
@@ -25,7 +25,8 @@ description: >-
 
 - **设置**：采用双栏分区长页，左侧分区标题，右侧分段列表，横向用满内容区。文字类设置点开弹窗修改。相关设置合并到同一页，不为一两个字段单开标签页。结构见 [page-archetypes.md](./references/page-archetypes.md)。
 - **资源与审计**：让搜索、筛选和主操作容易找到。表格使用保留列对齐的分段行，铺满内容区。点整行执行最常用动作，查看用抽屉，编辑用弹窗。
-- **概览**：以音乐库为主，展示曲库规模、扫描状态和最近添加，只使用真实数据。账户类信息归设置页。
+- **音乐浏览与播放**：沿用[曲库浏览和播放器](./references/page-archetypes.md#曲库浏览和播放器)的交互。区分进入详情、开始播放和队列操作。
+- **概览**：展示曲库规模、扫描状态、最近添加、最近播放和常听内容，只使用真实数据。账户类信息归设置页。
 - **认证**：左右分屏，一侧表单，一侧随主题色变化的几何图案。为通行密钥和两步验证保留分步结构。
 - **应用壳与导航**：遵循 [navigation-ia.md](./references/navigation-ia.md) 中已有的信息架构。保持导航稳定、层级浅且当前页容易定位。
 

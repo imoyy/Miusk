@@ -11,6 +11,7 @@
 - **动效**：`motion`（`MotionProvider` 异步加载引擎，组件用 `m.*`；弹簧参数在 `src/lib/motion.ts`）
 - **校验与图标**：Zod + Material Symbols Rounded（`unplugin-icons` + `@iconify-json/material-symbols`）
 - **共享契约**：`@miusk/shared`（`workspace:*`）
+- **同步歌词**：[包接口与样式](../../packages/lyrics/README.md)，由 `features/player/lyrics-drawer.tsx` 接入，样式从 `src/styles.css` 导入
 
 ## UI/UX 设计指导
 
@@ -34,7 +35,8 @@
 ```bash
 bun run dev:web        # 启动 Vite 开发服务（0.0.0.0:3000）
 bun run build:web      # 生产构建（client + SSR）并生成 src/routeTree.gen.ts
-bun run typecheck:web  # 执行 tsc --noEmit
+bun run typecheck:web  # 校验歌词包、Web 和 Service Worker
+bun run test:web       # 运行 Web 与歌词包测试，浏览器依赖见 README.md
 ```
 
 - **依赖安装**：新增或升级依赖后，统一回到**仓库根目录**执行 `bun install`，确保锁文件只存在于根目录 `bun.lock`，**不要在 `apps/web` 下保留子 `bun.lock` / `bun.lockb`**。
@@ -59,14 +61,18 @@ apps/web/
     │   ├── ui/                  # 基础组件（coss 与自维护，清单见 component-style.md）
     │   ├── layout/              # 应用壳层组件（app-sidebar / command-palette / top-bar / page-section / auth-stage / auth-shapes / logo / route-fallbacks 等）
     │   └── settings/            # 设置页分区组件（appearance / profile / password / sessions / subsonic）
-    ├── hooks/                   # @coss 相关 hooks
+    ├── features/                # dashboard / library / music / player / component-demo
+    ├── sw.ts                    # Serwist，静态资源缓存与离线回退
+    ├── hooks/                   # 媒体查询与可撤销操作
     ├── lib/                     # utils / format / monet / color / theme / motion / loader-result / request-env 等工具
     ├── integrations/            # TanStack Query 与 motion 集成
     ├── server/
     │   ├── ktor-client.ts       # Ktor REST 请求封装与 KtorApiError
     │   ├── session.ts           # 双 HttpOnly Cookie（miusk_token / miusk_refresh_token）
-    │   └── auth.functions.ts    # createServerFn 认证/用户/会话/Subsonic/审计 RPC
+    │   ├── authed-ktor.ts       # 鉴权请求、刷新会话与原始响应转发
+    │   └── *.functions.ts       # auth / library / catalog / collection 的 Server Functions
     └── routes/
+        ├── api/                 # 扫描 SSE、音频流、封面与头像
         ├── __root.tsx           # 根文档壳（body.relative + .isolate + ThemeProvider + ToastProvider）
         ├── index.tsx            # 入口分流
         ├── login.tsx            # 登录页
@@ -74,7 +80,10 @@ apps/web/
         ├── forbidden.tsx        # 403 无权访问页
         ├── _authenticated.tsx   # 登录态布局路由 Guard 与侧边栏应用壳
         └── _authenticated/
-            ├── dashboard.tsx    # 账户与系统概览
+            ├── dashboard.tsx    # 曲库、扫描、最近添加与收听统计
+            ├── libraries.tsx    # 曲库与扫描管理
+            ├── tracks.tsx       # 曲目列表
+            ├── albums.* / artists.* / playlists.*  # 列表与详情
             ├── settings.tsx     # 外观与主题 / 个人资料 / 改密 / 设备会话 / Subsonic 凭据
             ├── admin.users.tsx  # 管理员用户 CRUD
             └── admin.audit.tsx  # 管理员审计日志
@@ -85,7 +94,7 @@ apps/web/
 1. **API 版本与导入**：
    - `@tanstack/react-start@1.170.1` 的 `createServerFn` 使用 **`.validator(...)`**（不要误写 `.inputValidator(...)`）。
    - `getCookie` / `setCookie` / `deleteCookie` / `getRequestHeader` / `getRequestProtocol` 统一从 `@tanstack/react-start/server` 导入。
-   - **所有代码默认同构**：私有逻辑与后端请求必须放在 `createServerFn`（`src/server/`）内，禁止在客户端直接读写 Cookie 或暴露服务端密钥。
+   - **所有代码默认同构**：私有逻辑与后端请求放在服务端，普通请求走 `src/server/` 的 `createServerFn`，流式请求见下文，禁止在客户端直接读写 Cookie 或暴露服务端密钥。
 2. **双 Cookie 会话与局域网 HTTP 兼容**：
    - `miusk_token`（短效 Access Token）+ `miusk_refresh_token`（轮换 Refresh Token）均为 HttpOnly Cookie。
    - `shouldUseSecureCookie()` 优先读取 `MIUSK_COOKIE_SECURE`（`true` / `false`），默认按 `X-Forwarded-Proto` 或请求协议自动判定，**不要写死 `NODE_ENV === 'production'`**，否则自托管局域网 HTTP 部署会导致 Cookie 被浏览器拒收。
@@ -94,10 +103,11 @@ apps/web/
    - 后端地址通过 `MIUSK_API_URL` 配置（默认 `http://127.0.0.1:8080`）。
 3. **模块组织与流式边界**：
    - 新增曲库、扫描、刮削、歌单、插件、播放器等业务模块优先按域聚拢在 `src/features/<domain>/`，`routes/` 保持薄壳。
-   - SSE 扫描/同步进度流与 HTTP Range 音频直出不要塞进 `createServerFn`，应通过 TanStack Start raw API route 或同源反向代理对接 Ktor。
+   - 扫描 SSE 与音频直出使用 `routes/api/` 下的 `scans.events.ts` 和 `tracks.$id.stream.ts`，通过 `authenticatedRawFetch` 转发。保留取消信号、流式响应及音频的 Range 请求头、响应状态和范围头。
+   - 播放器状态由 `features/player/player-context.tsx` 管理。队列可重复收录同一曲目，恢复时用队列索引区分。持久化由 `player-storage.ts` 与 `playback-writer.ts` 处理，恢复、媒体事件和自动切歌都不能抢走其他标签页的写入权。
 4. **TypeScript 严格规则**：
    - `tsconfig.json` 开启了 `verbatimModuleSyntax: true`、`noUnusedLocals: true`、`noUnusedParameters: true`；纯类型导入必须使用 `import type`。
-   - 新增或修改错误码展示时，优先复用 `@miusk/shared` 的 `formatAuthError` / `formatAuditEventType` 及 RBAC 辅助函数（`hasRole`、`hasPermission`）。
+   - 新增或修改错误码展示时，优先复用 `@miusk/shared` 的 `formatLibraryError` / `formatAuthError` / `formatAuditEventType` 及 RBAC 辅助函数（`hasRole`、`hasPermission`）。
 
 ## `@coss/ui` 与样式避坑指南
 
@@ -120,4 +130,4 @@ apps/web/
 ## 当前待清理项
 
 1. src/components/ui/sidebar.tsx 的局域网 HTTP Cookie 持久化需要保留特性检测与回退处理。
-2. hooks/use-composer-editor.ts 与 lib/composer-*.ts 为脚手架残留；package.json 中的 TanStack Devtools 应放在开发依赖。
+2. package.json 中的 TanStack Devtools 应放在开发依赖。

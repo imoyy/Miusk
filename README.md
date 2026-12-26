@@ -2,6 +2,8 @@
 
 基于 Kotlin 与 **Ktor 3** 的插件化自托管音乐流媒体后端系统，兼容 **OpenSubsonic** 协议（XML/JSON 双格式）。
 
+[Web 后台](apps/web/README.md) 支持扫描本地音乐、浏览专辑和艺术家、管理收藏与歌单，以及播放音乐和查看[同步歌词](packages/lyrics/README.md)。[miusk-tagger](miusk-tagger/README.zh-CN.md) 只读解析音频文件，后端 API 对曲目元数据的编辑保存在数据库中。
+
 ## 已集成的基础插件与能力
 
 | 模块 / 插件 | 说明 |
@@ -12,7 +14,7 @@
 | **CallId + CallLogging** | `X-Request-Id` 透传/生成，接入 Logback MDC，自动过滤 `/health` 探针日志 |
 | **CORS** | 支持通过环境变量配置允许的来源与凭据，放行 `Range` 与响应头暴露 |
 | **DefaultHeaders** | 注入基础安全响应头（`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy` 等） |
-| **PartialContent** | 支持 HTTP `Range` 分段读取，为后续音频流直出做准备 |
+| **PartialContent** | 原文件播放支持 HTTP `Range` 分段读取 |
 
 ## 基础端点
 
@@ -23,16 +25,33 @@
 | `/openapi` | `GET` | OpenAPI 3.1 JSON 规范文档（默认开启） |
 | `/swagger` | `GET` | 交互式 Swagger UI（默认开启） |
 
+## 准备源码
+
+在仓库根目录运行 `git submodule update --init --recursive`。本地构建和 Docker 构建都需要 `miusk-tagger`，当前 [.gitmodules](.gitmodules) 使用 GitHub SSH 地址。
+
 ## 本地构建与运行
 
+后端使用 JDK 21。
+
 ```bash
-./gradlew test          # 运行测试
-./gradlew build         # 构建项目
-./gradlew buildFatJar   # 生成可执行 Fat JAR: build/libs/miusk.jar
-./gradlew run           # 本地启动服务（默认 http://0.0.0.0:8080）
+sh ./gradlew test          # 运行测试
+sh ./gradlew build         # 构建项目
+sh ./gradlew buildFatJar   # 生成可执行 Fat JAR: build/libs/miusk.jar
+sh ./gradlew run           # 本地启动服务（默认 http://0.0.0.0:8080）
 ```
 
+保持后端运行，在另一个终端从仓库根目录启动 Web 服务（需要 Bun）。
+
+```bash
+bun install
+bun run dev:web
+```
+
+打开 [Web 后台](http://localhost:3000)，首次注册的用户为管理员。将音乐放入后端的 `./volumes/music`，在「曲库」页发起扫描。启动时会创建默认曲库，扫描需手动触发。若仅供自己使用，可设置 `MIUSK_AUTH_ALLOW_REGISTRATION=false` 关闭后续注册。
+
 ## Docker 部署
+
+当前 Compose 只启动后端。Web 服务需单独运行，跨主机时将 Web 服务的 `MIUSK_API_URL` 设为它能访问的后端地址。
 
 1. 复制环境变量模板并按需修改：
 
@@ -56,10 +75,11 @@ docker compose up -d --build
 
 主要环境变量（默认值见 `src/main/resources/application.yaml` 与 `.env.example`）：
 
-- `PORT` / `MIUSK_HOST`：监听端口与地址
+- `PORT` / `MIUSK_HOST`：后端监听端口与地址。Compose 用 `MIUSK_PORT` 设置宿主机映射端口
 - `MIUSK_MUSIC_DIR`、`MIUSK_DATA_DIR`、`MIUSK_PLUGINS_DIR`、`MIUSK_CACHE_DIR`：数据目录
 - `MIUSK_CORS_ALLOWED_HOSTS`、`MIUSK_CORS_ALLOW_CREDENTIALS`：CORS 规则
 - `MIUSK_OPENAPI_ENABLED`：是否暴露 `/openapi` 与 `/swagger`
+- `MIUSK_SCAN_CONCURRENCY`、`MIUSK_SCAN_BATCH_SIZE`、`MIUSK_SCAN_MISSING_GRACE_HOURS`：扫描并发数、入库批量和缺失文件清理宽限期
 - `LOG_LEVEL`：Logback 日志级别
 
 ## OpenSubsonic 音频播放
