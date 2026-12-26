@@ -9,4 +9,11 @@ export {
   type LyricLine,
   type LyricWord,
 } from './lyrics-timeline'
-export { Lyrics, type LyricsProps } from './synced-lyrics'
+export type { AudioSource } from './playback-clock'
+export {
+  Lyrics,
+  type LyricsCssVariables,
+  type LyricsHandle,
+  type LyricsProps,
+  type LyricsStyle,
+} from './synced-lyrics'

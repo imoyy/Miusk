@@ -1,12 +1,18 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { formatLibraryError } from '@miusk/shared'
 import FullscreenIcon from '~icons/material-symbols/fullscreen-rounded'
 import ExitFullscreenIcon from '~icons/material-symbols/fullscreen-exit-rounded'
+import MyLocationIcon from '~icons/material-symbols/my-location-rounded'
 import TranslateIcon from '~icons/material-symbols/translate-rounded'
-import { Lyrics, buildLyricsTimeline, parseLyrics } from '@miusk/lyrics'
+import {
+  Lyrics,
+  type LyricsHandle,
+  buildLyricsTimeline,
+  parseLyrics,
+} from '@miusk/lyrics'
 import AlertCircleIcon from '~icons/material-symbols/error-outline-rounded'
 import LyricsIcon from '~icons/material-symbols/lyrics-outline-rounded'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -32,6 +38,7 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { buildLyricsVariantLabels, formatLyricsMeta } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getTrackLyricsFn } from '@/server/catalog.functions'
@@ -49,6 +56,7 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
 
   const [expanded, setExpanded] = useState(false)
   const [translations, setTranslations] = useState(true)
+  const lyricsRef = useRef<LyricsHandle>(null)
 
   const query = useQuery({
     queryKey: ['track-lyrics', currentTrack?.id],
@@ -232,11 +240,12 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
       ) : isSyncedView && currentTrack ? (
         open ? (
           <Lyrics
+            ref={lyricsRef}
             key={activeVariant.id}
             lines={lines}
-            translations={translations}
-            getAudioElement={getAudioElement}
-            onSeekSeconds={seek}
+            showTranslation={translations}
+            audio={getAudioElement}
+            onSeek={seek}
           />
         ) : (
           <div className="min-h-0 flex-1 rounded-[20px] bg-background" />
@@ -256,23 +265,45 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
       <span className="truncate text-muted-foreground text-xs">
         {variantMeta ?? ''}
       </span>
-      {hasTranslation && (
-        <Button
-          aria-label="显示译文"
-          aria-pressed={translations}
-          className={cn('ms-auto', !translations && 'text-muted-foreground')}
-          size="icon"
-          variant={translations ? 'secondary' : 'ghost'}
-          onClick={() => setTranslations((value) => !value)}
-        >
-          <TranslateIcon className="size-5" />
-        </Button>
-      )}
-      {!expanded && (
-        <DrawerClose render={<Button type="button" variant="ghost" />}>
-          关闭
-        </DrawerClose>
-      )}
+      <div className="ms-auto flex shrink-0 items-center gap-1">
+        {isSyncedView && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label="定位当前行"
+                  className="text-muted-foreground hover:text-foreground"
+                  onClick={() => lyricsRef.current?.scrollToCurrent()}
+                  size="icon"
+                  type="button"
+                  variant="ghost"
+                />
+              }
+            >
+              <MyLocationIcon aria-hidden="true" className="size-5" />
+            </TooltipTrigger>
+            <TooltipPopup>定位当前行</TooltipPopup>
+          </Tooltip>
+        )}
+        {hasTranslation && (
+          <Button
+            aria-label="显示译文"
+            aria-pressed={translations}
+            className={cn(!translations && 'text-muted-foreground')}
+            size="icon"
+            type="button"
+            variant={translations ? 'secondary' : 'ghost'}
+            onClick={() => setTranslations((value) => !value)}
+          >
+            <TranslateIcon aria-hidden="true" className="size-5" />
+          </Button>
+        )}
+        {!expanded && (
+          <DrawerClose render={<Button type="button" variant="ghost" />}>
+            关闭
+          </DrawerClose>
+        )}
+      </div>
     </>
   )
 

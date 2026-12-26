@@ -287,14 +287,14 @@ body {
   line-height: 1.4;
 }
 
-.miusk-lyrics {
-  --lyrics-font-size: 1.35rem;
-  --lyrics-active-color: var(--foreground);
+.miusk-lc {
+  --miusk-lc-font-size: 1.35rem;
+  --miusk-lc-active-color: var(--foreground);
 }
 
-.lyrics-expanded :is(.lyrics-plain, .miusk-lyrics) {
-  --lyrics-font-size: clamp(1.5rem, 6.75vw, 2.75rem);
-  font-size: var(--lyrics-font-size);
+.lyrics-expanded :is(.lyrics-plain, .miusk-lc) {
+  --miusk-lc-font-size: clamp(1.5rem, 6.75vw, 2.75rem);
+  font-size: var(--miusk-lc-font-size);
 }
 
 @media (max-height: 500px) {
@@ -302,8 +302,8 @@ body {
     padding-block: 0.25rem;
   }
 
-  .lyrics-expanded :is(.lyrics-plain, .miusk-lyrics) {
-    --lyrics-font-size: 1.4rem;
-    font-size: var(--lyrics-font-size);
+  .lyrics-expanded :is(.lyrics-plain, .miusk-lc) {
+    --miusk-lc-font-size: 1.4rem;
+    font-size: var(--miusk-lc-font-size);
   }
 }

@@ -9,6 +9,8 @@ export interface LyricWord {
 export interface LyricLine {
   timeMs: number
   endTimeMs: number
+  /** Whether this line carries explicit word-level timestamps (distinct from line-level fallback). */
+  isWordSynced: boolean
   words: LyricWord[]
   translation: string
   romanization: string
@@ -128,13 +130,15 @@ export function buildLyricsTimeline(
       line.endTimeMs !== undefined && Number.isFinite(line.endTimeMs)
         ? Math.max(start + 1, Math.round(line.endTimeMs))
         : fallback
-    const words = line.words?.length
-      ? normalizeWords(line.words, line.endTimeMs, fallback)
+    const isWordSynced = Boolean(line.words?.length)
+    const words = isWordSynced
+      ? normalizeWords(line.words!, line.endTimeMs, fallback)
       : [{ timeMs: start, endTimeMs: end, word: line.text }]
     const timeMs = words[0].timeMs
     return {
       timeMs,
       endTimeMs: Math.max(timeMs + 1, words[words.length - 1].endTimeMs),
+      isWordSynced,
       words,
       translation: line.translation ?? '',
       romanization: line.romanization ?? '',

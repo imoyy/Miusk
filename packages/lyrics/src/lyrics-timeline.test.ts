@@ -148,6 +148,7 @@ describe('buildLyricsTimeline', () => {
     expect(result[0]).toEqual({
       timeMs: 8353,
       endTimeMs: 10965,
+      isWordSynced: true,
       translation: '美好的日子 愉悦的氛围',
       romanization: 'good day',
       words: [
@@ -239,6 +240,24 @@ describe('buildLyricsTimeline', () => {
       endTimeMs: 10000,
       word: 'word',
     })
+  })
+
+  test('marks single-word eLRC lines as word-synced while line-level entries stay false', () => {
+    const result = buildLyricsTimeline(
+      [
+        { timeMs: 0, endTimeMs: 1000, text: 'Line level' },
+        {
+          timeMs: 1000,
+          endTimeMs: 2500,
+          text: 'Yeah',
+          words: [{ startTimeMs: 1000, endTimeMs: 2500, text: 'Yeah' }],
+        },
+      ],
+      3000,
+    )
+
+    expect(result[0].isWordSynced).toBe(false)
+    expect(result[1].isWordSynced).toBe(true)
   })
 })
 
