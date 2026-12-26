@@ -256,6 +256,7 @@ export function formatMetadataSource(source: MetadataSource): string {
 }
 
 const WRITEBACK_STATUS_LABELS: Record<WritebackStatus, string> = {
+  LIBRARY_ONLY: '仅保存到曲库',
   SYNCED: '已同步',
   PENDING_WRITE: '待写回',
   WRITE_FAILED: '写回失败',

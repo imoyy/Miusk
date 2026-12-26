@@ -14,6 +14,7 @@ export type StorageType = 'LOCAL' | 'REMOTE_CACHED' | 'REMOTE_STREAM'
 export type MetadataSource = 'FILE_TAG' | 'PLUGIN_SCRAPE' | 'MANUAL'
 
 export type WritebackStatus =
+  | 'LIBRARY_ONLY'
   | 'SYNCED'
   | 'PENDING_WRITE'
   | 'WRITE_FAILED'
@@ -349,6 +350,8 @@ const LIBRARY_ERROR_MESSAGES: Record<string, string> = {
   SCAN_IN_PROGRESS: '曲库正在扫描中，暂时无法删除',
   SCAN_NOT_RUNNING: '当前没有正在进行的扫描任务',
   SCAN_JOB_NOT_FOUND: '未找到指定的扫描任务',
+  METADATA_VERSION_CONFLICT: '元数据已更新，请重新加载后再保存',
+  INVALID_METADATA: '元数据字段或操作无效',
   TRACK_NOT_FOUND: '未找到目标曲目',
   TRACK_FILE_MISSING: '音频文件不存在或已离线',
   ALBUM_NOT_FOUND: '未找到目标专辑',
@@ -407,4 +410,35 @@ const LIBRARY_SOURCE_TYPE_LABELS: Record<LibrarySourceType, string> = {
 
 export function formatLibrarySourceType(sourceType: LibrarySourceType): string {
   return LIBRARY_SOURCE_TYPE_LABELS[sourceType] ?? sourceType
+}
+
+export type MetadataField =
+  | 'title' | 'sortTitle' | 'genres' | 'trackNumber' | 'trackTotal'
+  | 'discNumber' | 'discTotal' | 'discSubtitle' | 'year' | 'originalYear'
+  | 'releaseDate' | 'bpm' | 'grouping' | 'comment' | `custom.${string}`
+
+export type ScrapingMode = 'DISABLED' | 'FILL_MISSING' | 'PREFER_FILE' | 'PREFER_ONLINE'
+
+export interface ScrapingPolicy {
+  mode: ScrapingMode
+  fields?: Partial<Record<MetadataField, ScrapingMode>>
+}
+
+export type MetadataValues = Partial<Record<MetadataField, string | number | string[] | null>>
+
+export interface TrackMetadata {
+  revision: number
+  values: MetadataValues
+  fileValues: MetadataValues
+  lockedFields: MetadataField[]
+  sources: Partial<Record<MetadataField, MetadataSource>>
+}
+
+export interface MetadataPatch {
+  revision: number
+  changes?: MetadataValues
+  clear?: MetadataField[]
+  lock?: MetadataField[]
+  unlock?: MetadataField[]
+  restore?: MetadataField[]
 }

@@ -523,7 +523,7 @@ class LibraryScannerEngine(
                 null
             }
 
-            // Lyrics: embedded + sidecar .lrc (sidecar LRC marked primary when synced).
+            // Lyrics: embedded + sidecar .lrc (prefer word-synced eLRC, then synced LRC, then plain).
             val lyrics = mutableListOf<NormalizedLyricsInput>()
             tags.lyrics.forEach { lyr ->
                 lyrics += NormalizedLyricsInput(
@@ -537,7 +537,7 @@ class LibraryScannerEngine(
             }
             if (file.sidecarLyricsPath != null) {
                 readSidecarLyrics(file.sidecarLyricsPath)?.let { sidecarText ->
-                    val isSynced = sidecarText.contains(Regex("""\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]"""))
+                    val isSynced = SIDECAR_SYNCED_LRC_REGEX.containsMatchIn(sidecarText)
                     lyrics += NormalizedLyricsInput(
                         lang = "und",
                         format = if (isSynced) "LRC" else "PLAIN",
@@ -548,7 +548,9 @@ class LibraryScannerEngine(
                     )
                 }
             }
-            val primaryIdx = lyrics.indexOfFirst { it.isSynced }.takeIf { it >= 0 } ?: 0
+            val primaryIdx = lyrics.indexOfFirst { it.isSynced && hasWordTimestamps(it.content) }.takeIf { it >= 0 }
+                ?: lyrics.indexOfFirst { it.isSynced }.takeIf { it >= 0 }
+                ?: 0
             val finalLyrics = lyrics.mapIndexed { idx, lyr -> lyr.copy(isPrimary = idx == primaryIdx) }
 
             // Prefer the credit as tagged ("A feat. B"); artists only lists the individual names.
@@ -731,6 +733,16 @@ class LibraryScannerEngine(
             sb.append(Character.forDigit((b.toInt() shr 4) and 0xF, 16))
             sb.append(Character.forDigit(b.toInt() and 0xF, 16))
         }
-        sb.toString()
+        return sb.toString()
     }.getOrNull()
+
+    companion object {
+        private val SIDECAR_SYNCED_LRC_REGEX = Regex("""(?m)^\s*[\[<]\d{1,3}:\d{2}(?:[.:]\d+)?[\]>]""")
+        private val ANGLE_WORD_TS_REGEX = Regex("""<\d{1,3}:\d{2}(?:[.:]\d+)?>""")
+        private val BRACKET_WORD_LINE_REGEX =
+            Regex("""(?m)^\s*\[\d{1,3}:\d{2}(?:[.:]\d+)?][^\r\n\[]+\[\d{1,3}:\d{2}(?:[.:]\d+)?][^\r\n\[]+""")
+
+        internal fun hasWordTimestamps(content: String): Boolean =
+            ANGLE_WORD_TS_REGEX.containsMatchIn(content) || BRACKET_WORD_LINE_REGEX.containsMatchIn(content)
+    }
 }

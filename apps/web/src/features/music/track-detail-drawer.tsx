@@ -507,14 +507,22 @@ export function TrackDetailDrawer({
                       </h3>
                       <span className="text-muted-foreground text-xs">
                         {formatLyricsSource(primaryLyrics.sourceType)} ·{' '}
-                        {parsedPrimaryLyrics.isSynced ? '时间轴' : '纯文本'}
+                        {parsedPrimaryLyrics.isWordSynced
+                          ? '逐字时间轴'
+                          : parsedPrimaryLyrics.isSynced
+                            ? '时间轴'
+                            : '纯文本'}
                         {primaryLyrics.lang ? ` · ${primaryLyrics.lang}` : ''}
                       </span>
                     </div>
                     <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-[20px] bg-background px-4 py-3.5 font-sans text-foreground text-sm leading-relaxed">
                       {parsedPrimaryLyrics.isSynced
                         ? parsedPrimaryLyrics.lines
-                            .map((line) => line.text)
+                            .map((line) =>
+                              line.translation
+                                ? `${line.text}\n${line.translation}`
+                                : line.text,
+                            )
                             .join('\n')
                         : parsedPrimaryLyrics.plainText}
                     </pre>

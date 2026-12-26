@@ -878,29 +878,21 @@ class SubsonicService(
 
         var offsetMs = 0L
         val timedEntries = mutableListOf<Pair<Long, String>>()
-        for (line in rawLines) {
-            val offsetMatch = LRC_OFFSET_REGEX.matchEntire(line.trim())
+        for (rawLine in rawLines) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) continue
+            val offsetMatch = LRC_OFFSET_REGEX.matchEntire(trimmed)
             if (offsetMatch != null) {
                 offsetMs = offsetMatch.groupValues[1].toLongOrNull() ?: 0L
                 continue
             }
-            if (LRC_META_REGEX.matches(line.trim())) continue
+            if (LRC_META_REGEX.matches(trimmed)) continue
 
-            val matches = LRC_TIMESTAMP_REGEX.findAll(line).toList()
-            if (matches.isEmpty()) continue
-            val textStart = matches.last().range.last + 1
-            val lyricText = line.substring(textStart).trim()
-            for (match in matches) {
-                val minutes = match.groupValues[1].toLongOrNull() ?: continue
-                val seconds = match.groupValues[2].toLongOrNull() ?: continue
-                val fracRaw = match.groupValues[3]
-                val millis = when (fracRaw.length) {
-                    0 -> 0L
-                    1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
-                    2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
-                    else -> fracRaw.take(3).toLongOrNull() ?: 0L
-                }
-                val rawMs = minutes * 60_000L + seconds * 1_000L + millis
+            val (leadingTimes, body) = extractLeadingLrcTimestamps(trimmed)
+            if (leadingTimes.isEmpty()) continue
+            val lyricText = LRC_ANY_TIMESTAMP_REGEX.replace(body, "").trim()
+            if (lyricText.isEmpty()) continue
+            for (rawMs in leadingTimes) {
                 // Standard LRC: positive [offset:ms] shifts lyrics earlier.
                 val adjustedMs = (rawMs - offsetMs).coerceAtLeast(0L)
                 timedEntries.add(adjustedMs to lyricText)
@@ -928,6 +920,41 @@ class SubsonicService(
         )
     }
 
+    private fun extractLeadingLrcTimestamps(trimmedLine: String): Pair<List<Long>, String> {
+        val timestamps = mutableListOf<Long>()
+        var cursor = 0
+        while (cursor < trimmedLine.length) {
+            val match = LRC_BRACKET_TIMESTAMP_REGEX.matchAt(trimmedLine, cursor) ?: break
+            val ms = parseLrcTimestampMs(match) ?: break
+            timestamps.add(ms)
+            cursor = match.range.last + 1
+        }
+        if (timestamps.isNotEmpty()) {
+            return timestamps to trimmedLine.substring(cursor)
+        }
+        val firstAngle = LRC_ANGLE_TIMESTAMP_REGEX.matchAt(trimmedLine, 0)
+        val firstAngleMs = firstAngle?.let(::parseLrcTimestampMs)
+        return if (firstAngleMs != null) {
+            listOf(firstAngleMs) to trimmedLine
+        } else {
+            emptyList<Long>() to trimmedLine
+        }
+    }
+
+    private fun parseLrcTimestampMs(match: MatchResult): Long? {
+        val minutes = match.groupValues[1].toLongOrNull() ?: return null
+        val seconds = match.groupValues[2].toLongOrNull() ?: return null
+        if (seconds >= 60L) return null
+        val fracRaw = match.groupValues[3]
+        val millis = when (fracRaw.length) {
+            0 -> 0L
+            1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
+            2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
+            else -> fracRaw.take(3).toLongOrNull() ?: 0L
+        }
+        return minutes * 60_000L + seconds * 1_000L + millis
+    }
+
     private fun msToSeconds(ms: Long): Int =
         (ms / 1000L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
@@ -940,8 +967,10 @@ class SubsonicService(
         private const val ROLE_ALBUM_ARTIST = "ALBUM_ARTIST"
         private const val MIN_COVER_SIZE = 16
         private const val MAX_COVER_SIZE = 2048
-        private val LRC_TIMESTAMP_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
+        private val LRC_BRACKET_TIMESTAMP_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d+))?]""")
+        private val LRC_ANGLE_TIMESTAMP_REGEX = Regex("""<(\d{1,3}):(\d{2})(?:[.:](\d+))?>""")
+        private val LRC_ANY_TIMESTAMP_REGEX = Regex("""(?:\[\d{1,3}:\d{2}(?:[.:]\d+)?]|<\d{1,3}:\d{2}(?:[.:]\d+)?>)""")
         private val LRC_OFFSET_REGEX = Regex("""^\[offset:\s*([+-]?\d+)\s*]$""", RegexOption.IGNORE_CASE)
-        private val LRC_META_REGEX = Regex("""^\[(?:ar|ti|al|au|by|re|ve|length|id|la):.*]$""", RegexOption.IGNORE_CASE)
+        private val LRC_META_REGEX = Regex("""^\[(?:ar|ti|al|au|lr|by|re|tool|ve|length|id|la):.*]$""", RegexOption.IGNORE_CASE)
     }
 }

@@ -12,6 +12,7 @@ import com.youmy.library.CreateLibraryRequest
 import com.youmy.library.GenreListResponse
 import com.youmy.library.LibraryListResponse
 import com.youmy.library.LibraryStatsResponse
+import com.youmy.library.LyricsListResponse
 import com.youmy.library.ScanJobDetailResponse
 import com.youmy.library.ScanJobResponse
 import com.youmy.library.ScanStatus
@@ -54,6 +55,7 @@ import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -713,6 +715,37 @@ class LibraryRoutesTest {
             assertEquals(ScanStatus.COMPLETED, finalJob.status)
             assertEquals(1, finalJob.addedCount)
         }
+    }
+
+    @Test
+    fun `sidecar eLRC preserves word timestamps intact and detects word-synced variants`() = withLibrary {
+        val elrc = """
+            [00:08.353] <00:08.353>Good <00:08.641>day <00:10.178>good <00:10.399>vibe<00:10.965>
+            [00:08.353]美好的日子 愉悦的氛围
+        """.trimIndent()
+        Files.writeString(music.resolve("one.lrc"), elrc)
+        scan()
+
+        val track = get<TrackPageResponse>("tracks").items.single()
+        val lyrics = get<LyricsListResponse>("tracks/${track.id}/lyrics").lyrics
+        assertEquals(1, lyrics.size)
+        val entry = lyrics.single()
+        assertTrue(entry.isSynced)
+        assertTrue(entry.isPrimary)
+        assertEquals("LRC", entry.format)
+        assertEquals(elrc, entry.content)
+
+        assertTrue(com.youmy.library.scanner.LibraryScannerEngine.hasWordTimestamps(elrc))
+        assertTrue(
+            com.youmy.library.scanner.LibraryScannerEngine.hasWordTimestamps(
+                "[00:12.520]ね[00:12.544]ぇ[00:13.096]",
+            ),
+        )
+        assertFalse(
+            com.youmy.library.scanner.LibraryScannerEngine.hasWordTimestamps(
+                "[00:01.900]あなたの両腕を切り落として[00:13.540]",
+            ),
+        )
     }
 
     private fun buildTestWav(

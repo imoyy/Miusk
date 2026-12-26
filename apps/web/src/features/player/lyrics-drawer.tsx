@@ -158,23 +158,42 @@ function SyncedAmllView({
 
     pushTime(true)
     const onTimeUpdate = () => pushTime(false)
+    const onSeeking = () => pushTime(true)
     const onSeeked = () => pushTime(true)
     const onPlay = () => pushTime(true)
+    const onPlaying = () => pushTime(true)
     const onEmptied = () => pushTime(true)
     const onLoadedMetadata = () => pushTime(true)
     audio.addEventListener('timeupdate', onTimeUpdate)
+    audio.addEventListener('seeking', onSeeking)
     audio.addEventListener('seeked', onSeeked)
     audio.addEventListener('play', onPlay)
+    audio.addEventListener('playing', onPlaying)
     audio.addEventListener('emptied', onEmptied)
     audio.addEventListener('loadedmetadata', onLoadedMetadata)
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate)
+      audio.removeEventListener('seeking', onSeeking)
       audio.removeEventListener('seeked', onSeeked)
       audio.removeEventListener('play', onPlay)
+      audio.removeEventListener('playing', onPlaying)
       audio.removeEventListener('emptied', onEmptied)
       audio.removeEventListener('loadedmetadata', onLoadedMetadata)
     }
   }, [PlayerComponent, getAudioElement, lines, isHidden, trackId])
+
+  // Re-snap AMLL word progress after pause/resume transitions so paused masks
+  // settle on the exact audio millisecond and resumed masks stay drift-free.
+  useEffect(() => {
+    if (!PlayerComponent || isHidden) return
+    const audio = getAudioElement()
+    const instance = playerRef.current?.lyricPlayer
+    if (!audio || !instance) return
+    const ms = isAudioMatchingTrack(audio, trackId)
+      ? Math.max(0, Math.round((audio.currentTime || 0) * 1000))
+      : 0
+    instance.setCurrentTime(ms, true)
+  }, [PlayerComponent, isPlaying, isHidden, getAudioElement, trackId])
 
   // Push smooth playback timestamps via rAF only while playing and visible.
   useEffect(() => {
@@ -219,7 +238,14 @@ function SyncedAmllView({
           同步歌词组件加载失败，已切换为纯文本显示。
         </p>
         <div className="whitespace-pre-wrap break-words text-foreground text-sm leading-relaxed">
-          {lines.map((line) => line.words[0]?.word ?? '').join('\n')}
+          {lines
+            .map((line) => {
+              const main = line.words.map((word) => word.word).join('')
+              return line.translatedLyric
+                ? `${main}\n${line.translatedLyric}`
+                : main
+            })
+            .join('\n')}
         </div>
       </div>
     )
@@ -316,7 +342,11 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
   const variantMeta = activeVariant
     ? [
         formatLyricsSource(activeVariant.sourceType),
-        parsed?.isSynced ? '时间轴' : '纯文本',
+        parsed?.isWordSynced
+          ? '逐字时间轴'
+          : parsed?.isSynced
+            ? '时间轴'
+            : '纯文本',
         activeVariant.lang || null,
       ]
         .filter(Boolean)

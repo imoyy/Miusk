@@ -13,6 +13,7 @@ import com.youmy.library.LibraryListResponse
 import com.youmy.library.ScanJobDetailResponse
 import com.youmy.library.ScanJobResponse
 import com.youmy.library.ScanStatus
+import com.youmy.library.TrackPageResponse
 import com.youmy.library.TriggerScanRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -184,6 +185,60 @@ class OpenSubsonicFullClientTest {
                 val lyricsXml = client.get("/rest/getLyricsBySongId.view?apiKey=$adminKey&id=$blueTrackId").bodyAsText()
                 assertTrue(lyricsXml.contains("synced=\"true\""))
                 assertTrue(lyricsXml.contains("<line start=\"500\">First and chorus</line>"))
+            }
+        }
+
+    @Test
+    fun `getLyricsBySongId strips inline eLRC word timestamps and handles trailing end timestamps`() =
+        withTempDataDir { tempDir ->
+            val musicDir = Files.createDirectories(tempDir.resolve("music"))
+            val cacheDir = Files.createDirectories(tempDir.resolve("cache"))
+            Files.write(
+                musicDir.resolve("elrc-song.wav"),
+                buildTestWav("ELRC Song", "Artist", "Album", "2024", "Pop"),
+            )
+            Files.writeString(
+                musicDir.resolve("elrc-song.lrc"),
+                """
+                [tool:LDDC v0.9.2]
+                [00:01.900]あなたの両腕を切り落として[00:13.540]
+                [00:08.353] <00:08.353>Good <00:08.641>day <00:10.178>good <00:10.399>vibe<00:10.965>
+                [00:08.353]美好的日子 愉悦的氛围
+                [00:12.520]ね[00:12.544]ぇ[00:13.096] [00:13.096]こ[00:13.307]の[00:13.521]
+                """.trimIndent(),
+            )
+
+            testMiuskApplication(
+                dataDir = tempDir.resolve("data"),
+                overrides = mapOf(
+                    "miusk.paths.musicDir" to musicDir.toAbsolutePath().toString(),
+                    "miusk.paths.cacheDir" to cacheDir.toAbsolutePath().toString(),
+                ),
+            ) {
+                val client = jsonClient()
+                val (adminAuth, adminKey) = registerWithApiKey(client, "admin", "subsonic-elrc")
+                scanDefaultLibrary(client, adminAuth.accessToken)
+
+                val trackId = client.get("/api/v1/tracks") {
+                    bearerAuth(adminAuth.accessToken)
+                }.body<TrackPageResponse>().items.single().id
+
+                val lyricsList = parseSubsonicJson(
+                    client.get("/rest/getLyricsBySongId?apiKey=$adminKey&f=json&id=$trackId").bodyAsText(),
+                )["lyricsList"]!!.jsonObject["structuredLyrics"]!!.jsonArray
+                assertEquals(1, lyricsList.size)
+                val structured = lyricsList.single().jsonObject
+                assertTrue(structured["synced"]!!.jsonPrimitive.boolean)
+                val lines = structured["line"]!!.jsonArray
+                assertEquals(4, lines.size)
+                assertEquals(1900L, lines[0].jsonObject["start"]!!.jsonPrimitive.long)
+                assertEquals("あなたの両腕を切り落として", lines[0].jsonObject["value"]!!.jsonPrimitive.content)
+                assertEquals(8353L, lines[1].jsonObject["start"]!!.jsonPrimitive.long)
+                assertEquals("Good day good vibe", lines[1].jsonObject["value"]!!.jsonPrimitive.content)
+                assertEquals(8353L, lines[2].jsonObject["start"]!!.jsonPrimitive.long)
+                assertEquals("美好的日子 愉悦的氛围", lines[2].jsonObject["value"]!!.jsonPrimitive.content)
+                assertEquals(12520L, lines[3].jsonObject["start"]!!.jsonPrimitive.long)
+                assertEquals("ねぇ この", lines[3].jsonObject["value"]!!.jsonPrimitive.content)
             }
         }
 

@@ -278,3 +278,16 @@ body {
 .miusk-amll-lyrics .amll-lyric-player * {
   mix-blend-mode: normal;
 }
+
+.miusk-amll-lyrics .amll-lyric-player [data-amll-role="translation"],
+.miusk-amll-lyrics .amll-lyric-player [data-amll-role="romanization"] {
+  margin-top: 0.25rem;
+  font-size: 0.65em;
+  line-height: 1.45;
+  opacity: 0.48;
+}
+
+.miusk-amll-lyrics .amll-lyric-player [data-amll-role="line"][class*="gradientMask"] > [data-amll-role="translation"],
+.miusk-amll-lyrics .amll-lyric-player [data-amll-role="line"][class*="gradientMask"] > [data-amll-role="romanization"] {
+  opacity: 0.78;
+}

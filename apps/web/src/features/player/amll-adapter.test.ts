@@ -119,4 +119,123 @@ describe('toAmllLyricLines', () => {
     expect(withoutDuration[0]).toMatchObject({ startTime: 9000, endTime: 14000 })
     expect(withoutDuration[1]).toMatchObject({ startTime: 9000, endTime: 14000 })
   })
+
+  test('maps word-synced eLRC lines to multi-word AMLL lines with translations and romanizations', () => {
+    const result = toAmllLyricLines(
+      [
+        {
+          timeMs: 8353,
+          endTimeMs: 10965,
+          text: 'Good day good vibe',
+          translation: '美好的日子 愉悦的氛围',
+          romanization: 'good day',
+          words: [
+            { startTimeMs: 8353, endTimeMs: 8641, text: 'Good ' },
+            { startTimeMs: 8641, endTimeMs: 10178, text: 'day ' },
+            { startTimeMs: 10178, endTimeMs: 10399, text: 'good ' },
+            { startTimeMs: 10399, endTimeMs: 10965, text: 'vibe' },
+          ],
+        },
+      ],
+      180000,
+    )
+
+    expect(result).toHaveLength(1)
+    expect(result[0]).toEqual({
+      startTime: 8353,
+      endTime: 10965,
+      translatedLyric: '美好的日子 愉悦的氛围',
+      romanLyric: 'good day',
+      isBG: false,
+      isDuet: false,
+      words: [
+        { startTime: 8353, endTime: 8641, word: 'Good ' },
+        { startTime: 8641, endTime: 10178, word: 'day ' },
+        { startTime: 10178, endTime: 10399, word: 'good ' },
+        { startTime: 10399, endTime: 10965, word: 'vibe' },
+      ],
+    })
+  })
+
+  test('sanitizes non-monotonic and zero-duration trailing word timestamps for AMLL validation', () => {
+    // Mirrors real-world SPECIALZ glitch: `<00:00.511>希<00:00.510>`
+    const result = toAmllLyricLines(
+      [
+        {
+          timeMs: 508,
+          endTimeMs: 510,
+          text: '词：常田大希',
+          words: [
+            { startTimeMs: 508, endTimeMs: 508, text: '词' },
+            { startTimeMs: 508, endTimeMs: 509, text: '：' },
+            { startTimeMs: 509, endTimeMs: 509, text: '常' },
+            { startTimeMs: 509, endTimeMs: 510, text: '田' },
+            { startTimeMs: 510, endTimeMs: 511, text: '大' },
+            { startTimeMs: 511, endTimeMs: 510, text: '希' },
+          ],
+        },
+      ],
+      200000,
+    )
+
+    expect(result).toHaveLength(1)
+    const line = result[0]
+    expect(line.startTime).toBe(508)
+    expect(line.endTime).toBe(512)
+    expect(line.words[line.words.length - 1]).toEqual({
+      startTime: 511,
+      endTime: 512,
+      word: '希',
+    })
+    for (let i = 0; i < line.words.length; i++) {
+      expect(line.words[i].startTime).toBeLessThanOrEqual(line.words[i].endTime)
+      if (i > 0) {
+        expect(line.words[i - 1].endTime).toBeLessThanOrEqual(
+          line.words[i].startTime,
+        )
+      }
+    }
+  })
+
+  test('respects explicit line-level endTimeMs and aligns eLRC startTime with first word', () => {
+    const result = toAmllLyricLines(
+      [
+        {
+          timeMs: 729,
+          endTimeMs: 5105,
+          text: 'Character - ACAね',
+          words: [
+            { startTimeMs: 4745, endTimeMs: 4899, text: 'Character - ' },
+            { startTimeMs: 4899, endTimeMs: 5105, text: 'ACAね' },
+          ],
+        },
+        {
+          timeMs: 1900,
+          endTimeMs: 3200,
+          text: 'Earlier singing line',
+        },
+        {
+          timeMs: 6000,
+          text: 'Unclosed word line',
+          words: [
+            { startTimeMs: 6000, endTimeMs: 6500, text: 'Unclosed ' },
+            { startTimeMs: 6500, text: 'word' },
+          ],
+        },
+      ],
+      10000,
+    )
+
+    // Sorted by effective startTime: 1900 -> 4745 -> 6000
+    expect(result.map((l) => [l.startTime, l.endTime])).toEqual([
+      [1900, 3200],
+      [4745, 5105],
+      [6000, 10000],
+    ])
+    expect(result[2].words[1]).toEqual({
+      startTime: 6500,
+      endTime: 10000,
+      word: 'word',
+    })
+  })
 })
