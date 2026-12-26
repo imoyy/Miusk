@@ -29,11 +29,7 @@ import {
   SegmentedListItem,
 } from '@/components/ui/segmented-list'
 import { Slider } from '@/components/ui/slider'
-import {
-  Tooltip,
-  TooltipPopup,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
+import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { ArtworkImage } from '@/features/music/artwork'
 import { FavoriteButton } from '@/features/music/favorite-button'
 import { TrackDetailDrawer } from '@/features/music/track-detail-drawer'
@@ -110,20 +106,19 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
 
   return (
     <>
-      <div className="pointer-events-none sticky bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-20 mx-auto w-full max-w-5xl px-3 sm:bottom-[max(1rem,env(safe-area-inset-bottom,0px))] sm:px-6">
+      <div className="@container/player pointer-events-none fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-20 mx-auto w-full max-w-5xl px-3 sm:px-6 md:sticky md:bottom-4">
         <div
           aria-label="全局试听播放器"
-          className="pointer-events-auto flex flex-col gap-2 rounded-[24px] border border-border/70 bg-popover/95 px-3.5 py-2.5 text-popover-foreground shadow-xl/14 backdrop-blur-md dark:shadow-xl/50"
+          className="pointer-events-auto grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-[24px] bg-popover px-4 pt-3.5 pb-1.5 text-popover-foreground shadow-lg/12 ring-1 ring-border/60 @min-[52rem]/player:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[52rem]/player:px-5 @min-[52rem]/player:pb-2.5 dark:shadow-xl/40"
           role="region"
         >
-          {/* 顶部进度条（桌面与移动统一，点击即可拖动定位） */}
-          <div className="flex items-center gap-2.5 px-0.5">
-            <span className="w-9 shrink-0 text-end text-[11px] text-muted-foreground tabular-nums">
+          <div className="col-span-full row-start-2 flex h-8 items-center gap-2.5 text-[11px] text-muted-foreground tabular-nums">
+            <span className="shrink-0">
               {formatTrackDuration(clampedTime * 1000)}
             </span>
             <Slider
               aria-label="播放进度"
-              className="[&_[data-slot=slider-control]]:min-w-0"
+              className="min-w-0 [&_[data-slot=slider-control]]:min-w-0! [&_[data-slot=slider-control]]:py-3 [&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-thumb]]:border-0 [&_[data-slot=slider-thumb]]:bg-primary"
               max={safeMax}
               min={0}
               onValueChange={(value) => {
@@ -133,263 +128,220 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
               step={0.5}
               value={clampedTime}
             />
-            <span className="w-9 shrink-0 text-[11px] text-muted-foreground tabular-nums">
+            <span className="shrink-0">
               {formatTrackDuration(effectiveDuration * 1000)}
             </span>
           </div>
 
-          {/* 主控行 */}
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-            {/* 左：封面与曲目信息 */}
-            <div className="flex min-w-0 items-center gap-2.5">
-              <button
-                aria-label="查看当前曲目详情"
-                className="shrink-0 cursor-pointer rounded-[12px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => openTrackDetail(currentTrack.id)}
-                type="button"
-              >
-                <ArtworkImage
-                  artworkId={currentTrack.artworkId}
-                  className="size-10 rounded-[10px]"
-                  kind="track"
-                />
-              </button>
-              <div className="flex min-w-0 flex-col">
-                <button
-                  className="truncate text-start font-medium text-foreground text-sm outline-none hover:underline focus-visible:underline"
-                  onClick={() => openTrackDetail(currentTrack.id)}
-                  title={currentTrack.title}
-                  type="button"
-                >
-                  {currentTrack.title}
-                </button>
-                <span
-                  className="truncate text-muted-foreground text-xs"
-                  title={currentTrack.displayArtist}
-                >
-                  {currentTrack.displayArtist}
-                </span>
-              </div>
-              <FavoriteButton
-                className="hidden shrink-0 sm:inline-flex"
-                entityId={currentTrack.id}
-                entityType="TRACK"
-                label={currentTrack.title}
-                meta={{ track: currentTrack }}
-                size="icon-xs"
+          <div className="row-start-1 flex min-w-0 items-center gap-3">
+            <button
+              aria-label="查看当前曲目详情"
+              className="shrink-0 cursor-pointer rounded-[12px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => openTrackDetail(currentTrack.id)}
+              type="button"
+            >
+              <ArtworkImage
+                artworkId={currentTrack.artworkId}
+                className="size-12 rounded-xl"
+                thumbnail
+                kind="track"
               />
-            </div>
-
-            {/* 中：播控按钮 */}
-            <div className="flex items-center justify-center gap-1">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label="上一首"
-                      onClick={prev}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    />
-                  }
-                >
-                  <SkipPreviousIcon aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipPopup>上一首</TooltipPopup>
-              </Tooltip>
-
-              <Button
-                aria-label={isPlaying ? '暂停' : '播放'}
-                loading={isLoading}
-                onClick={togglePlay}
-                size="icon"
+            </button>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <button
+                className="truncate text-start font-semibold text-foreground text-[15px] outline-none hover:underline focus-visible:underline"
+                onClick={() => openTrackDetail(currentTrack.id)}
+                title={currentTrack.title}
                 type="button"
               >
-                {isPlaying ? (
-                  <PauseIcon aria-hidden="true" className="size-5" />
-                ) : (
-                  <PlayIcon aria-hidden="true" className="size-5" />
-                )}
-              </Button>
-
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label="下一首"
-                      disabled={queue.length === 0}
-                      onClick={next}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    />
-                  }
-                >
-                  <SkipNextIcon aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipPopup>下一首</TooltipPopup>
-              </Tooltip>
+                {currentTrack.title}
+              </button>
+              <span
+                className="truncate text-muted-foreground text-xs"
+                title={currentTrack.displayArtist}
+              >
+                {currentTrack.displayArtist}
+              </span>
             </div>
-
-            {/* 右：播放模式、歌词、队列、音量、关闭 */}
-            <div className="hidden items-center justify-end gap-1 md:flex">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={`播放模式：${playModeLabel}`}
-                      onClick={cyclePlayMode}
-                      size="icon-sm"
-                      type="button"
-                      variant={playMode === 'repeat-all' ? 'ghost' : 'secondary'}
-                    />
-                  }
-                >
-                  <PlayModeIcon aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipPopup>{playModeLabel}</TooltipPopup>
-              </Tooltip>
-
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label="歌词"
-                      onClick={() => setActiveDrawer('lyrics')}
-                      size="icon-sm"
-                      type="button"
-                      variant={lyricsOpen ? 'secondary' : 'ghost'}
-                    />
-                  }
-                >
-                  <LyricsIcon aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipPopup>歌词</TooltipPopup>
-              </Tooltip>
-
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label="播放队列"
-                      onClick={() => setActiveDrawer('queue')}
-                      size="icon-sm"
-                      type="button"
-                      variant={queueOpen ? 'secondary' : 'ghost'}
-                    />
-                  }
-                >
-                  <QueueMusicIcon aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipPopup>播放队列（{queue.length}）</TooltipPopup>
-              </Tooltip>
-
-              <div className="ms-0.5 flex items-center gap-1.5">
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        aria-label={muted || volume === 0 ? '取消静音' : '静音'}
-                        onClick={toggleMute}
-                        size="icon-sm"
-                        type="button"
-                        variant="ghost"
-                      />
-                    }
-                  >
-                    {muted || volume === 0 ? (
-                      <VolumeOffIcon aria-hidden="true" />
-                    ) : (
-                      <VolumeUpIcon aria-hidden="true" />
-                    )}
-                  </TooltipTrigger>
-                  <TooltipPopup>
-                    {muted || volume === 0 ? '取消静音' : '静音'}
-                  </TooltipPopup>
-                </Tooltip>
-                <Slider
-                  aria-label="音量"
-                  className="w-20 [&_[data-slot=slider-control]]:min-w-0"
-                  max={1}
-                  min={0}
-                  onValueChange={(value) => {
-                    const nextVal = Array.isArray(value) ? value[0] : value
-                    if (typeof nextVal === 'number') setVolume(nextVal)
-                  }}
-                  step={0.02}
-                  value={displayVolume}
-                />
-              </div>
-
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label="关闭播放器"
-                      onClick={closePlayer}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    />
-                  }
-                >
-                  <CloseIcon aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipPopup>关闭播放器</TooltipPopup>
-              </Tooltip>
-            </div>
-          </div>
-
-          {/* 窄屏快捷操作行 */}
-          <div className="flex items-center justify-between gap-1 md:hidden">
             <FavoriteButton
-              className="sm:hidden"
+              className="hidden shrink-0 @min-[52rem]/player:inline-flex"
               entityId={currentTrack.id}
               entityType="TRACK"
               label={currentTrack.title}
               meta={{ track: currentTrack }}
               size="icon-xs"
             />
-            <div className="ms-auto flex items-center gap-1">
-              <Button
-                aria-label={`播放模式：${playModeLabel}`}
-                onClick={cyclePlayMode}
-                size="icon-xs"
-                type="button"
-                variant={playMode === 'repeat-all' ? 'ghost' : 'secondary'}
+          </div>
+
+          {/* 中：播控按钮 */}
+          <div className="row-start-1 flex items-center justify-center gap-1 max-[360px]:gap-0">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label="上一首"
+                    onClick={prev}
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                  />
+                }
+              >
+                <SkipPreviousIcon aria-hidden="true" className="size-5" />
+              </TooltipTrigger>
+              <TooltipPopup>上一首</TooltipPopup>
+            </Tooltip>
+
+            <Button
+              aria-label={isPlaying ? '暂停' : '播放'}
+              loading={isLoading}
+              onClick={togglePlay}
+              size="icon-lg"
+              type="button"
+            >
+              {isPlaying ? (
+                <PauseIcon aria-hidden="true" className="size-6" />
+              ) : (
+                <PlayIcon aria-hidden="true" className="size-6" />
+              )}
+            </Button>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label="下一首"
+                    disabled={queue.length === 0}
+                    onClick={next}
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                  />
+                }
+              >
+                <SkipNextIcon aria-hidden="true" className="size-5" />
+              </TooltipTrigger>
+              <TooltipPopup>下一首</TooltipPopup>
+            </Tooltip>
+          </div>
+
+          <div className="col-span-full row-start-3 flex items-center justify-between text-muted-foreground @min-[52rem]/player:col-span-1 @min-[52rem]/player:col-start-3 @min-[52rem]/player:row-start-1 @min-[52rem]/player:justify-end @min-[52rem]/player:gap-1 max-md:[&_svg]:size-5!">
+            <FavoriteButton
+              className="@min-[52rem]/player:hidden"
+              entityId={currentTrack.id}
+              entityType="TRACK"
+              label={currentTrack.title}
+              meta={{ track: currentTrack }}
+              size="icon"
+            />
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label={`播放模式：${playModeLabel}`}
+                    onClick={cyclePlayMode}
+                    size="icon-sm"
+                    type="button"
+                    variant={playMode === 'repeat-all' ? 'ghost' : 'secondary'}
+                  />
+                }
               >
                 <PlayModeIcon aria-hidden="true" />
-              </Button>
-              <Button
-                aria-label="歌词"
-                onClick={() => setActiveDrawer('lyrics')}
-                size="icon-xs"
-                type="button"
-                variant={lyricsOpen ? 'secondary' : 'ghost'}
+              </TooltipTrigger>
+              <TooltipPopup>{playModeLabel}</TooltipPopup>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label="歌词"
+                    onClick={() => setActiveDrawer('lyrics')}
+                    size="icon-sm"
+                    type="button"
+                    variant={lyricsOpen ? 'secondary' : 'ghost'}
+                  />
+                }
               >
                 <LyricsIcon aria-hidden="true" />
-              </Button>
-              <Button
-                aria-label={`播放队列（${queue.length}）`}
-                onClick={() => setActiveDrawer('queue')}
-                size="xs"
-                type="button"
-                variant={queueOpen ? 'secondary' : 'ghost'}
+              </TooltipTrigger>
+              <TooltipPopup>歌词</TooltipPopup>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label={`播放队列（${queue.length}）`}
+                    className="w-auto gap-1 px-2 @min-[52rem]/player:w-8 @min-[52rem]/player:px-0"
+                    onClick={() => setActiveDrawer('queue')}
+                    size="icon-sm"
+                    type="button"
+                    variant={queueOpen ? 'secondary' : 'ghost'}
+                  />
+                }
               >
                 <QueueMusicIcon aria-hidden="true" />
-                <span className="tabular-nums">{queue.length}</span>
-              </Button>
-              <Button
-                aria-label="关闭播放器"
-                onClick={closePlayer}
-                size="icon-xs"
-                type="button"
-                variant="ghost"
+                <span className="tabular-nums text-xs @min-[52rem]/player:hidden">
+                  {queue.length}
+                </span>
+              </TooltipTrigger>
+              <TooltipPopup>播放队列（{queue.length}）</TooltipPopup>
+            </Tooltip>
+
+            <div className="ms-0.5 hidden items-center gap-1.5 md:flex">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      aria-label={muted || volume === 0 ? '取消静音' : '静音'}
+                      onClick={toggleMute}
+                      size="icon-sm"
+                      type="button"
+                      variant="ghost"
+                    />
+                  }
+                >
+                  {muted || volume === 0 ? (
+                    <VolumeOffIcon aria-hidden="true" />
+                  ) : (
+                    <VolumeUpIcon aria-hidden="true" />
+                  )}
+                </TooltipTrigger>
+                <TooltipPopup>
+                  {muted || volume === 0 ? '取消静音' : '静音'}
+                </TooltipPopup>
+              </Tooltip>
+              <Slider
+                aria-label="音量"
+                className="w-20! [&_[data-slot=slider-control]]:min-w-0!"
+                max={1}
+                min={0}
+                onValueChange={(value) => {
+                  const nextVal = Array.isArray(value) ? value[0] : value
+                  if (typeof nextVal === 'number') setVolume(nextVal)
+                }}
+                step={0.02}
+                value={displayVolume}
+              />
+            </div>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label="关闭播放器"
+                    onClick={closePlayer}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  />
+                }
               >
                 <CloseIcon aria-hidden="true" />
-              </Button>
-            </div>
+              </TooltipTrigger>
+              <TooltipPopup>关闭播放器</TooltipPopup>
+            </Tooltip>
           </div>
         </div>
       </div>
@@ -417,7 +369,9 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
                 const isActive = index === currentIndex
                 return (
                   <SegmentedListItem
-                    className={cn(isActive && 'bg-selected text-selected-foreground')}
+                    className={cn(
+                      isActive && 'bg-selected text-selected-foreground',
+                    )}
                     key={`${item.id}-${index}`}
                     title={
                       <button

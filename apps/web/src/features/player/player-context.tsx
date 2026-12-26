@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -211,8 +212,10 @@ export function PlayerProvider({
     [],
   )
 
-  // Hydrate persisted player preferences and playback state safely on client.
-  useEffect(() => {
+  // Keep SSR and hydration markup identical, then restore before the client paints.
+  // A resumed Suspense tree can reconnect layout effects with a live audio element.
+  useLayoutEffect(() => {
+    if (hydratedRef.current) return
     setVolumeState(readStoredVolume())
     setMuted(readStoredMuted())
     setPlayModeState(readStoredPlayMode())
@@ -268,12 +271,9 @@ export function PlayerProvider({
   // Load & optionally play when active track changes.
   useEffect(() => {
     const audio = audioRef.current
-    if (!audio) return
+    if (!audio || !hydrated) return
 
     if (!currentTrack) {
-      // Initial mount runs this effect in the same commit right after hydration
-      // sets pendingRestoreRef; skip cleanup so the queued restore isn't wiped.
-      if (pendingRestoreRef.current) return
       pendingSeekRef.current = null
       isPassiveRestoreLoadRef.current = false
       audio.pause()
@@ -332,7 +332,7 @@ export function PlayerProvider({
         setIsLoading(false)
       })
     }
-  }, [currentTrack?.id])
+  }, [currentTrack?.id, hydrated])
 
   // Persist queue snapshot on mutations (declared after audio track-change effect).
   useEffect(() => {
@@ -807,7 +807,7 @@ export function PlayerProvider({
     setCurrentTime(now)
 
     const track = currentTrack
-    if (track && scrobbledTrackIdRef.current !== track.id) {
+    if (!audio.paused && track && scrobbledTrackIdRef.current !== track.id) {
       const total = Number.isFinite(audio.duration) && audio.duration > 0
         ? audio.duration
         : track.durationMs / 1000
