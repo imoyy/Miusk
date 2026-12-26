@@ -7,6 +7,7 @@ import type {
   ArtistPageResponse,
   GenreListResponse,
   GenreResponse,
+  LyricsListResponse,
   SearchResponse,
   TrackDetailResponse,
   TrackPageResponse,
@@ -173,6 +174,16 @@ export const getTrackDetailFn = createServerFn({ method: 'GET' })
     runAuthed(() =>
       authenticatedKtorFetch<TrackDetailResponse>(
         `/api/v1/tracks/${encodeURIComponent(data.id)}`,
+      ),
+    ),
+  )
+
+export const getTrackLyricsFn = createServerFn({ method: 'GET' })
+  .validator((input: unknown) => idSchema.parse(input))
+  .handler(async ({ data }): Promise<ApiResult<LyricsListResponse>> =>
+    runAuthed(() =>
+      authenticatedKtorFetch<LyricsListResponse>(
+        `/api/v1/tracks/${encodeURIComponent(data.id)}/lyrics`,
       ),
     ),
   )

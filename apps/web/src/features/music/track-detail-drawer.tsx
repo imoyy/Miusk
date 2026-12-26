@@ -28,6 +28,7 @@ import {
   SegmentedListItem,
 } from '@/components/ui/segmented-list'
 import { Skeleton } from '@/components/ui/skeleton'
+import { parseLyrics } from '@/features/player/lrc'
 import { usePlayer } from '@/features/player/player-context'
 import {
   formatBitDepth,
@@ -82,6 +83,9 @@ export function TrackDetailDrawer({
   const isThisTrackCurrent = Boolean(track && currentTrack?.id === track.id)
   const primaryLyrics =
     detail?.lyrics.find((item) => item.isPrimary) ?? detail?.lyrics[0] ?? null
+  const parsedPrimaryLyrics = primaryLyrics
+    ? parseLyrics(primaryLyrics.content, primaryLyrics.isSynced)
+    : null
   const trackRg = track
     ? formatReplayGain(track.rgTrackGain, track.rgTrackPeak)
     : null
@@ -495,7 +499,7 @@ export function TrackDetailDrawer({
                 </section>
 
                 {/* 歌词预览 */}
-                {primaryLyrics && (
+                {primaryLyrics && parsedPrimaryLyrics && (
                   <section className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2 px-1">
                       <h3 className="font-medium text-muted-foreground text-xs">
@@ -503,12 +507,16 @@ export function TrackDetailDrawer({
                       </h3>
                       <span className="text-muted-foreground text-xs">
                         {formatLyricsSource(primaryLyrics.sourceType)} ·{' '}
-                        {primaryLyrics.isSynced ? '时间轴' : '纯文本'}
+                        {parsedPrimaryLyrics.isSynced ? '时间轴' : '纯文本'}
                         {primaryLyrics.lang ? ` · ${primaryLyrics.lang}` : ''}
                       </span>
                     </div>
                     <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-[20px] bg-background px-4 py-3.5 font-sans text-foreground text-sm leading-relaxed">
-                      {primaryLyrics.content}
+                      {parsedPrimaryLyrics.isSynced
+                        ? parsedPrimaryLyrics.lines
+                            .map((line) => line.text)
+                            .join('\n')
+                        : parsedPrimaryLyrics.plainText}
                     </pre>
                   </section>
                 )}

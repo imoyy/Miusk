@@ -12,6 +12,15 @@ import type { ReactNode } from 'react'
 import type { TrackResponse } from '@miusk/shared'
 import { toastManager } from '@/components/ui/toast'
 import { scrobbleTrackFn } from '@/server/collection.functions'
+import {
+  DEFAULT_PLAY_MODE,
+  getNextPlayMode,
+  parseStoredPlayMode,
+  PLAY_MODE_STORAGE_KEY,
+  resolveNextIndex,
+  resolvePrevIndex,
+} from './playback-mode'
+import type { PlayMode } from './playback-mode'
 
 const VOLUME_STORAGE_KEY = 'miusk.player.volume'
 
@@ -25,6 +34,7 @@ interface PlayerContextValue {
   duration: number
   volume: number
   muted: boolean
+  playMode: PlayMode
   playTrack: (
     track: TrackResponse,
     nextQueue?: TrackResponse[],
@@ -39,6 +49,9 @@ interface PlayerContextValue {
   seek: (seconds: number) => void
   setVolume: (volume: number) => void
   toggleMute: () => void
+  setPlayMode: (mode: PlayMode) => void
+  cyclePlayMode: () => void
+  getAudioElement: () => HTMLAudioElement | null
   jumpToIndex: (index: number) => void
   removeFromQueue: (index: number) => void
   clearQueue: () => void
@@ -59,6 +72,14 @@ function readStoredVolume(): number {
   }
 }
 
+function readStoredPlayMode(): PlayMode {
+  try {
+    return parseStoredPlayMode(window.localStorage.getItem(PLAY_MODE_STORAGE_KEY))
+  } catch {
+    return DEFAULT_PLAY_MODE
+  }
+}
+
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const doScrobble = useServerFn(scrobbleTrackFn)
@@ -74,6 +95,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0)
   const [volume, setVolumeState] = useState(0.85)
   const [muted, setMuted] = useState(false)
+  const [playMode, setPlayModeState] = useState<PlayMode>(DEFAULT_PLAY_MODE)
   const [hydrated, setHydrated] = useState(false)
 
   const currentTrack =
@@ -83,11 +105,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   currentTrackIdRef.current = currentTrack?.id ?? null
 
-  // Hydrate persisted volume safely on client.
+  // Hydrate persisted volume and play mode safely on client.
   useEffect(() => {
     setVolumeState(readStoredVolume())
+    setPlayModeState(readStoredPlayMode())
     setHydrated(true)
   }, [])
+
+  // Persist play mode changes on client.
+  useEffect(() => {
+    if (!hydrated) return
+    try {
+      window.localStorage.setItem(PLAY_MODE_STORAGE_KEY, playMode)
+    } catch {
+      // Ignore storage errors (private mode / quota).
+    }
+  }, [playMode, hydrated])
 
   // Sync volume & muted state to audio element.
   useEffect(() => {
@@ -236,20 +269,45 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [currentTrack])
 
-  const next = useCallback(() => {
-    if (queue.length === 0) return
-    if (currentIndex + 1 < queue.length) {
-      shouldAutoplayRef.current = true
-      setCurrentIndex(currentIndex + 1)
-    } else {
-      const audio = audioRef.current
-      if (audio) {
-        audio.pause()
-        audio.currentTime = 0
-      }
+  const replayCurrentTrack = useCallback(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    scrobbledTrackIdRef.current = null
+    audio.currentTime = 0
+    setCurrentTime(0)
+    void audio.play().catch((err: unknown) => {
+      if (err instanceof DOMException && err.name === 'AbortError') return
       setIsPlaying(false)
-    }
-  }, [queue.length, currentIndex])
+      setIsLoading(false)
+    })
+  }, [])
+
+  const advanceTrack = useCallback(
+    (reason: 'ended' | 'manual') => {
+      const transition = resolveNextIndex({
+        queueLength: queue.length,
+        currentIndex,
+        mode: playMode,
+        reason,
+      })
+      if (!transition) return
+      if (transition.replayCurrent) {
+        replayCurrentTrack()
+        return
+      }
+      shouldAutoplayRef.current = true
+      setCurrentIndex(transition.index)
+    },
+    [queue.length, currentIndex, playMode, replayCurrentTrack],
+  )
+
+  const next = useCallback(() => {
+    advanceTrack('manual')
+  }, [advanceTrack])
+
+  const handleTrackEnded = useCallback(() => {
+    advanceTrack('ended')
+  }, [advanceTrack])
 
   const prev = useCallback(() => {
     const audio = audioRef.current
@@ -258,14 +316,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setCurrentTime(0)
       return
     }
-    if (currentIndex > 0) {
-      shouldAutoplayRef.current = true
-      setCurrentIndex(currentIndex - 1)
-    } else if (audio) {
-      audio.currentTime = 0
-      setCurrentTime(0)
+    const transition = resolvePrevIndex({
+      queueLength: queue.length,
+      currentIndex,
+      mode: playMode,
+    })
+    if (!transition) return
+    if (transition.replayCurrent) {
+      if (audio) {
+        audio.currentTime = 0
+        setCurrentTime(0)
+      }
+      return
     }
-  }, [currentIndex])
+    shouldAutoplayRef.current = true
+    setCurrentIndex(transition.index)
+  }, [queue.length, currentIndex, playMode])
 
   const seek = useCallback((seconds: number) => {
     const audio = audioRef.current
@@ -287,6 +353,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const toggleMute = useCallback(() => {
     setMuted((prev) => !prev)
   }, [])
+
+  const setPlayMode = useCallback((mode: PlayMode) => {
+    setPlayModeState(mode)
+  }, [])
+
+  const cyclePlayMode = useCallback(() => {
+    setPlayModeState((prev) => getNextPlayMode(prev))
+  }, [])
+
+  const getAudioElement = useCallback(() => audioRef.current, [])
 
   const jumpToIndex = useCallback(
     (index: number) => {
@@ -492,6 +568,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       duration,
       volume,
       muted,
+      playMode,
       playTrack,
       playQueue,
       enqueueNext,
@@ -502,6 +579,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       seek,
       setVolume,
       toggleMute,
+      setPlayMode,
+      cyclePlayMode,
+      getAudioElement,
       jumpToIndex,
       removeFromQueue,
       clearQueue,
@@ -517,6 +597,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       duration,
       volume,
       muted,
+      playMode,
       playTrack,
       playQueue,
       enqueueNext,
@@ -527,6 +608,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       seek,
       setVolume,
       toggleMute,
+      setPlayMode,
+      cyclePlayMode,
+      getAudioElement,
       jumpToIndex,
       removeFromQueue,
       clearQueue,
@@ -548,7 +632,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             syncPositionState()
           }
         }}
-        onEnded={next}
+        onEnded={handleTrackEnded}
         onError={handleAudioError}
         onLoadedMetadata={(event) => {
           const nextDuration = event.currentTarget.duration

@@ -2,9 +2,13 @@ import { useState } from 'react'
 import type { UserProfileResponse } from '@miusk/shared'
 import CloseIcon from '~icons/material-symbols/close-rounded'
 import DeleteOutlineIcon from '~icons/material-symbols/delete-outline-rounded'
+import LyricsIcon from '~icons/material-symbols/lyrics-outline-rounded'
 import PauseIcon from '~icons/material-symbols/pause-rounded'
 import PlayIcon from '~icons/material-symbols/play-arrow-rounded'
 import QueueMusicIcon from '~icons/material-symbols/queue-music-rounded'
+import RepeatIcon from '~icons/material-symbols/repeat-rounded'
+import RepeatOneIcon from '~icons/material-symbols/repeat-one-rounded'
+import ShuffleIcon from '~icons/material-symbols/shuffle-rounded'
 import SkipNextIcon from '~icons/material-symbols/skip-next-rounded'
 import SkipPreviousIcon from '~icons/material-symbols/skip-previous-rounded'
 import VolumeOffIcon from '~icons/material-symbols/volume-off-rounded'
@@ -35,6 +39,8 @@ import { FavoriteButton } from '@/features/music/favorite-button'
 import { TrackDetailDrawer } from '@/features/music/track-detail-drawer'
 import { formatTrackDuration } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { LyricsDrawer } from './lyrics-drawer'
+import { getPlayModeLabel } from './playback-mode'
 import { usePlayer } from './player-context'
 
 interface GlobalPlayerBarProps {
@@ -52,12 +58,14 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
     duration,
     volume,
     muted,
+    playMode,
     togglePlay,
     next,
     prev,
     seek,
     setVolume,
     toggleMute,
+    cyclePlayMode,
     jumpToIndex,
     removeFromQueue,
     clearQueue,
@@ -65,6 +73,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
   } = usePlayer()
 
   const [queueOpen, setQueueOpen] = useState(false)
+  const [lyricsOpen, setLyricsOpen] = useState(false)
   const [detailTrackId, setDetailTrackId] = useState<string | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
 
@@ -75,6 +84,13 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
   const safeMax = effectiveDuration > 0 ? effectiveDuration : 1
   const clampedTime = Math.min(currentTime, safeMax)
   const displayVolume = muted ? 0 : volume
+  const playModeLabel = getPlayModeLabel(playMode)
+  const PlayModeIcon =
+    playMode === 'repeat-one'
+      ? RepeatOneIcon
+      : playMode === 'shuffle'
+        ? ShuffleIcon
+        : RepeatIcon
 
   const openTrackDetail = (id: string) => {
     setDetailTrackId(id)
@@ -191,7 +207,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
                   render={
                     <Button
                       aria-label="下一首"
-                      disabled={currentIndex + 1 >= queue.length}
+                      disabled={queue.length === 0}
                       onClick={next}
                       size="icon-sm"
                       type="button"
@@ -205,8 +221,42 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
               </Tooltip>
             </div>
 
-            {/* 右：队列、音量、关闭 */}
-            <div className="hidden items-center justify-end gap-1.5 md:flex">
+            {/* 右：播放模式、歌词、队列、音量、关闭 */}
+            <div className="hidden items-center justify-end gap-1 md:flex">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      aria-label={`播放模式：${playModeLabel}`}
+                      onClick={cyclePlayMode}
+                      size="icon-sm"
+                      type="button"
+                      variant={playMode === 'repeat-all' ? 'ghost' : 'secondary'}
+                    />
+                  }
+                >
+                  <PlayModeIcon aria-hidden="true" />
+                </TooltipTrigger>
+                <TooltipPopup>{playModeLabel}</TooltipPopup>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      aria-label="歌词"
+                      onClick={() => setLyricsOpen(true)}
+                      size="icon-sm"
+                      type="button"
+                      variant={lyricsOpen ? 'secondary' : 'ghost'}
+                    />
+                  }
+                >
+                  <LyricsIcon aria-hidden="true" />
+                </TooltipTrigger>
+                <TooltipPopup>歌词</TooltipPopup>
+              </Tooltip>
+
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -224,7 +274,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
                 <TooltipPopup>播放队列（{queue.length}）</TooltipPopup>
               </Tooltip>
 
-              <div className="flex items-center gap-1.5">
+              <div className="ms-0.5 flex items-center gap-1.5">
                 <Tooltip>
                   <TooltipTrigger
                     render={
@@ -280,34 +330,55 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
             </div>
           </div>
 
-          {/* 窄屏快捷队列与关闭行 */}
-          <div className="flex items-center justify-end gap-1 md:hidden">
+          {/* 窄屏快捷操作行 */}
+          <div className="flex items-center justify-between gap-1 md:hidden">
             <FavoriteButton
-              className="me-auto sm:hidden"
+              className="sm:hidden"
               entityId={currentTrack.id}
               entityType="TRACK"
               label={currentTrack.title}
               meta={{ track: currentTrack }}
               size="icon-xs"
             />
-            <Button
-              onClick={() => setQueueOpen(true)}
-              size="xs"
-              type="button"
-              variant="ghost"
-            >
-              <QueueMusicIcon aria-hidden="true" />
-              队列 {queue.length}
-            </Button>
-            <Button
-              aria-label="关闭播放器"
-              onClick={closePlayer}
-              size="icon-xs"
-              type="button"
-              variant="ghost"
-            >
-              <CloseIcon aria-hidden="true" />
-            </Button>
+            <div className="ms-auto flex items-center gap-1">
+              <Button
+                aria-label={`播放模式：${playModeLabel}`}
+                onClick={cyclePlayMode}
+                size="icon-xs"
+                type="button"
+                variant={playMode === 'repeat-all' ? 'ghost' : 'secondary'}
+              >
+                <PlayModeIcon aria-hidden="true" />
+              </Button>
+              <Button
+                aria-label="歌词"
+                onClick={() => setLyricsOpen(true)}
+                size="icon-xs"
+                type="button"
+                variant={lyricsOpen ? 'secondary' : 'ghost'}
+              >
+                <LyricsIcon aria-hidden="true" />
+              </Button>
+              <Button
+                aria-label={`播放队列（${queue.length}）`}
+                onClick={() => setQueueOpen(true)}
+                size="xs"
+                type="button"
+                variant={queueOpen ? 'secondary' : 'ghost'}
+              >
+                <QueueMusicIcon aria-hidden="true" />
+                <span className="tabular-nums">{queue.length}</span>
+              </Button>
+              <Button
+                aria-label="关闭播放器"
+                onClick={closePlayer}
+                size="icon-xs"
+                type="button"
+                variant="ghost"
+              >
+                <CloseIcon aria-hidden="true" />
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -410,6 +481,8 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
           </DrawerFooter>
         </DrawerPopup>
       </Drawer>
+
+      <LyricsDrawer onOpenChange={setLyricsOpen} open={lyricsOpen} />
 
       <TrackDetailDrawer
         onOpenChange={setDetailOpen}
