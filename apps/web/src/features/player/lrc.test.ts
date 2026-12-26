@@ -77,6 +77,30 @@ describe('parseLyrics', () => {
     expect(result.isSynced).toBe(true)
     expect(result.lines).toEqual([{ timeMs: 10000, text: 'Valid line' }])
   })
+
+  test('filters whitelisted LRC metadata tags case-insensitively while preserving section headers', () => {
+    const raw = [
+      '[TI:Song Title]',
+      '[au:Composer]',
+      '[lr:Lyricist]',
+      '[length:03:20]',
+      '[re:Editor]',
+      '[tool:ToolName]',
+      '[ve:1.0]',
+      '[id:abc123]',
+      '[la:zh]',
+      '[Intro: Spoken]',
+      'Opening line',
+      '[Chorus: Artist]',
+      'Sing along',
+    ].join('\n')
+
+    const result = parseLyrics(raw, false)
+    expect(result.isSynced).toBe(false)
+    expect(result.plainText).toBe(
+      '[Intro: Spoken]\nOpening line\n[Chorus: Artist]\nSing along',
+    )
+  })
 })
 
 describe('findActiveLyricIndex', () => {

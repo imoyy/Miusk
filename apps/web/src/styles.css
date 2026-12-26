@@ -265,12 +265,13 @@ body {
 }
 
 /* Scoped theme overrides for @applemusic-like-lyrics/react inside the lyrics drawer. */
-.miusk-amll-lyrics .amll-lyric-player {
+.miusk-amll-lyrics .amll-lyric-player,
+.miusk-amll-lyrics .amll-lyric-player.dom {
   --amll-lp-color: var(--foreground);
   --amll-lp-hover-bg-color: color-mix(in oklch, var(--foreground) 8%, transparent);
   --amll-lp-font-size: 1.35rem;
   --amll-lp-line-width-aspect: 1;
-  --amll-lp-line-padding-x: 0.75rem;
+  --lyric-line-padding-x: 0.75rem;
   mix-blend-mode: normal;
 }
 

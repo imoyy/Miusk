@@ -12,8 +12,9 @@ export interface ParsedLyrics {
 
 // Matches [mm:ss], [mm:ss.x], [mm:ss.xx], [mm:ss.xxx], or [m:ss.xx].
 const TIMESTAMP_TAG_RE = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g
-// Matches LRC metadata tags such as [ti:...], [ar:...], [al:...], [by:...], [offset:...].
-const METADATA_TAG_RE = /^\s*\[([a-zA-Z][a-zA-Z0-9_-]*):([^\]]*)\]\s*$/
+// Matches standard LRC metadata tags such as [ti:...], [ar:...], [al:...], [by:...], [offset:...].
+const METADATA_TAG_RE =
+  /^\s*\[(ti|ar|al|au|lr|by|length|offset|re|tool|ve|id|la):([^\]]*)\]\s*$/i
 const OFFSET_TAG_RE = /^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$/i
 
 function parseFractionToMs(fraction: string | undefined): number {

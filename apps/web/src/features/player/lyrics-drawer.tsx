@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { formatLibraryError } from '@miusk/shared'
-import type { LyricLine } from '@applemusic-like-lyrics/core'
+import type { LyricLine, LyricLineMouseEvent } from '@applemusic-like-lyrics/core'
 import type {
   LyricPlayerProps,
   LyricPlayerRef,
@@ -75,7 +75,19 @@ function useDocumentHidden(): boolean {
   return hidden
 }
 
+function isAudioMatchingTrack(
+  audio: HTMLAudioElement | null,
+  trackId: string,
+): boolean {
+  if (!audio) return false
+  return (
+    audio.getAttribute('src') ===
+    `/api/tracks/${encodeURIComponent(trackId)}/stream`
+  )
+}
+
 interface SyncedAmllViewProps {
+  trackId: string
   lines: LyricLine[]
   isPlaying: boolean
   onSeekSeconds: (seconds: number) => void
@@ -88,6 +100,7 @@ interface SyncedAmllViewProps {
  * `requestAnimationFrame` work runs when closed or when the tab is hidden.
  */
 function SyncedAmllView({
+  trackId,
   lines,
   isPlaying,
   onSeekSeconds,
@@ -124,8 +137,9 @@ function SyncedAmllView({
   const initialTimeMs = useMemo(() => {
     if (!PlayerComponent) return 0
     const audio = getAudioElement()
+    if (!isAudioMatchingTrack(audio, trackId)) return 0
     return Math.max(0, Math.round((audio?.currentTime || 0) * 1000))
-  }, [PlayerComponent, getAudioElement, lines])
+  }, [PlayerComponent, getAudioElement, lines, trackId])
 
   // Sync audio playback position imperatively to AMLL to avoid 60fps React re-renders.
   useEffect(() => {
@@ -136,7 +150,9 @@ function SyncedAmllView({
     const pushTime = (isSeeking: boolean) => {
       const instance = playerRef.current?.lyricPlayer
       if (!instance) return
-      const ms = Math.max(0, Math.round((audio.currentTime || 0) * 1000))
+      const ms = isAudioMatchingTrack(audio, trackId)
+        ? Math.max(0, Math.round((audio.currentTime || 0) * 1000))
+        : 0
       instance.setCurrentTime(ms, isSeeking)
     }
 
@@ -144,15 +160,57 @@ function SyncedAmllView({
     const onTimeUpdate = () => pushTime(false)
     const onSeeked = () => pushTime(true)
     const onPlay = () => pushTime(true)
+    const onEmptied = () => pushTime(true)
+    const onLoadedMetadata = () => pushTime(true)
     audio.addEventListener('timeupdate', onTimeUpdate)
     audio.addEventListener('seeked', onSeeked)
     audio.addEventListener('play', onPlay)
+    audio.addEventListener('emptied', onEmptied)
+    audio.addEventListener('loadedmetadata', onLoadedMetadata)
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate)
       audio.removeEventListener('seeked', onSeeked)
       audio.removeEventListener('play', onPlay)
+      audio.removeEventListener('emptied', onEmptied)
+      audio.removeEventListener('loadedmetadata', onLoadedMetadata)
     }
-  }, [PlayerComponent, getAudioElement, lines, isHidden])
+  }, [PlayerComponent, getAudioElement, lines, isHidden, trackId])
+
+  // Push smooth playback timestamps via rAF only while playing and visible.
+  useEffect(() => {
+    if (!PlayerComponent || !isPlaying || isHidden) return
+    const audio = getAudioElement()
+    if (!audio) return
+
+    let rafId = 0
+    const tick = () => {
+      const instance = playerRef.current?.lyricPlayer
+      if (instance && isAudioMatchingTrack(audio, trackId)) {
+        const ms = Math.max(0, Math.round((audio.currentTime || 0) * 1000))
+        instance.setCurrentTime(ms, false)
+      }
+      rafId = window.requestAnimationFrame(tick)
+    }
+
+    rafId = window.requestAnimationFrame(tick)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+    }
+  }, [PlayerComponent, isPlaying, isHidden, getAudioElement, trackId])
+
+  const handleLyricLineClick = useCallback(
+    (event: LyricLineMouseEvent) => {
+      const target = lines[event.lineIndex]
+      if (!target) return
+      const seconds = target.startTime / 1000
+      onSeekSeconds(seconds)
+      playerRef.current?.lyricPlayer?.setCurrentTime(
+        Math.max(0, Math.round(target.startTime)),
+        true,
+      )
+    },
+    [lines, onSeekSeconds],
+  )
 
   if (loadFailed) {
     return (
@@ -180,7 +238,10 @@ function SyncedAmllView({
   }
 
   return (
-    <div className="miusk-amll-lyrics min-h-0 w-full flex-1 overflow-hidden rounded-[20px] bg-background touch-pan-y">
+    <div
+      className="miusk-amll-lyrics min-h-0 w-full flex-1 overflow-hidden rounded-[20px] bg-background touch-pan-y"
+      data-base-ui-swipe-ignore
+    >
       <PlayerComponent
         alignAnchor="center"
         alignPosition={0.35}
@@ -192,16 +253,7 @@ function SyncedAmllView({
         enableSpring
         isSeeking
         lyricLines={lines}
-        onLyricLineClick={(event) => {
-          const target = lines[event.lineIndex]
-          if (!target) return
-          const seconds = target.startTime / 1000
-          onSeekSeconds(seconds)
-          playerRef.current?.lyricPlayer?.setCurrentTime(
-            Math.max(0, Math.round(target.startTime)),
-            true,
-          )
-        }}
+        onLyricLineClick={handleLyricLineClick}
         playing={isPlaying && !isHidden}
         ref={playerRef}
       />
@@ -249,12 +301,17 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
     return parseLyrics(activeVariant.content, activeVariant.isSynced)
   }, [activeVariant])
 
+  const stableTrackDurationMs =
+    currentTrack && currentTrack.durationMs > 0
+      ? currentTrack.durationMs
+      : duration > 0
+        ? Math.round(duration * 1000)
+        : 0
+
   const amllLines = useMemo(() => {
     if (!parsed || !parsed.isSynced) return []
-    const trackDurationMs =
-      duration > 0 ? duration * 1000 : (currentTrack?.durationMs ?? 0)
-    return toAmllLyricLines(parsed.lines, trackDurationMs)
-  }, [parsed, duration, currentTrack?.durationMs])
+    return toAmllLyricLines(parsed.lines, stableTrackDurationMs)
+  }, [parsed, stableTrackDurationMs])
 
   const variantMeta = activeVariant
     ? [
@@ -349,13 +406,15 @@ export function LyricsDrawer({ open, onOpenChange }: LyricsDrawerProps) {
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
-          ) : isSyncedView ? (
+          ) : isSyncedView && currentTrack ? (
             open ? (
               <SyncedAmllView
                 getAudioElement={getAudioElement}
                 isPlaying={isPlaying}
+                key={currentTrack.id}
                 lines={amllLines}
                 onSeekSeconds={seek}
+                trackId={currentTrack.id}
               />
             ) : (
               <div className="min-h-0 flex-1 rounded-[20px] bg-background" />

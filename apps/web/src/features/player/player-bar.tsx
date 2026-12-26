@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { UserProfileResponse } from '@miusk/shared'
 import CloseIcon from '~icons/material-symbols/close-rounded'
 import DeleteOutlineIcon from '~icons/material-symbols/delete-outline-rounded'
@@ -43,6 +43,8 @@ import { LyricsDrawer } from './lyrics-drawer'
 import { getPlayModeLabel } from './playback-mode'
 import { usePlayer } from './player-context'
 
+type ActivePlayerDrawer = 'queue' | 'lyrics' | 'detail' | null
+
 interface GlobalPlayerBarProps {
   user: UserProfileResponse
 }
@@ -72,12 +74,21 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
     closePlayer,
   } = usePlayer()
 
-  const [queueOpen, setQueueOpen] = useState(false)
-  const [lyricsOpen, setLyricsOpen] = useState(false)
+  const [activeDrawer, setActiveDrawer] = useState<ActivePlayerDrawer>(null)
   const [detailTrackId, setDetailTrackId] = useState<string | null>(null)
-  const [detailOpen, setDetailOpen] = useState(false)
+
+  useEffect(() => {
+    if (!currentTrack) {
+      setActiveDrawer(null)
+      setDetailTrackId(null)
+    }
+  }, [currentTrack])
 
   if (!currentTrack) return null
+
+  const queueOpen = activeDrawer === 'queue'
+  const lyricsOpen = activeDrawer === 'lyrics'
+  const detailOpen = activeDrawer === 'detail'
 
   const effectiveDuration =
     duration > 0 ? duration : currentTrack.durationMs / 1000
@@ -94,7 +105,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
 
   const openTrackDetail = (id: string) => {
     setDetailTrackId(id)
-    setDetailOpen(true)
+    setActiveDrawer('detail')
   }
 
   return (
@@ -245,7 +256,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
                   render={
                     <Button
                       aria-label="歌词"
-                      onClick={() => setLyricsOpen(true)}
+                      onClick={() => setActiveDrawer('lyrics')}
                       size="icon-sm"
                       type="button"
                       variant={lyricsOpen ? 'secondary' : 'ghost'}
@@ -262,7 +273,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
                   render={
                     <Button
                       aria-label="播放队列"
-                      onClick={() => setQueueOpen(true)}
+                      onClick={() => setActiveDrawer('queue')}
                       size="icon-sm"
                       type="button"
                       variant={queueOpen ? 'secondary' : 'ghost'}
@@ -352,7 +363,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
               </Button>
               <Button
                 aria-label="歌词"
-                onClick={() => setLyricsOpen(true)}
+                onClick={() => setActiveDrawer('lyrics')}
                 size="icon-xs"
                 type="button"
                 variant={lyricsOpen ? 'secondary' : 'ghost'}
@@ -361,7 +372,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
               </Button>
               <Button
                 aria-label={`播放队列（${queue.length}）`}
-                onClick={() => setQueueOpen(true)}
+                onClick={() => setActiveDrawer('queue')}
                 size="xs"
                 type="button"
                 variant={queueOpen ? 'secondary' : 'ghost'}
@@ -384,7 +395,15 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
       </div>
 
       {/* 播放队列抽屉 */}
-      <Drawer onOpenChange={setQueueOpen} open={queueOpen} position="right">
+      <Drawer
+        onOpenChange={(open) =>
+          setActiveDrawer((prev) =>
+            open ? 'queue' : prev === 'queue' ? null : prev,
+          )
+        }
+        open={queueOpen}
+        position="right"
+      >
         <DrawerPopup showCloseButton variant="inset">
           <DrawerHeader>
             <DrawerTitle>播放队列</DrawerTitle>
@@ -467,7 +486,7 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
             <Button
               onClick={() => {
                 clearQueue()
-                setQueueOpen(false)
+                setActiveDrawer(null)
               }}
               type="button"
               variant="destructive-outline"
@@ -482,10 +501,21 @@ export function GlobalPlayerBar({ user }: GlobalPlayerBarProps) {
         </DrawerPopup>
       </Drawer>
 
-      <LyricsDrawer onOpenChange={setLyricsOpen} open={lyricsOpen} />
+      <LyricsDrawer
+        onOpenChange={(open) =>
+          setActiveDrawer((prev) =>
+            open ? 'lyrics' : prev === 'lyrics' ? null : prev,
+          )
+        }
+        open={lyricsOpen}
+      />
 
       <TrackDetailDrawer
-        onOpenChange={setDetailOpen}
+        onOpenChange={(open) =>
+          setActiveDrawer((prev) =>
+            open ? 'detail' : prev === 'detail' ? null : prev,
+          )
+        }
         open={detailOpen}
         trackId={detailTrackId}
         user={user}

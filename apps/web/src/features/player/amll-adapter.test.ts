@@ -56,4 +56,67 @@ describe('toAmllLyricLines', () => {
     expect(clamped[0].startTime).toBe(0)
     expect(clamped[0].endTime).toBe(5000)
   })
+
+  test('shares next distinct start time across duplicate-timestamp lines', () => {
+    const result = toAmllLyricLines(
+      [
+        { timeMs: 3000, text: 'Original line' },
+        { timeMs: 3000, text: 'Translated line' },
+        { timeMs: 7500, text: 'Next line' },
+      ],
+      12000,
+    )
+
+    expect(result[0]).toMatchObject({
+      startTime: 3000,
+      endTime: 7500,
+      words: [{ startTime: 3000, endTime: 7500, word: 'Original line' }],
+    })
+    expect(result[1]).toMatchObject({
+      startTime: 3000,
+      endTime: 7500,
+      words: [{ startTime: 3000, endTime: 7500, word: 'Translated line' }],
+    })
+    expect(result[2]).toMatchObject({
+      startTime: 7500,
+      endTime: 12000,
+    })
+  })
+
+  test('shares next distinct start time across multiple lines clamped to zero', () => {
+    const result = toAmllLyricLines(
+      [
+        { timeMs: -500, text: 'Clamped A' },
+        { timeMs: 0, text: 'Clamped B' },
+        { timeMs: 2200, text: 'Later line' },
+      ],
+      8000,
+    )
+
+    expect(result[0]).toMatchObject({ startTime: 0, endTime: 2200 })
+    expect(result[1]).toMatchObject({ startTime: 0, endTime: 2200 })
+    expect(result[2]).toMatchObject({ startTime: 2200, endTime: 8000 })
+  })
+
+  test('falls back to track duration or +5000ms for duplicate trailing lines', () => {
+    const withDuration = toAmllLyricLines(
+      [
+        { timeMs: 9000, text: 'Outro A' },
+        { timeMs: 9000, text: 'Outro B' },
+      ],
+      14000,
+    )
+    expect(withDuration[0]).toMatchObject({ startTime: 9000, endTime: 14000 })
+    expect(withDuration[1]).toMatchObject({ startTime: 9000, endTime: 14000 })
+
+    const withoutDuration = toAmllLyricLines(
+      [
+        { timeMs: 9000, text: 'Outro A' },
+        { timeMs: 9000, text: 'Outro B' },
+      ],
+      0,
+    )
+    expect(withoutDuration[0]).toMatchObject({ startTime: 9000, endTime: 14000 })
+    expect(withoutDuration[1]).toMatchObject({ startTime: 9000, endTime: 14000 })
+  })
 })

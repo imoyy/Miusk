@@ -22,14 +22,18 @@ export function toAmllLyricLines(
 
   return lines.map((line, index) => {
     const startTime = Math.max(0, Math.round(line.timeMs))
-    const nextLineStart =
-      index + 1 < lines.length
-        ? Math.max(startTime, Math.round(lines[index + 1].timeMs))
-        : null
+    let nextDistinctStart: number | null = null
+    for (let j = index + 1; j < lines.length; j++) {
+      const candidate = Math.max(0, Math.round(lines[j].timeMs))
+      if (candidate > startTime) {
+        nextDistinctStart = candidate
+        break
+      }
+    }
 
     let endTime: number
-    if (nextLineStart !== null) {
-      endTime = nextLineStart
+    if (nextDistinctStart !== null) {
+      endTime = nextDistinctStart
     } else if (safeTrackDuration > startTime) {
       endTime = safeTrackDuration
     } else {
