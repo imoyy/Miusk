@@ -10,6 +10,7 @@ import type {
   LyricsListResponse,
   SearchResponse,
   TrackDetailResponse,
+  TrackMetadata,
   TrackPageResponse,
 } from '@miusk/shared'
 import { authenticatedKtorFetch, runAuthed } from './authed-ktor'
@@ -24,9 +25,7 @@ const queryAlbumsSchema = z
     artistId: z.string().min(1).optional(),
     genreId: z.string().min(1).optional(),
     year: z.number().int().min(1).max(9999).optional(),
-    sort: z
-      .enum(['title', 'year', 'artist', 'recent', 'tracks', 'random'])
-      .optional(),
+    sort: z.enum(['title', 'year', 'artist', 'recent', 'tracks', 'random']).optional(),
     order: z.enum(['asc', 'desc']).optional(),
     limit: z.number().int().min(1).max(500).optional(),
     offset: z.number().int().min(0).optional(),
@@ -191,8 +190,7 @@ export const getTrackLyricsFn = createServerFn({ method: 'GET' })
 export const listGenresFn = createServerFn({ method: 'GET' }).handler(
   async (): Promise<ApiResult<GenreResponse[]>> =>
     runAuthed(async () => {
-      const response =
-        await authenticatedKtorFetch<GenreListResponse>('/api/v1/genres')
+      const response = await authenticatedKtorFetch<GenreListResponse>('/api/v1/genres')
       return response.genres
     }),
 )
@@ -205,8 +203,48 @@ export const searchCatalogFn = createServerFn({ method: 'GET' })
       params.set('q', data.q.trim())
       appendParam(params, 'type', data.type)
       appendParam(params, 'limit', data.limit)
-      return authenticatedKtorFetch<SearchResponse>(
-        `/api/v1/search?${params.toString()}`,
-      )
+      return authenticatedKtorFetch<SearchResponse>(`/api/v1/search?${params.toString()}`)
     }),
+  )
+
+const metadataPatchSchema = z.object({
+  targetAlbumId: z.string().optional(),
+  revision: z.number().int(),
+  changes: z.record(z.string(), z.union([z.string(), z.number().int(), z.array(z.string())])),
+  clear: z.array(z.string()),
+  lock: z.array(z.string()),
+  unlock: z.array(z.string()),
+  restore: z.array(z.string()),
+})
+
+type MetadataBatch = Record<string, TrackMetadata>
+
+export const loadTagBatchFn = createServerFn({ method: 'POST' })
+  .validator((input: unknown) =>
+    z.object({ ids: z.array(z.string()).min(1).max(500) }).parse(input),
+  )
+  .handler(async ({ data }): Promise<ApiResult<MetadataBatch>> =>
+    runAuthed(() =>
+      authenticatedKtorFetch<MetadataBatch>('/api/v1/tracks/metadata/batch', {
+        method: 'POST',
+        body: data,
+      }),
+    ),
+  )
+
+export const saveTagBatchFn = createServerFn({ method: 'POST' })
+  .validator((input: unknown) =>
+    z
+      .object({
+        patches: z.record(z.string(), metadataPatchSchema),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }): Promise<ApiResult<MetadataBatch>> =>
+    runAuthed(() =>
+      authenticatedKtorFetch<MetadataBatch>('/api/v1/tracks/metadata/batch', {
+        method: 'PATCH',
+        body: data,
+      }),
+    ),
   )

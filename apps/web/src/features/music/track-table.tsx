@@ -1,4 +1,9 @@
-import { Link } from '@tanstack/react-router'
+import { Checkbox } from '@/components/ui/checkbox'
+import { useState } from 'react'
+import { hasPermission } from '@miusk/shared'
+import EditIcon from '~icons/material-symbols/edit-rounded'
+import EditNoteIcon from '~icons/material-symbols/edit-note-rounded'
+import { Link, useRouteContext } from '@tanstack/react-router'
 import type { TrackResponse } from '@miusk/shared'
 import DeleteOutlineIcon from '~icons/material-symbols/delete-outline-rounded'
 import GraphicEqIcon from '~icons/material-symbols/graphic-eq-rounded'
@@ -11,13 +16,7 @@ import QueueMusicIcon from '~icons/material-symbols/queue-music-rounded'
 import { AlbumIcon } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Menu,
-  MenuItem,
-  MenuPopup,
-  MenuSeparator,
-  MenuTrigger,
-} from '@/components/ui/menu'
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import {
   Table,
   TableBody,
@@ -36,6 +35,7 @@ import {
 } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ArtworkImage } from './artwork'
+import { TrackTagDialog } from './track-tag-dialog'
 import { FavoriteButton } from './favorite-button'
 
 interface TrackTableProps {
@@ -63,15 +63,17 @@ export function TrackTable({
   onRemoveTrack,
   removeLabel = '移出歌单',
 }: TrackTableProps) {
-  const {
-    currentTrack,
-    isPlaying,
-    playTrack,
-    togglePlay,
-    enqueueNext,
-    appendToQueue,
-  } = usePlayer()
+  const { currentTrack, isPlaying, playTrack, togglePlay, enqueueNext, appendToQueue } =
+    usePlayer()
 
+  const { user } = useRouteContext({ from: '/_authenticated' })
+  const [editing, setEditing] = useState<TrackResponse | null>(null)
+  const [selected, setSelected] = useState<string[] | null>(null)
+  const [batchOpen, setBatchOpen] = useState(false)
+  const unique = [...new Map(tracks.map((t) => [t.id, t])).values()]
+  const selectedIds = new Set(selected)
+  const chosen = unique.filter((t) => selectedIds.has(t.id))
+  const canEdit = hasPermission(user, 'METADATA_EDIT')
   const activeQueue = queueTracks ?? tracks
 
   const handlePlayToggle = (
@@ -86,7 +88,7 @@ export function TrackTable({
     }
   }
 
-  return (
+  const table = (
     <Table
       className="table-fixed"
       render={<div className="@container" style={{ overflow: 'visible' }} />}
@@ -95,14 +97,24 @@ export function TrackTable({
       <TableHeader>
         <TableRow>
           <TableHead className="w-14">{mode === 'trackNumber' ? '#' : ''}</TableHead>
-          <TableHead>曲目</TableHead>
-          {showArtist && (
-            <TableHead className="hidden w-1/4 @xl:table-cell">艺术家</TableHead>
-          )}
+          <TableHead>
+            <div className="flex items-center gap-2">
+              曲目
+              {canEdit && !selected && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => setSelected([])}
+                >
+                  多选
+                </Button>
+              )}
+            </div>
+          </TableHead>
+          {showArtist && <TableHead className="hidden w-1/4 @xl:table-cell">艺术家</TableHead>}
           <TableHead className="hidden w-56 @3xl:table-cell">规格</TableHead>
-          {showYear && (
-            <TableHead className="hidden w-16 @5xl:table-cell">年份</TableHead>
-          )}
+          {showYear && <TableHead className="hidden w-16 @5xl:table-cell">年份</TableHead>}
           <TableHead className="w-16 text-end">时长</TableHead>
           <TableHead className="w-22 text-end">操作</TableHead>
         </TableRow>
@@ -115,30 +127,36 @@ export function TrackTable({
 
           return (
             <TableRow className="group" key={`${track.id}-${index}`}>
-              {/* 封面或曲号播放按钮 */}
               <TableCell className="w-12 pe-0">
-                {mode === 'trackNumber' ? (
+                {selected && canEdit ? (
+                  <TableRowControls>
+                    <Checkbox
+                      aria-label={`选择《${track.title}》`}
+                      checked={selectedIds.has(track.id)}
+                      onCheckedChange={(checked) =>
+                        setSelected(
+                          checked
+                            ? [...selected, track.id]
+                            : selected.filter((id) => id !== track.id),
+                        )
+                      }
+                    />
+                  </TableRowControls>
+                ) : mode === 'trackNumber' ? (
                   <button
                     aria-label={
-                      isCurrentPlaying
-                        ? `暂停「${track.title}」`
-                        : `播放「${track.title}」`
+                      isCurrentPlaying ? `暂停「${track.title}」` : `播放「${track.title}」`
                     }
                     className={cn(
                       'relative z-1 flex size-8 cursor-pointer items-center justify-center rounded-full text-xs tabular-nums outline-none transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring',
-                      isCurrent
-                        ? 'font-semibold text-primary'
-                        : 'text-muted-foreground',
+                      isCurrent ? 'font-semibold text-primary' : 'text-muted-foreground',
                     )}
                     onClick={(event) => handlePlayToggle(event, track)}
                     type="button"
                   >
                     <span className="group-hover:hidden group-focus-within:hidden">
                       {isCurrentPlaying ? (
-                        <GraphicEqIcon
-                          aria-hidden="true"
-                          className="size-4 text-primary"
-                        />
+                        <GraphicEqIcon aria-hidden="true" className="size-4 text-primary" />
                       ) : (
                         (track.trackNumber ?? index + 1)
                       )}
@@ -154,9 +172,7 @@ export function TrackTable({
                 ) : (
                   <button
                     aria-label={
-                      isCurrentPlaying
-                        ? `暂停「${track.title}」`
-                        : `播放「${track.title}」`
+                      isCurrentPlaying ? `暂停「${track.title}」` : `播放「${track.title}」`
                     }
                     className="relative z-1 block size-9 shrink-0 cursor-pointer overflow-hidden rounded-[9px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={(event) => handlePlayToggle(event, track)}
@@ -216,10 +232,7 @@ export function TrackTable({
               {/* 艺术家 */}
               {showArtist && (
                 <TableCell className="hidden text-muted-foreground @xl:table-cell">
-                  <span
-                    className="block truncate"
-                    title={track.displayArtist}
-                  >
+                  <span className="block truncate" title={track.displayArtist}>
                     {track.displayArtist}
                   </span>
                 </TableCell>
@@ -228,10 +241,7 @@ export function TrackTable({
               {/* 规格 */}
               <TableCell className="hidden w-56 @3xl:table-cell">
                 <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                  <Badge
-                    size="sm"
-                    variant={track.isLossless ? 'success' : 'secondary'}
-                  >
+                  <Badge size="sm" variant={track.isLossless ? 'success' : 'secondary'}>
                     {formatAudioBadgeLabel(track)}
                   </Badge>
                   <span className="text-muted-foreground text-xs tabular-nums">
@@ -303,6 +313,18 @@ export function TrackTable({
                           <InfoOutlineIcon aria-hidden="true" />
                           音频信息与标签
                         </MenuItem>
+                        {canEdit && (
+                          <>
+                            <MenuItem onClick={() => setEditing(track)}>
+                              <EditIcon aria-hidden="true" />
+                              编辑标签
+                            </MenuItem>
+                            <MenuItem onClick={() => setSelected([track.id])}>
+                              <EditNoteIcon aria-hidden="true" />
+                              批量编辑标签
+                            </MenuItem>
+                          </>
+                        )}
                         <MenuItem onClick={() => onAddToPlaylist(track)}>
                           <PlaylistAddIcon aria-hidden="true" />
                           添加到歌单
@@ -342,5 +364,54 @@ export function TrackTable({
         })}
       </TableBody>
     </Table>
+  )
+
+  return (
+    <>
+      {canEdit && selected && (
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-2xl bg-popover p-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              setSelected(chosen.length === unique.length ? [] : unique.map((t) => t.id))
+            }
+          >
+            {chosen.length === unique.length ? '取消全选' : '全选本页'}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="ms-auto"
+            onClick={() => setSelected(null)}
+          >
+            取消
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!chosen.length || chosen.length > 500}
+            onClick={() => setBatchOpen(true)}
+          >
+            编辑标签 · {chosen.length}
+          </Button>
+          {chosen.length > 500 && <span className="text-xs">一次最多可编辑 500 首</span>}
+        </div>
+      )}
+      {table}
+      {batchOpen && chosen[0] && (
+        <TrackTagDialog
+          track={chosen[0]}
+          selection={chosen}
+          onClose={() => {
+            setBatchOpen(false)
+            setSelected(null)
+          }}
+        />
+      )}
+      {editing && <TrackTagDialog track={editing} onClose={() => setEditing(null)} />}
+    </>
   )
 }

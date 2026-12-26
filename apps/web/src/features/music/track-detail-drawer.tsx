@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
-import { formatLibraryError } from '@miusk/shared'
+import { formatLibraryError, hasPermission } from '@miusk/shared'
 import type { UserProfileResponse } from '@miusk/shared'
 import AlertCircleIcon from '~icons/material-symbols/error-outline-rounded'
 import PauseIcon from '~icons/material-symbols/pause-rounded'
@@ -53,6 +53,7 @@ import {
 import { getTrackDetailFn } from '@/server/catalog.functions'
 import { AddToPlaylistDialog } from './add-to-playlist-dialog'
 import { ArtworkImage } from './artwork'
+import { TrackTagDialog } from './track-tag-dialog'
 import { FavoriteButton } from './favorite-button'
 
 interface TrackDetailDrawerProps {
@@ -70,6 +71,7 @@ export function TrackDetailDrawer({
 }: TrackDetailDrawerProps) {
   const fetchDetail = useServerFn(getTrackDetailFn)
   const { currentTrack, isPlaying, playTrack, togglePlay } = usePlayer()
+  const [editing, setEditing] = useState(false)
   const [playlistDialogOpen, setPlaylistDialogOpen] = useState(false)
   const [selectedLyricsId, setSelectedLyricsId] = useState<string | null>(null)
 
@@ -140,59 +142,61 @@ export function TrackDetailDrawer({
         <DrawerPopup showCloseButton variant="inset">
           <DrawerHeader>
             {track ? (
-              <div className="flex items-start gap-3.5 pe-8">
-                <ArtworkImage
-                  artworkId={track.artworkId}
-                  className="size-16 rounded-[14px]"
-                  kind="track"
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <DrawerTitle className="line-clamp-2 text-lg">
-                    {track.title}
-                  </DrawerTitle>
-                  <DrawerDescription className="truncate">
-                    {track.displayArtist}
-                    {detail.album ? ` · ${detail.album.title}` : ''}
-                  </DrawerDescription>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <Button
-                      onClick={() => {
-                        if (isThisTrackCurrent) {
-                          togglePlay()
-                        } else {
-                          playTrack(track)
-                        }
-                      }}
-                      size="xs"
-                      type="button"
-                    >
-                      {isThisTrackCurrent && isPlaying ? (
-                        <PauseIcon aria-hidden="true" />
-                      ) : (
-                        <PlayIcon aria-hidden="true" />
-                      )}
-                      {isThisTrackCurrent && isPlaying ? '暂停' : '播放'}
-                    </Button>
-                    <FavoriteButton
-                      entityId={track.id}
-                      entityType="TRACK"
-                      label={track.title}
-                      meta={{ track }}
-                      size="icon-xs"
-                      variant="secondary"
-                    />
-                    <Button
-                      onClick={() => setPlaylistDialogOpen(true)}
-                      size="xs"
-                      type="button"
-                      variant="secondary"
-                    >
-                      <PlaylistAddIcon aria-hidden="true" />
-                      加入歌单
-                    </Button>
+              <>
+                <div className="flex items-center gap-3.5 pe-8">
+                  <ArtworkImage
+                    artworkId={track.artworkId}
+                    className="size-16 rounded-[14px]"
+                    kind="track"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <DrawerTitle className="line-clamp-2 text-lg [overflow-wrap:anywhere]">
+                      {track.title}
+                    </DrawerTitle>
+                    <DrawerDescription className="truncate">
+                      {track.displayArtist}
+                      {detail.album ? ` · ${detail.album.title}` : ''}
+                    </DrawerDescription>
                   </div>
                 </div>
-              </div>
+                <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+                  <Button
+                    onClick={() => {
+                      if (isThisTrackCurrent) {
+                        togglePlay()
+                      } else {
+                        playTrack(track)
+                      }
+                    }}
+                    size="sm"
+                    type="button"
+                  >
+                    {isThisTrackCurrent && isPlaying ? (
+                      <PauseIcon aria-hidden="true" />
+                    ) : (
+                      <PlayIcon aria-hidden="true" />
+                    )}
+                    {isThisTrackCurrent && isPlaying ? '暂停' : '播放'}
+                  </Button>
+                  <Button
+                    onClick={() => setPlaylistDialogOpen(true)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    <PlaylistAddIcon aria-hidden="true" />
+                    加入歌单
+                  </Button>
+                  <FavoriteButton
+                    entityId={track.id}
+                    entityType="TRACK"
+                    label={track.title}
+                    meta={{ track }}
+                    size="icon-sm"
+                    variant="secondary"
+                  />
+                </div>
+              </>
             ) : (
               <DrawerTitle>曲目详情</DrawerTitle>
             )}
@@ -221,15 +225,11 @@ export function TrackDetailDrawer({
                   <h3 className="px-1 font-medium text-muted-foreground text-xs">
                     基础标签
                   </h3>
-                  <SegmentedList>
+                  <SegmentedList className="[overflow-wrap:anywhere] [&>li>div:has(>div+div)]:grid [&>li>div:has(>div+div)]:grid-cols-[max-content_minmax(0,1fr)] [&>li>div>div:first-child]:min-w-0 [&>li>div>div+div]:justify-end [&>li>div>div+div]:text-end">
                     <SegmentedListItem title="标题" trailing={track.title} />
                     <SegmentedListItem
                       title="艺术家"
-                      trailing={
-                        <span className="truncate text-end">
-                          {track.displayArtist}
-                        </span>
-                      }
+                      trailing={track.displayArtist}
                     />
                     {detail.album && (
                       <SegmentedListActionItem
@@ -277,6 +277,7 @@ export function TrackDetailDrawer({
                           <span className="mt-1 flex flex-wrap gap-1.5">
                             {detail.genres.map((genre) => (
                               <Badge
+                                className="h-auto max-w-full whitespace-normal"
                                 key={genre.id}
                                 render={
                                   <Link
@@ -605,12 +606,18 @@ export function TrackDetailDrawer({
                 打开专辑
               </Button>
             )}
+            {track && hasPermission(user, 'METADATA_EDIT') && (
+              <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
+                编辑标签
+              </Button>
+            )}
             <DrawerClose render={<Button type="button" variant="ghost" />}>
               关闭
             </DrawerClose>
           </DrawerFooter>
         </DrawerPopup>
       </Drawer>
+      {editing && track && <TrackTagDialog track={track} onClose={() => setEditing(false)} />}
 
       {track && (
         <AddToPlaylistDialog

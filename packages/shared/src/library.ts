@@ -413,6 +413,7 @@ export function formatLibrarySourceType(sourceType: LibrarySourceType): string {
 }
 
 export type MetadataField =
+  | 'artists' | 'albumTitle' | 'albumArtists' | 'artworkId'
   | 'title' | 'sortTitle' | 'genres' | 'trackNumber' | 'trackTotal'
   | 'discNumber' | 'discTotal' | 'discSubtitle' | 'year' | 'originalYear'
   | 'releaseDate' | 'bpm' | 'grouping' | 'comment' | `custom.${string}`
@@ -435,6 +436,7 @@ export interface TrackMetadata {
 }
 
 export interface MetadataPatch {
+  targetAlbumId?: string
   revision: number
   changes?: MetadataValues
   clear?: MetadataField[]

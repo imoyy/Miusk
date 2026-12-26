@@ -44,7 +44,6 @@ export function FavoriteButton({
       aria-pressed={starred}
       className={cn(
         starred && 'text-destructive-foreground hover:text-destructive-foreground',
-        !starred && 'text-muted-foreground hover:text-foreground',
         className,
       )}
       onClick={(event) => {

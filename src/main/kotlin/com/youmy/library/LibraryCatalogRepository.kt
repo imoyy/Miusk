@@ -146,7 +146,13 @@ class ExposedLibraryCatalogRepository(
                     .forEach { genreCache[it[GenresTable.normalizedName]] = it[GenresTable.id] }
             }
 
-            for (item in batch) {
+            for (raw in batch) {
+                val item = merged[existingId(raw)]?.let { (values, state) ->
+                    if (state.locks.none { it in relationFields && it != "artworkId" }) raw
+                    else raw.withRelations(values, TracksTable.selectAll().where {
+                        TracksTable.id eq existingId(raw)!!
+                    }.single(), state.locks)
+                } ?: raw
                 val trackArtistIds = item.trackArtists.map { credit ->
                     val id = getOrCreateArtist(artistCache, credit, now)
                     credit to id
@@ -171,7 +177,8 @@ class ExposedLibraryCatalogRepository(
                         now = now,
                     )
 
-                    if (albumArtistIds.isNotEmpty()) {
+                    if (albumArtistIds.isNotEmpty() && (raw === item ||
+                            AlbumArtistsTable.selectAll().where { AlbumArtistsTable.albumId eq id }.firstOrNull() == null)) {
                         AlbumArtistsTable.deleteWhere { AlbumArtistsTable.albumId eq id }
                         AlbumArtistsTable.batchInsert(albumArtistIds, shouldReturnGeneratedValues = false) { (credit, artistId) ->
                             this[AlbumArtistsTable.albumId] = id
@@ -361,116 +368,9 @@ class ExposedLibraryCatalogRepository(
     }
 
     override suspend fun refreshAggregates() {
-        db.dbWrite {
-            // Remove entities that are no longer referenced by any track row (including missing tracks in grace period).
-            val referencedAlbumIds = TracksTable.select(TracksTable.albumId).where { TracksTable.albumId.isNotNull() }
-            val orphanAlbumIds = AlbumsTable.select(AlbumsTable.id)
-                .where { AlbumsTable.id notInSubQuery referencedAlbumIds }
-                .map { it[AlbumsTable.id] }
-            orphanAlbumIds.chunked(500).forEach { chunk ->
-                deleteFavorites(FavoriteEntityType.ALBUM, chunk)
-                AlbumArtistsTable.deleteWhere { AlbumArtistsTable.albumId inList chunk }
-                AlbumGenresTable.deleteWhere { AlbumGenresTable.albumId inList chunk }
-                ExternalMetadataLinksTable.deleteWhere {
-                    (ExternalMetadataLinksTable.entityType eq ExternalEntityType.ALBUM.name) and
-                        (ExternalMetadataLinksTable.entityId inList chunk)
-                }
-                AlbumsTable.deleteWhere { AlbumsTable.id inList chunk }
-            }
-
-            val trackArtistRefs = TrackArtistsTable.select(TrackArtistsTable.artistId)
-            val albumArtistRefs = AlbumArtistsTable.select(AlbumArtistsTable.artistId)
-            val primaryArtistRefs = AlbumsTable.select(AlbumsTable.primaryArtistId).where { AlbumsTable.primaryArtistId.isNotNull() }
-            val orphanArtistIds = ArtistsTable.select(ArtistsTable.id)
-                .where {
-                    (ArtistsTable.id notInSubQuery trackArtistRefs) and
-                        (ArtistsTable.id notInSubQuery albumArtistRefs) and
-                        (ArtistsTable.id notInSubQuery primaryArtistRefs)
-                }
-                .map { it[ArtistsTable.id] }
-            orphanArtistIds.chunked(500).forEach { chunk ->
-                deleteFavorites(FavoriteEntityType.ARTIST, chunk)
-                ExternalMetadataLinksTable.deleteWhere {
-                    (ExternalMetadataLinksTable.entityType eq ExternalEntityType.ARTIST.name) and
-                        (ExternalMetadataLinksTable.entityId inList chunk)
-                }
-                ArtistsTable.deleteWhere { ArtistsTable.id inList chunk }
-            }
-
-            // Reconcile both additions and removals without rewriting unchanged genre links.
-            exec("""DELETE FROM album_genres WHERE NOT EXISTS (
-                SELECT 1 FROM tracks t JOIN track_genres tg ON tg.track_id=t.id
-                WHERE t.album_id=album_genres.album_id AND tg.genre_id=album_genres.genre_id
-                    AND t.missing_since IS NULL)""")
-            exec("""INSERT INTO album_genres(album_id, genre_id)
-                SELECT t.album_id, tg.genre_id FROM tracks t JOIN track_genres tg ON tg.track_id=t.id
-                WHERE t.album_id IS NOT NULL AND t.missing_since IS NULL
-                EXCEPT SELECT album_id, genre_id FROM album_genres""")
-            val trackGenreRefs = TrackGenresTable.select(TrackGenresTable.genreId)
-            val albumGenreRefs = AlbumGenresTable.select(AlbumGenresTable.genreId)
-            GenresTable.deleteWhere {
-                (GenresTable.id notInSubQuery trackGenreRefs) and
-                    (GenresTable.id notInSubQuery albumGenreRefs)
-            }
-
-            if (usesFts) {
-                if (orphanAlbumIds.isNotEmpty()) syncSearchIndex(SearchEntityType.ALBUM, orphanAlbumIds)
-                if (orphanArtistIds.isNotEmpty()) syncSearchIndex(SearchEntityType.ARTIST, orphanArtistIds)
-            }
-
-            exec(
-                """
-                UPDATE albums SET
-                    artwork_id = (SELECT t.artwork_id FROM tracks t WHERE t.album_id = albums.id
-                        AND t.missing_since IS NULL AND t.artwork_id IS NOT NULL
-                        ORDER BY t.has_embedded_cover DESC, t.disc_number, t.track_number, t.id LIMIT 1),
-                    track_count = (SELECT COUNT(*) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL),
-                    total_duration_ms = COALESCE((SELECT SUM(t.duration_ms) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL), 0),
-                    disc_total = COALESCE((SELECT MAX(COALESCE(t.disc_total, t.disc_number)) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL), 1)
-                """.trimIndent(),
-            )
-            exec(
-                """
-                UPDATE artists SET
-                    track_count = (
-                        SELECT COUNT(DISTINCT ta.track_id)
-                        FROM track_artists ta
-                        JOIN tracks t ON t.id = ta.track_id
-                        WHERE ta.artist_id = artists.id AND t.missing_since IS NULL
-                    ),
-                    album_count = (
-                        SELECT COUNT(*)
-                        FROM albums a
-                        WHERE a.track_count > 0
-                          AND (
-                              a.primary_artist_id = artists.id
-                              OR EXISTS (
-                                  SELECT 1 FROM album_artists aa
-                                  WHERE aa.album_id = a.id AND aa.artist_id = artists.id
-                              )
-                          )
-                    )
-                """.trimIndent(),
-            )
-            exec(
-                """
-                UPDATE genres SET
-                    track_count = (
-                        SELECT COUNT(DISTINCT tg.track_id)
-                        FROM track_genres tg
-                        JOIN tracks t ON t.id = tg.track_id
-                        WHERE tg.genre_id = genres.id AND t.missing_since IS NULL
-                    ),
-                    album_count = (
-                        SELECT COUNT(DISTINCT ag.album_id)
-                        FROM album_genres ag
-                        JOIN albums a ON a.id = ag.album_id
-                        WHERE ag.genre_id = genres.id AND a.track_count > 0
-                    )
-                """.trimIndent(),
-            )
-        }
+        db.dbWrite { refreshCatalogAggregates(usesFts) }
     }
+
 
     override suspend fun getTrackById(id: String): TrackRecord? = db.dbRead {
         TracksTable.selectAll().where { TracksTable.id eq id }.firstOrNull()?.toTrack()
@@ -1029,31 +929,6 @@ class ExposedLibraryCatalogRepository(
             }
     }
 
-    private fun JdbcTransaction.getOrCreateArtist(
-        cache: MutableMap<String, String>,
-        credit: NormalizedCreditInput,
-        now: Long,
-    ): String = cache.getOrPut(credit.normalizedName) {
-        val existing = ArtistsTable.selectAll()
-            .where { ArtistsTable.normalizedName eq credit.normalizedName }
-            .firstOrNull()
-            ?.get(ArtistsTable.id)
-        if (existing != null) {
-            existing
-        } else {
-            val newId = UUID.randomUUID().toString()
-            ArtistsTable.insert {
-                it[id] = newId
-                it[name] = credit.name
-                it[normalizedName] = credit.normalizedName
-                it[sortName] = credit.sortName
-                it[createdAt] = now
-                it[updatedAt] = now
-            }
-            newId
-        }
-    }
-
     private fun JdbcTransaction.getOrCreateAlbum(
         cache: MutableMap<String, String>,
         groupKey: String,
@@ -1289,5 +1164,141 @@ class ExposedLibraryCatalogRepository(
         trackCount = this[ArtistsTable.trackCount],
         createdAt = this[ArtistsTable.createdAt],
         updatedAt = this[ArtistsTable.updatedAt],
+    )
+}
+
+internal fun JdbcTransaction.getOrCreateArtist(
+    cache: MutableMap<String, String>,
+    credit: NormalizedCreditInput,
+    now: Long,
+    ): String = cache.getOrPut(credit.normalizedName) {
+    val existing = ArtistsTable.selectAll()
+        .where { ArtistsTable.normalizedName eq credit.normalizedName }
+        .firstOrNull()
+        ?.get(ArtistsTable.id)
+    if (existing != null) {
+        existing
+    } else {
+        val newId = UUID.randomUUID().toString()
+        ArtistsTable.insert {
+            it[id] = newId
+            it[name] = credit.name
+            it[normalizedName] = credit.normalizedName
+            it[sortName] = credit.sortName
+            it[createdAt] = now
+            it[updatedAt] = now
+        }
+        newId
+    }
+    }
+
+
+internal fun JdbcTransaction.refreshCatalogAggregates(usesFts: Boolean) {
+    // Remove entities that are no longer referenced by any track row (including missing tracks in grace period).
+    val referencedAlbumIds = TracksTable.select(TracksTable.albumId).where { TracksTable.albumId.isNotNull() }
+    val orphanAlbumIds = AlbumsTable.select(AlbumsTable.id)
+        .where { AlbumsTable.id notInSubQuery referencedAlbumIds }
+        .map { it[AlbumsTable.id] }
+    orphanAlbumIds.chunked(500).forEach { chunk ->
+        deleteFavorites(FavoriteEntityType.ALBUM, chunk)
+        AlbumArtistsTable.deleteWhere { AlbumArtistsTable.albumId inList chunk }
+        AlbumGenresTable.deleteWhere { AlbumGenresTable.albumId inList chunk }
+        ExternalMetadataLinksTable.deleteWhere {
+            (ExternalMetadataLinksTable.entityType eq ExternalEntityType.ALBUM.name) and
+                (ExternalMetadataLinksTable.entityId inList chunk)
+        }
+        AlbumsTable.deleteWhere { AlbumsTable.id inList chunk }
+    }
+
+    val trackArtistRefs = TrackArtistsTable.select(TrackArtistsTable.artistId)
+    val albumArtistRefs = AlbumArtistsTable.select(AlbumArtistsTable.artistId)
+    val primaryArtistRefs = AlbumsTable.select(AlbumsTable.primaryArtistId).where { AlbumsTable.primaryArtistId.isNotNull() }
+    val orphanArtistIds = ArtistsTable.select(ArtistsTable.id)
+        .where {
+            (ArtistsTable.id notInSubQuery trackArtistRefs) and
+                (ArtistsTable.id notInSubQuery albumArtistRefs) and
+                (ArtistsTable.id notInSubQuery primaryArtistRefs)
+        }
+        .map { it[ArtistsTable.id] }
+    orphanArtistIds.chunked(500).forEach { chunk ->
+        deleteFavorites(FavoriteEntityType.ARTIST, chunk)
+        ExternalMetadataLinksTable.deleteWhere {
+            (ExternalMetadataLinksTable.entityType eq ExternalEntityType.ARTIST.name) and
+                (ExternalMetadataLinksTable.entityId inList chunk)
+        }
+        ArtistsTable.deleteWhere { ArtistsTable.id inList chunk }
+    }
+
+    // Reconcile both additions and removals without rewriting unchanged genre links.
+    exec("""DELETE FROM album_genres WHERE NOT EXISTS (
+        SELECT 1 FROM tracks t JOIN track_genres tg ON tg.track_id=t.id
+        WHERE t.album_id=album_genres.album_id AND tg.genre_id=album_genres.genre_id
+            AND t.missing_since IS NULL)""")
+    exec("""INSERT INTO album_genres(album_id, genre_id)
+        SELECT t.album_id, tg.genre_id FROM tracks t JOIN track_genres tg ON tg.track_id=t.id
+        WHERE t.album_id IS NOT NULL AND t.missing_since IS NULL
+        EXCEPT SELECT album_id, genre_id FROM album_genres""")
+    val trackGenreRefs = TrackGenresTable.select(TrackGenresTable.genreId)
+    val albumGenreRefs = AlbumGenresTable.select(AlbumGenresTable.genreId)
+    GenresTable.deleteWhere {
+        (GenresTable.id notInSubQuery trackGenreRefs) and
+            (GenresTable.id notInSubQuery albumGenreRefs)
+    }
+
+    if (usesFts) {
+        if (orphanAlbumIds.isNotEmpty()) syncSearchIndex(SearchEntityType.ALBUM, orphanAlbumIds)
+        if (orphanArtistIds.isNotEmpty()) syncSearchIndex(SearchEntityType.ARTIST, orphanArtistIds)
+    }
+
+    exec(
+        """
+        UPDATE albums SET
+            artwork_id = (SELECT t.artwork_id FROM tracks t WHERE t.album_id = albums.id
+                AND t.missing_since IS NULL AND t.artwork_id IS NOT NULL
+                ORDER BY t.has_embedded_cover DESC, t.disc_number, t.track_number, t.id LIMIT 1),
+            track_count = (SELECT COUNT(*) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL),
+            total_duration_ms = COALESCE((SELECT SUM(t.duration_ms) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL), 0),
+            disc_total = COALESCE((SELECT MAX(COALESCE(t.disc_total, t.disc_number)) FROM tracks t WHERE t.album_id = albums.id AND t.missing_since IS NULL), 1)
+        """.trimIndent(),
+    )
+    exec(
+        """
+        UPDATE artists SET
+            track_count = (
+                SELECT COUNT(DISTINCT ta.track_id)
+                FROM track_artists ta
+                JOIN tracks t ON t.id = ta.track_id
+                WHERE ta.artist_id = artists.id AND t.missing_since IS NULL
+            ),
+            album_count = (
+                SELECT COUNT(*)
+                FROM albums a
+                WHERE a.track_count > 0
+                  AND (
+                      a.primary_artist_id = artists.id
+                      OR EXISTS (
+                          SELECT 1 FROM album_artists aa
+                          WHERE aa.album_id = a.id AND aa.artist_id = artists.id
+                      )
+                  )
+            )
+        """.trimIndent(),
+    )
+    exec(
+        """
+        UPDATE genres SET
+            track_count = (
+                SELECT COUNT(DISTINCT tg.track_id)
+                FROM track_genres tg
+                JOIN tracks t ON t.id = tg.track_id
+                WHERE tg.genre_id = genres.id AND t.missing_since IS NULL
+            ),
+            album_count = (
+                SELECT COUNT(DISTINCT ag.album_id)
+                FROM album_genres ag
+                JOIN albums a ON a.id = ag.album_id
+                WHERE ag.genre_id = genres.id AND a.track_count > 0
+            )
+        """.trimIndent(),
     )
 }

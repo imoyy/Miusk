@@ -2,6 +2,7 @@ package com.youmy
 
 import com.youmy.common.ApiErrorResponse
 import com.youmy.common.HealthResponse
+import com.youmy.plugins.isClientDisconnect
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -10,6 +11,12 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.util.cio.ChannelWriteException
+import io.ktor.utils.io.ClosedByteChannelException
+import io.ktor.utils.io.ConnectionClosedException
+import kotlinx.coroutines.CancellationException
+import java.io.EOFException
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -65,6 +72,18 @@ class ServerTest {
             assertEquals("NOT_FOUND", body.code)
             assertNotNull(body.requestId)
         }
+    }
+
+    @Test
+    fun `client disconnect exception chains are distinguished from real streaming errors`() {
+        val reset = IOException("Connection reset")
+        assertTrue(ClosedByteChannelException(ChannelWriteException(exception = reset)).isClientDisconnect())
+        assertTrue(ChannelWriteException(exception = reset).isClientDisconnect())
+        assertTrue(CancellationException("cancelled", ConnectionClosedException()).isClientDisconnect())
+        assertTrue(ClosedByteChannelException().isClientDisconnect())
+        assertFalse(EOFException("Unexpected EOF while streaming").isClientDisconnect())
+        assertFalse(ClosedByteChannelException(EOFException("Unexpected EOF")).isClientDisconnect())
+        assertFalse(IllegalStateException("boom").isClientDisconnect())
     }
 
     @Test

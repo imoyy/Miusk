@@ -17,6 +17,12 @@ private inline fun <reified T> decode(body: JsonObject): T = try {
 
 internal fun Route.metadataRoutes(service: MetadataService) {
     requirePermissions(Permission.METADATA_EDIT) {
+        post("/tracks/metadata/batch") {
+            call.respond(service.getBatch(decode<TrackBatch>(call.receive()).ids))
+        }
+        patch("/tracks/metadata/batch") {
+            call.respond(service.updateBatch(decode<MetadataBatch>(call.receive()).patches, call.currentUser()))
+        }
         get("/tracks/{id}/metadata") {
             call.respond(service.get(call.parameters["id"]!!))
         }

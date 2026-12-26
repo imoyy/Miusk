@@ -67,13 +67,31 @@ class MetadataService(private val db: DatabaseManager) {
 
     suspend fun get(id: String) = db.dbRead { snapshot(load(id)) }
 
-    suspend fun update(id: String, patch: MetadataPatch, actor: UserPrincipal) = db.dbWrite {
-        val row = load(id)
-        val state = snapshot(row)
-        if (patch.revision != state.revision) throw ConflictException("Metadata changed", "METADATA_VERSION_CONFLICT")
-        val response = persist(row, state, patch)
-        audit(actor, "METADATA_UPDATED", "$id fields=" + patch.fields().joinToString())
-        response
+    internal suspend fun getBatch(ids: List<String>) = db.dbRead {
+        if (ids.size !in 1..500) invalid("Invalid selection")
+        ids.associateWith { snapshot(load(it)) }
+    }
+
+    suspend fun update(id: String, patch: MetadataPatch, actor: UserPrincipal) =
+        updateBatch(mapOf(id to patch), actor).getValue(id)
+
+    internal suspend fun updateBatch(patches: Map<String, MetadataPatch>, actor: UserPrincipal) = db.dbWrite {
+        if (patches.size !in 1..500) invalid("Invalid selection")
+        var regroup = false
+        val results = patches.mapValues { (id, patch) ->
+            val row = load(id)
+            val state = snapshot(row)
+            if (patch.revision != state.revision) throw ConflictException("Metadata changed", "METADATA_VERSION_CONFLICT")
+            val fields = patch.fields()
+            if (patch.targetAlbumId != null && "albumTitle" !in patch.changes) invalid("Album title required")
+            val response = persist(row, state, patch)
+            if (patch.targetAlbumId != null || fields.any { it in relationFields && it != "artworkId" &&
+                    state.values[it] != response.values[it] }) regroup = true
+            audit(actor, "METADATA_UPDATED", "$id fields=" + fields.joinToString())
+            response
+        }
+        if (regroup) refreshCatalogAggregates(this@MetadataService.db.isSqlite)
+        results
     }
 
     // Future scraper plugins submit candidates here. Locks and policy are checked at commit time.
@@ -81,7 +99,7 @@ class MetadataService(private val db: DatabaseManager) {
         val row = load(id)
         val state = snapshot(row)
         val policy = readPolicy()
-        val allowed = candidates.filter { (field, value) -> !value.emptyValue() && policy.allows(field, state) }
+        val allowed = candidates.filter { (field, value) -> field !in relationFields && !value.emptyValue() && policy.allows(field, state) }
         if (allowed.isEmpty()) return@dbWrite state
         persist(row, state, MetadataPatch(state.revision, JsonObject(allowed)), policy)
     }
@@ -91,6 +109,14 @@ class MetadataService(private val db: DatabaseManager) {
     ): TrackMetadata {
         val id = row[TracksTable.id]
         val (values, next) = state.edit(patch, MetadataState(row), policy)
+        if (values["artworkId"] != state.values["artworkId"]) {
+            values.text("artworkId")?.let { cover ->
+                if (ArtworksTable.selectAll().where { ArtworksTable.id eq cover }.firstOrNull() == null) invalid("Unknown artwork")
+            }
+        }
+        if (patch.targetAlbumId != null || relationFields.any { it != "artworkId" && values[it] != state.values[it] }) {
+            updateRelations(row, state.values, values, patch.targetAlbumId, this@MetadataService.db.isSqlite)
+        }
         val readonly = MusicLibrariesTable.select(MusicLibrariesTable.isReadonly)
             .where { MusicLibrariesTable.id eq row[TracksTable.libraryId] }.single()[MusicLibrariesTable.isReadonly]
         TracksTable.update({ TracksTable.id eq id }) {
@@ -100,7 +126,7 @@ class MetadataService(private val db: DatabaseManager) {
         }
         val album = row[TracksTable.albumId]
         if (state.values["genres"] != values["genres"]) replaceGenres(id, album, values.genres())
-        if (album != null && listOf("discNumber", "discTotal", "trackNumber").any { state.values[it] != values[it] }) {
+        if (album != null && listOf("discNumber", "discTotal", "trackNumber", "artworkId").any { state.values[it] != values[it] }) {
             refreshAlbumOrder(album)
         }
         if (this@MetadataService.db.isSqlite) syncSearchIndex(SearchEntityType.TRACK, listOf(id))

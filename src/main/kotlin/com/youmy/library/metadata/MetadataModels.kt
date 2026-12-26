@@ -45,6 +45,7 @@ data class MetadataPatch(
     val lock: Set<String> = emptySet(),
     val unlock: Set<String> = emptySet(),
     val restore: Set<String> = emptySet(),
+    val targetAlbumId: String? = null,
 ) {
     fun fields(): Set<String> {
         val groups = listOf(changes.keys, clear, lock, unlock, restore)
@@ -58,10 +59,10 @@ data class MetadataPatch(
 internal fun invalid(message: String): Nothing = throw ValidationException(message, "INVALID_METADATA")
 
 private val customName = Regex("""custom\.[\p{L}\p{N}_][\p{L}\p{N}_.: -]{0,95}""")
-private val textLimits = mapOf("title" to 512, "sortTitle" to 512, "discSubtitle" to 255, "grouping" to 255, "comment" to 65536)
+private val textLimits = mapOf("albumTitle" to 512, "artworkId" to 36, "title" to 512, "sortTitle" to 512, "discSubtitle" to 255, "grouping" to 255, "comment" to 65536)
 private val numeric = setOf("trackNumber", "trackTotal", "discNumber", "discTotal", "year", "originalYear", "bpm")
 internal fun checkField(key: String) {
-    if (key !in textLimits && key !in numeric && key !in setOf("genres", "releaseDate") &&
+    if (key !in textLimits && key !in numeric && key !in setOf("genres", "releaseDate", "artists", "albumArtists") &&
         !(customName.matches(key) && key == key.trimEnd())) invalid("Unknown or read-only field: $key")
 }
 
@@ -69,9 +70,9 @@ internal fun JsonElement?.emptyValue() = this == null || this == JsonNull ||
     (this is JsonArray && isEmpty()) || (this is JsonPrimitive && content.isBlank())
 
 internal fun cleared(key: String): JsonElement = when (key) {
-    "title", "sortTitle" -> invalid("$key cannot be cleared")
+    "title", "sortTitle", "artists" -> invalid("$key cannot be cleared")
     "discNumber" -> JsonPrimitive(1)
-    "genres" -> JsonArray(emptyList())
+    "genres", "albumArtists" -> JsonArray(emptyList())
     else -> JsonNull
 }
 
@@ -81,6 +82,12 @@ internal fun checkedValue(key: String, value: JsonElement): JsonElement {
         return element.content.trim().also {
             if (it.isEmpty() || it.length > limit || '\u0000' in it) invalid("Invalid text for $key")
         }
+    }
+    if (key == "artists" || key == "albumArtists") {
+        if (value !is JsonArray || value.size !in 1..64) invalid("Invalid artist list")
+        val names = value.map { text(it, 255) }.distinctBy(ArtistNameSplitter::normalizeKey)
+        if (names.joinToString(" / ").length > 512) invalid("Artist list too long")
+        return JsonArray(names.map(::JsonPrimitive))
     }
     if (key in numeric) {
         val n = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
@@ -111,3 +118,9 @@ internal fun checkedValue(key: String, value: JsonElement): JsonElement {
     }
     return JsonPrimitive(text(value, textLimits.getValue(key)))
 }
+
+@Serializable
+internal data class TrackBatch(val ids: List<String>)
+
+@Serializable
+internal data class MetadataBatch(val patches: Map<String, MetadataPatch>)

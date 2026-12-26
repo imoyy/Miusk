@@ -11,9 +11,12 @@ import io.ktor.server.plugins.NotFoundException
 import io.ktor.server.plugins.callid.callId
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
-import io.ktor.util.cio.ChannelWriteException
+import io.ktor.util.cio.ChannelIOException
+import io.ktor.utils.io.ClosedByteChannelException
 import io.ktor.utils.io.ConnectionClosedException
 import kotlinx.coroutines.CancellationException
+import java.net.SocketException
+import java.nio.channels.ClosedChannelException
 
 fun Application.configureStatusPages() {
     install(StatusPages) {
@@ -52,8 +55,17 @@ fun Application.configureStatusPages() {
         }
 
         exception<Throwable> { call, cause ->
-            if (cause is CancellationException && cause.cause is ConnectionClosedException) return@exception
-            if (cause is ChannelWriteException && call.response.isCommitted) return@exception
+            if (cause.isClientDisconnect()) {
+                call.application.log.debug("Client disconnected [callId=${call.callId}]", cause)
+                return@exception
+            }
+            if (call.response.isCommitted) {
+                call.application.log.error(
+                    "Unhandled exception after response committed [callId=${call.callId}]",
+                    cause,
+                )
+                return@exception
+            }
             call.application.log.error("Unhandled exception [callId=${call.callId}]", cause)
             call.respond(
                 status = HttpStatusCode.InternalServerError,
@@ -87,4 +99,24 @@ fun Application.configureStatusPages() {
             )
         }
     }
+}
+
+internal fun Throwable.isClientDisconnect(): Boolean {
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < 16) {
+        when (current) {
+            is CancellationException,
+            is ChannelIOException,
+            is ConnectionClosedException,
+            is ClosedChannelException,
+            is SocketException -> return true
+            is ClosedByteChannelException -> if (current.cause == null) return true
+        }
+        val next = current.cause
+        if (next === current) break
+        current = next
+        depth++
+    }
+    return false
 }

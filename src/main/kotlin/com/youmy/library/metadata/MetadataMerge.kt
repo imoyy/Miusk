@@ -51,6 +51,11 @@ internal data class MetadataState(
 }
 
 internal fun ResultRow.currentValues(genres: List<String>): JsonObject = buildJsonObject {
+    put("artists", JsonArray(this@currentValues.artistNames().map(::JsonPrimitive)))
+    put("albumTitle", this@currentValues.albumRow()?.get(AlbumsTable.title))
+    put("albumArtists", JsonArray(this@currentValues[TracksTable.displayAlbumArtist].orEmpty()
+        .split(" / ").filter(String::isNotBlank).map(::JsonPrimitive)))
+    put("artworkId", this@currentValues[TracksTable.artworkId])
     put("title", this@currentValues[TracksTable.title])
     put("sortTitle", this@currentValues[TracksTable.sortTitle])
     put("trackNumber", this@currentValues[TracksTable.trackNumber])
@@ -75,6 +80,7 @@ internal fun JsonObject.number(key: String) = get(key)?.jsonPrimitive?.intOrNull
 internal fun JsonObject.genres() = getValue("genres").jsonArray.map { it.jsonPrimitive.content }
 
 internal fun JsonObject.writeTo(stmt: UpdateBuilder<*>) {
+    stmt[TracksTable.artworkId] = text("artworkId")
     stmt[TracksTable.title] = text("title")!!
     stmt[TracksTable.sortTitle] = text("sortTitle")!!
     stmt[TracksTable.trackNumber] = number("trackNumber")
@@ -166,6 +172,10 @@ internal fun MetadataState.rescan(
     policy: ScrapingPolicy,
 ): Pair<JsonObject, MetadataState> {
     val file = buildJsonObject {
+        put("artists", JsonArray(item.trackArtists.filter { it.role == com.youmy.tagger.CreditRole.ARTIST }.map { JsonPrimitive(it.name) }))
+        put("albumArtists", JsonArray(item.displayAlbumArtist.orEmpty().split(" / ").filter(String::isNotBlank).map(::JsonPrimitive)))
+        put("albumTitle", item.albumTitle)
+        put("artworkId", item.artworkId)
         put("title", item.title)
         put("sortTitle", item.sortTitle)
         put("trackNumber", item.trackNumber)
