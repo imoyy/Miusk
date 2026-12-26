@@ -6,12 +6,17 @@ import com.youmy.common.ForbiddenException
 import com.youmy.common.NotFoundApiException
 import com.youmy.common.ValidationException
 import com.youmy.library.LibraryCatalogRepository
+import com.youmy.library.PageResult
 import com.youmy.library.toResponse
 
 class CollectionService(
     private val collectionRepository: CollectionRepository,
     private val catalogRepository: LibraryCatalogRepository,
 ) {
+    companion object {
+        const val DEFAULT_PLAY_STATS_LIMIT = 20
+        const val MAX_PLAY_STATS_LIMIT = 100
+    }
     suspend fun getFavorites(userId: String): FavoritesResponse {
         val artistIds = collectionRepository.listStarredIds(userId, FavoriteEntityType.ARTIST)
         val albumIds = collectionRepository.listStarredIds(userId, FavoriteEntityType.ALBUM)
@@ -45,6 +50,123 @@ class CollectionService(
             val timestamp = request.playedAtMs?.takeIf { it > 0L } ?: System.currentTimeMillis()
             collectionRepository.recordPlay(userId, trackId, timestamp)
         }
+    }
+
+    suspend fun listRecentTracks(
+        userId: String,
+        libraryId: String? = null,
+        limit: Int = DEFAULT_PLAY_STATS_LIMIT,
+        offset: Long = 0L,
+    ): PlayedTrackPageResponse {
+        val safeLimit = limit.coerceIn(1, MAX_PLAY_STATS_LIMIT)
+        val safeOffset = offset.coerceAtLeast(0L)
+        val page = collectionRepository.listRecentTrackPlays(userId, libraryId, safeLimit, safeOffset)
+        return hydratePlayedTracks(page, safeLimit, safeOffset)
+    }
+
+    suspend fun listFrequentTracks(
+        userId: String,
+        libraryId: String? = null,
+        limit: Int = DEFAULT_PLAY_STATS_LIMIT,
+        offset: Long = 0L,
+    ): PlayedTrackPageResponse {
+        val safeLimit = limit.coerceIn(1, MAX_PLAY_STATS_LIMIT)
+        val safeOffset = offset.coerceAtLeast(0L)
+        val page = collectionRepository.listFrequentTrackPlays(userId, libraryId, safeLimit, safeOffset)
+        return hydratePlayedTracks(page, safeLimit, safeOffset)
+    }
+
+    suspend fun listRecentAlbums(
+        userId: String,
+        libraryId: String? = null,
+        limit: Int = DEFAULT_PLAY_STATS_LIMIT,
+        offset: Long = 0L,
+    ): PlayedAlbumPageResponse {
+        val safeLimit = limit.coerceIn(1, MAX_PLAY_STATS_LIMIT)
+        val safeOffset = offset.coerceAtLeast(0L)
+        val page = collectionRepository.listRecentAlbumPlays(userId, libraryId, safeLimit, safeOffset)
+        return hydratePlayedAlbums(page, safeLimit, safeOffset)
+    }
+
+    suspend fun listFrequentAlbums(
+        userId: String,
+        libraryId: String? = null,
+        limit: Int = DEFAULT_PLAY_STATS_LIMIT,
+        offset: Long = 0L,
+    ): PlayedAlbumPageResponse {
+        val safeLimit = limit.coerceIn(1, MAX_PLAY_STATS_LIMIT)
+        val safeOffset = offset.coerceAtLeast(0L)
+        val page = collectionRepository.listFrequentAlbumPlays(userId, libraryId, safeLimit, safeOffset)
+        return hydratePlayedAlbums(page, safeLimit, safeOffset)
+    }
+
+    private suspend fun hydratePlayedTracks(
+        page: PageResult<TrackPlayEntry>,
+        limit: Int,
+        offset: Long,
+    ): PlayedTrackPageResponse {
+        if (page.items.isEmpty()) {
+            return PlayedTrackPageResponse(
+                items = emptyList(),
+                total = page.total,
+                limit = limit,
+                offset = offset,
+            )
+        }
+        val tracksById = catalogRepository
+            .getTracksByIds(page.items.map { it.trackId })
+            .associateBy { it.id }
+        val albumIds = tracksById.values.mapNotNull { it.albumId }.distinct()
+        val albumTitlesById = catalogRepository
+            .getAlbumsByIds(albumIds)
+            .associate { it.id to it.title }
+        val items = page.items.mapNotNull { entry ->
+            val track = tracksById[entry.trackId] ?: return@mapNotNull null
+            PlayedTrackResponse(
+                track = track.toResponse(),
+                albumTitle = track.albumId?.let { albumTitlesById[it] },
+                playCount = entry.playCount,
+                lastPlayedAt = entry.lastPlayedAt,
+            )
+        }
+        return PlayedTrackPageResponse(
+            items = items,
+            total = page.total,
+            limit = limit,
+            offset = offset,
+        )
+    }
+
+    private suspend fun hydratePlayedAlbums(
+        page: PageResult<AlbumPlayEntry>,
+        limit: Int,
+        offset: Long,
+    ): PlayedAlbumPageResponse {
+        if (page.items.isEmpty()) {
+            return PlayedAlbumPageResponse(
+                items = emptyList(),
+                total = page.total,
+                limit = limit,
+                offset = offset,
+            )
+        }
+        val albumsById = catalogRepository
+            .getAlbumsByIds(page.items.map { it.albumId })
+            .associateBy { it.id }
+        val items = page.items.mapNotNull { entry ->
+            val album = albumsById[entry.albumId] ?: return@mapNotNull null
+            PlayedAlbumResponse(
+                album = album.toResponse(),
+                playCount = entry.playCount,
+                lastPlayedAt = entry.lastPlayedAt,
+            )
+        }
+        return PlayedAlbumPageResponse(
+            items = items,
+            total = page.total,
+            limit = limit,
+            offset = offset,
+        )
     }
 
     suspend fun listPlaylists(principal: UserPrincipal): PlaylistListResponse {

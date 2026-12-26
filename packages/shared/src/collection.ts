@@ -52,3 +52,30 @@ export interface FavoritesResponse {
   albums: AlbumResponse[]
   tracks: TrackResponse[]
 }
+
+export interface PlayedTrackResponse {
+  track: TrackResponse
+  albumTitle?: string | null
+  playCount: number
+  lastPlayedAt: number
+}
+
+export interface PlayedAlbumResponse {
+  album: AlbumResponse
+  playCount: number
+  lastPlayedAt: number
+}
+
+export interface PlayedTrackPageResponse {
+  items: PlayedTrackResponse[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface PlayedAlbumPageResponse {
+  items: PlayedAlbumResponse[]
+  total: number
+  limit: number
+  offset: number
+}

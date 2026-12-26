@@ -3,11 +3,15 @@ package com.youmy.collection
 import com.youmy.auth.UsersTable
 import com.youmy.db.DatabaseManager
 import com.youmy.library.AlbumsTable
+import com.youmy.library.PageResult
 import com.youmy.library.TracksTable
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.countDistinct
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.innerJoin
@@ -77,6 +81,34 @@ interface CollectionRepository {
         limit: Int,
         offset: Long,
     ): List<String>
+
+    suspend fun listRecentTrackPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+    ): PageResult<TrackPlayEntry>
+
+    suspend fun listFrequentTrackPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+    ): PageResult<TrackPlayEntry>
+
+    suspend fun listRecentAlbumPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+    ): PageResult<AlbumPlayEntry>
+
+    suspend fun listFrequentAlbumPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+    ): PageResult<AlbumPlayEntry>
 
     suspend fun listVisiblePlaylists(viewerUserId: String, ownerUserIdFilter: String? = null): List<PlaylistRecord>
 
@@ -368,6 +400,168 @@ class ExposedCollectionRepository(
             .limit(limit.coerceIn(1, 500))
             .offset(offset.coerceAtLeast(0L))
             .mapNotNull { it[TracksTable.albumId] }
+    }
+
+    override suspend fun listRecentTrackPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+    ): PageResult<TrackPlayEntry> = queryTrackPlays(
+        userId = userId,
+        libraryId = libraryId,
+        limit = limit,
+        offset = offset,
+        byFrequency = false,
+    )
+
+    override suspend fun listFrequentTrackPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+    ): PageResult<TrackPlayEntry> = queryTrackPlays(
+        userId = userId,
+        libraryId = libraryId,
+        limit = limit,
+        offset = offset,
+        byFrequency = true,
+    )
+
+    override suspend fun listRecentAlbumPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+    ): PageResult<AlbumPlayEntry> = queryAlbumPlays(
+        userId = userId,
+        libraryId = libraryId,
+        limit = limit,
+        offset = offset,
+        byFrequency = false,
+    )
+
+    override suspend fun listFrequentAlbumPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+    ): PageResult<AlbumPlayEntry> = queryAlbumPlays(
+        userId = userId,
+        libraryId = libraryId,
+        limit = limit,
+        offset = offset,
+        byFrequency = true,
+    )
+
+    private suspend fun queryTrackPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+        byFrequency: Boolean,
+    ): PageResult<TrackPlayEntry> = db.dbRead {
+        val condition = activeTrackPlayCondition(userId, libraryId)
+        val joined = UserTrackPlaysTable.innerJoin(TracksTable, { trackId }, { id })
+        val total = joined
+            .select(UserTrackPlaysTable.trackId)
+            .where { condition }
+            .count()
+        if (total == 0L) {
+            return@dbRead PageResult(emptyList(), 0L)
+        }
+        val orderColumns = if (byFrequency) {
+            arrayOf(
+                UserTrackPlaysTable.playCount to SortOrder.DESC,
+                UserTrackPlaysTable.lastPlayedAt to SortOrder.DESC,
+                UserTrackPlaysTable.trackId to SortOrder.ASC,
+            )
+        } else {
+            arrayOf(
+                UserTrackPlaysTable.lastPlayedAt to SortOrder.DESC,
+                UserTrackPlaysTable.playCount to SortOrder.DESC,
+                UserTrackPlaysTable.trackId to SortOrder.ASC,
+            )
+        }
+        val items = joined
+            .select(
+                UserTrackPlaysTable.trackId,
+                UserTrackPlaysTable.playCount,
+                UserTrackPlaysTable.lastPlayedAt,
+            )
+            .where { condition }
+            .orderBy(*orderColumns)
+            .limit(limit.coerceIn(1, 500))
+            .offset(offset.coerceAtLeast(0L))
+            .map { row ->
+                TrackPlayEntry(
+                    trackId = row[UserTrackPlaysTable.trackId],
+                    playCount = row[UserTrackPlaysTable.playCount],
+                    lastPlayedAt = row[UserTrackPlaysTable.lastPlayedAt],
+                )
+            }
+        PageResult(items = items, total = total)
+    }
+
+    private suspend fun queryAlbumPlays(
+        userId: String,
+        libraryId: String?,
+        limit: Int,
+        offset: Long,
+        byFrequency: Boolean,
+    ): PageResult<AlbumPlayEntry> = db.dbRead {
+        val condition = activeTrackPlayCondition(userId, libraryId) and TracksTable.albumId.isNotNull()
+        val joined = UserTrackPlaysTable.innerJoin(TracksTable, { trackId }, { id })
+        val distinctAlbums = TracksTable.albumId.countDistinct()
+        val total = joined
+            .select(distinctAlbums)
+            .where { condition }
+            .firstOrNull()
+            ?.get(distinctAlbums) ?: 0L
+        if (total == 0L) {
+            return@dbRead PageResult(emptyList(), 0L)
+        }
+        val sumPlays = UserTrackPlaysTable.playCount.sum()
+        val maxPlayed = UserTrackPlaysTable.lastPlayedAt.max()
+        val orderColumns = if (byFrequency) {
+            arrayOf(
+                sumPlays to SortOrder.DESC,
+                maxPlayed to SortOrder.DESC,
+                TracksTable.albumId to SortOrder.ASC,
+            )
+        } else {
+            arrayOf(
+                maxPlayed to SortOrder.DESC,
+                sumPlays to SortOrder.DESC,
+                TracksTable.albumId to SortOrder.ASC,
+            )
+        }
+        val items = joined
+            .select(TracksTable.albumId, sumPlays, maxPlayed)
+            .where { condition }
+            .groupBy(TracksTable.albumId)
+            .orderBy(*orderColumns)
+            .limit(limit.coerceIn(1, 500))
+            .offset(offset.coerceAtLeast(0L))
+            .mapNotNull { row ->
+                val albumId = row[TracksTable.albumId] ?: return@mapNotNull null
+                AlbumPlayEntry(
+                    albumId = albumId,
+                    playCount = row[sumPlays] ?: 0,
+                    lastPlayedAt = row[maxPlayed] ?: 0L,
+                )
+            }
+        PageResult(items = items, total = total)
+    }
+
+    private fun activeTrackPlayCondition(userId: String, libraryId: String?): Op<Boolean> {
+        var condition = (UserTrackPlaysTable.userId eq userId) and
+            (UserTrackPlaysTable.playCount greater 0) and
+            TracksTable.missingSince.isNull()
+        if (libraryId != null) {
+            condition = condition and (TracksTable.libraryId eq libraryId)
+        }
+        return condition
     }
 
     override suspend fun listVisiblePlaylists(
