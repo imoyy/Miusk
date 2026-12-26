@@ -513,7 +513,7 @@ export function parseLyrics(content: string, isSyncedHint = true): ParsedLyrics 
  * Returns -1 when before the first line or when there are no lines.
  */
 export function findActiveLyricIndex(
-  lines: readonly LrcLine[],
+  lines: readonly Pick<LrcLine, 'timeMs'>[],
   currentTimeMs: number,
 ): number {
   if (lines.length === 0 || !Number.isFinite(currentTimeMs)) return -1

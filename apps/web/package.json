@@ -15,11 +15,11 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.sw.json --noEmit"
   },
   "dependencies": {
-    "@applemusic-like-lyrics/core": "0.7.2",
     "@base-ui/react": "^1.10.0",
     "@daypicker/react": "^10.0.3",
     "@fontsource-variable/inter": "^5.3.2",
     "@material/material-color-utilities": "^0.4.0",
+    "@miusk/lyrics": "workspace:*",
     "@miusk/shared": "workspace:*",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.17",

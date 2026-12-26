@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { toAmllLyricLines } from './amll-adapter'
+import { buildLyricsTimeline, linePosition } from './lyrics-timeline'
 
-describe('toAmllLyricLines', () => {
+describe('buildLyricsTimeline', () => {
   test('returns empty array for empty input', () => {
-    expect(toAmllLyricLines([], 180000)).toEqual([])
+    expect(buildLyricsTimeline([], 180000)).toEqual([])
   })
 
-  test('maps line-level LRC entries to single-word AMLL lines for isNonDynamic mode', () => {
-    const result = toAmllLyricLines(
+  test('maps line-level LRC entries to one timed segment per line', () => {
+    const result = buildLyricsTimeline(
       [
         { timeMs: 1200.4, text: 'First line' },
         { timeMs: 5400.7, text: 'Second line' },
@@ -19,46 +19,50 @@ describe('toAmllLyricLines', () => {
     expect(result).toHaveLength(3)
     for (const line of result) {
       expect(line.words).toHaveLength(1)
-      expect(line.translatedLyric).toBe('')
-      expect(line.romanLyric).toBe('')
-      expect(line.isBG).toBe(false)
-      expect(line.isDuet).toBe(false)
+      expect(line.translation).toBe('')
+      expect(line.romanization).toBe('')
     }
 
     expect(result[0]).toMatchObject({
-      startTime: 1200,
-      endTime: 5401,
-      words: [{ startTime: 1200, endTime: 5401, word: 'First line' }],
+      timeMs: 1200,
+      endTimeMs: 5401,
+      words: [{ timeMs: 1200, endTimeMs: 5401, word: 'First line' }],
     })
     expect(result[1]).toMatchObject({
-      startTime: 5401,
-      endTime: 9000,
-      words: [{ startTime: 5401, endTime: 9000, word: 'Second line' }],
+      timeMs: 5401,
+      endTimeMs: 9000,
+      words: [{ timeMs: 5401, endTimeMs: 9000, word: 'Second line' }],
     })
     expect(result[2]).toMatchObject({
-      startTime: 9000,
-      endTime: 15000,
-      words: [{ startTime: 9000, endTime: 15000, word: 'Third line' }],
+      timeMs: 9000,
+      endTimeMs: 15000,
+      words: [{ timeMs: 9000, endTimeMs: 15000, word: 'Third line' }],
     })
   })
 
   test('falls back to a positive duration when track duration is unknown or shorter', () => {
-    const result = toAmllLyricLines([{ timeMs: 10000, text: 'Only line' }], 0)
-    expect(result[0].startTime).toBe(10000)
-    expect(result[0].endTime).toBe(15000)
+    const result = buildLyricsTimeline(
+      [{ timeMs: 10000, text: 'Only line' }],
+      0,
+    )
+    expect(result[0].timeMs).toBe(10000)
+    expect(result[0].endTimeMs).toBe(15000)
     expect(result[0].words[0]).toEqual({
-      startTime: 10000,
-      endTime: 15000,
+      timeMs: 10000,
+      endTimeMs: 15000,
       word: 'Only line',
     })
 
-    const clamped = toAmllLyricLines([{ timeMs: -250, text: 'Clamped' }], 5000)
-    expect(clamped[0].startTime).toBe(0)
-    expect(clamped[0].endTime).toBe(5000)
+    const clamped = buildLyricsTimeline(
+      [{ timeMs: -250, text: 'Clamped' }],
+      5000,
+    )
+    expect(clamped[0].timeMs).toBe(0)
+    expect(clamped[0].endTimeMs).toBe(5000)
   })
 
   test('shares next distinct start time across duplicate-timestamp lines', () => {
-    const result = toAmllLyricLines(
+    const result = buildLyricsTimeline(
       [
         { timeMs: 3000, text: 'Original line' },
         { timeMs: 3000, text: 'Translated line' },
@@ -68,23 +72,23 @@ describe('toAmllLyricLines', () => {
     )
 
     expect(result[0]).toMatchObject({
-      startTime: 3000,
-      endTime: 7500,
-      words: [{ startTime: 3000, endTime: 7500, word: 'Original line' }],
+      timeMs: 3000,
+      endTimeMs: 7500,
+      words: [{ timeMs: 3000, endTimeMs: 7500, word: 'Original line' }],
     })
     expect(result[1]).toMatchObject({
-      startTime: 3000,
-      endTime: 7500,
-      words: [{ startTime: 3000, endTime: 7500, word: 'Translated line' }],
+      timeMs: 3000,
+      endTimeMs: 7500,
+      words: [{ timeMs: 3000, endTimeMs: 7500, word: 'Translated line' }],
     })
     expect(result[2]).toMatchObject({
-      startTime: 7500,
-      endTime: 12000,
+      timeMs: 7500,
+      endTimeMs: 12000,
     })
   })
 
   test('shares next distinct start time across multiple lines clamped to zero', () => {
-    const result = toAmllLyricLines(
+    const result = buildLyricsTimeline(
       [
         { timeMs: -500, text: 'Clamped A' },
         { timeMs: 0, text: 'Clamped B' },
@@ -93,35 +97,35 @@ describe('toAmllLyricLines', () => {
       8000,
     )
 
-    expect(result[0]).toMatchObject({ startTime: 0, endTime: 2200 })
-    expect(result[1]).toMatchObject({ startTime: 0, endTime: 2200 })
-    expect(result[2]).toMatchObject({ startTime: 2200, endTime: 8000 })
+    expect(result[0]).toMatchObject({ timeMs: 0, endTimeMs: 2200 })
+    expect(result[1]).toMatchObject({ timeMs: 0, endTimeMs: 2200 })
+    expect(result[2]).toMatchObject({ timeMs: 2200, endTimeMs: 8000 })
   })
 
   test('falls back to track duration or +5000ms for duplicate trailing lines', () => {
-    const withDuration = toAmllLyricLines(
+    const withDuration = buildLyricsTimeline(
       [
         { timeMs: 9000, text: 'Outro A' },
         { timeMs: 9000, text: 'Outro B' },
       ],
       14000,
     )
-    expect(withDuration[0]).toMatchObject({ startTime: 9000, endTime: 14000 })
-    expect(withDuration[1]).toMatchObject({ startTime: 9000, endTime: 14000 })
+    expect(withDuration[0]).toMatchObject({ timeMs: 9000, endTimeMs: 14000 })
+    expect(withDuration[1]).toMatchObject({ timeMs: 9000, endTimeMs: 14000 })
 
-    const withoutDuration = toAmllLyricLines(
+    const withoutDuration = buildLyricsTimeline(
       [
         { timeMs: 9000, text: 'Outro A' },
         { timeMs: 9000, text: 'Outro B' },
       ],
       0,
     )
-    expect(withoutDuration[0]).toMatchObject({ startTime: 9000, endTime: 14000 })
-    expect(withoutDuration[1]).toMatchObject({ startTime: 9000, endTime: 14000 })
+    expect(withoutDuration[0]).toMatchObject({ timeMs: 9000, endTimeMs: 14000 })
+    expect(withoutDuration[1]).toMatchObject({ timeMs: 9000, endTimeMs: 14000 })
   })
 
-  test('maps word-synced eLRC lines to multi-word AMLL lines with translations and romanizations', () => {
-    const result = toAmllLyricLines(
+  test('maps word-synced eLRC lines to timed words with translations and romanizations', () => {
+    const result = buildLyricsTimeline(
       [
         {
           timeMs: 8353,
@@ -142,24 +146,22 @@ describe('toAmllLyricLines', () => {
 
     expect(result).toHaveLength(1)
     expect(result[0]).toEqual({
-      startTime: 8353,
-      endTime: 10965,
-      translatedLyric: '美好的日子 愉悦的氛围',
-      romanLyric: 'good day',
-      isBG: false,
-      isDuet: false,
+      timeMs: 8353,
+      endTimeMs: 10965,
+      translation: '美好的日子 愉悦的氛围',
+      romanization: 'good day',
       words: [
-        { startTime: 8353, endTime: 8641, word: 'Good ' },
-        { startTime: 8641, endTime: 10178, word: 'day ' },
-        { startTime: 10178, endTime: 10399, word: 'good ' },
-        { startTime: 10399, endTime: 10965, word: 'vibe' },
+        { timeMs: 8353, endTimeMs: 8641, word: 'Good ' },
+        { timeMs: 8641, endTimeMs: 10178, word: 'day ' },
+        { timeMs: 10178, endTimeMs: 10399, word: 'good ' },
+        { timeMs: 10399, endTimeMs: 10965, word: 'vibe' },
       ],
     })
   })
 
-  test('sanitizes non-monotonic and zero-duration trailing word timestamps for AMLL validation', () => {
+  test('sanitizes non-monotonic and zero-duration trailing word timestamps', () => {
     // Mirrors real-world SPECIALZ glitch: `<00:00.511>希<00:00.510>`
-    const result = toAmllLyricLines(
+    const result = buildLyricsTimeline(
       [
         {
           timeMs: 508,
@@ -180,25 +182,25 @@ describe('toAmllLyricLines', () => {
 
     expect(result).toHaveLength(1)
     const line = result[0]
-    expect(line.startTime).toBe(508)
-    expect(line.endTime).toBe(512)
+    expect(line.timeMs).toBe(508)
+    expect(line.endTimeMs).toBe(512)
     expect(line.words[line.words.length - 1]).toEqual({
-      startTime: 511,
-      endTime: 512,
+      timeMs: 511,
+      endTimeMs: 512,
       word: '希',
     })
     for (let i = 0; i < line.words.length; i++) {
-      expect(line.words[i].startTime).toBeLessThanOrEqual(line.words[i].endTime)
+      expect(line.words[i].timeMs).toBeLessThanOrEqual(line.words[i].endTimeMs)
       if (i > 0) {
-        expect(line.words[i - 1].endTime).toBeLessThanOrEqual(
-          line.words[i].startTime,
+        expect(line.words[i - 1].endTimeMs).toBeLessThanOrEqual(
+          line.words[i].timeMs,
         )
       }
     }
   })
 
-  test('respects explicit line-level endTimeMs and aligns eLRC startTime with first word', () => {
-    const result = toAmllLyricLines(
+  test('respects explicit line-level endTimeMs and aligns eLRC timeMs with first word', () => {
+    const result = buildLyricsTimeline(
       [
         {
           timeMs: 729,
@@ -226,16 +228,31 @@ describe('toAmllLyricLines', () => {
       10000,
     )
 
-    // Sorted by effective startTime: 1900 -> 4745 -> 6000
-    expect(result.map((l) => [l.startTime, l.endTime])).toEqual([
+    // Sorted by effective timeMs: 1900 -> 4745 -> 6000
+    expect(result.map((l) => [l.timeMs, l.endTimeMs])).toEqual([
       [1900, 3200],
       [4745, 5105],
       [6000, 10000],
     ])
     expect(result[2].words[1]).toEqual({
-      startTime: 6500,
-      endTime: 10000,
+      timeMs: 6500,
+      endTimeMs: 10000,
       word: 'word',
     })
   })
+})
+
+test('tracks the active and completed lines through gaps and backward seeks', () => {
+  const lines = buildLyricsTimeline(
+    [
+      { timeMs: 500, endTimeMs: 1200, text: 'First' },
+      { timeMs: 2000, text: 'Second' },
+    ],
+    3000,
+  )
+  expect(linePosition(lines, 0)).toEqual({ index: -1, pastCount: 0 })
+  expect(linePosition(lines, 500)).toEqual({ index: 0, pastCount: 0 })
+  expect(linePosition(lines, 1200)).toEqual({ index: -1, pastCount: 1 })
+  expect(linePosition(lines, 3000)).toEqual({ index: -1, pastCount: 2 })
+  expect(linePosition(lines, 2000)).toEqual({ index: 1, pastCount: 1 })
 })

@@ -16,6 +16,7 @@
 | **音频标签引擎**（`miusk-tagger/`） | [miusk-tagger/AGENTS.md](miusk-tagger/AGENTS.md) | 零依赖纯 Kotlin 音频标签解析库、双模式 Gradle 配置与解析规范 |
 | **Web 管理后台**（`apps/web`，`@miusk/web`） | [apps/web/AGENTS.md](apps/web/AGENTS.md) | TanStack Start `1.170.1`、双 Cookie 无感刷新、Monet 动态配色、`@coss/ui` / `@base-ui/react` 规范与避坑 |
 | **共享契约包**（`packages/shared`，`@miusk/shared`） | [packages/shared/AGENTS.md](packages/shared/AGENTS.md) | 与后端同步的 TS 类型、RBAC 判断函数、错误码与审计文案映射 |
+| **歌词引擎**（`packages/lyrics`，`@miusk/lyrics`） | [packages/lyrics/README.md](packages/lyrics/README.md) | 零业务依赖的 React 原生滚动逐字歌词渲染器、LRC/eLRC 解析与时间轴归一化 |
 
 ## 本机环境现状与常用命令
 
@@ -24,7 +25,8 @@
 - **Bun / 前端工作区**：Bun `1.5.0`（根目录 `package.json` 启用 Bun Workspaces，统一锁文件 `bun.lock`）。
   - `bun run dev:web`：启动 `apps/web`（默认 `0.0.0.0:3000`）
   - `bun run build:web`：构建 `apps/web`（client + SSR）并生成 `routeTree.gen.ts`
-  - `bun run typecheck:web`：对 `apps/web` 执行 `tsc --noEmit`
+  - `bun run typecheck:web`：对 `@miusk/lyrics` 与 `@miusk/web` 执行类型校验
+  - `bun run test:web`：运行 `@miusk/web` 与 `@miusk/lyrics` 测试
   - `apps\web\node_modules\.bin\tsc -p packages/shared/tsconfig.json`：校验 `@miusk/shared` 类型
 - **IDE 运行配置**：`.idea/runConfigurations/` 已预置 `Web Dev` 与 `Miusk FullStack`（Compound：同时拉起 Ktor `EngineMain` 与 `Web Dev`）。
 - **Docker**：本机未安装 `docker` CLI；容器打包校验请使用 `.\gradlew.bat buildFatJar`。
@@ -41,6 +43,7 @@ Miusk/
 ├── apps/
 │   └── web/                             # @miusk/web（见 apps/web/AGENTS.md）
 ├── packages/
+│   ├── lyrics/                          # @miusk/lyrics（见 packages/lyrics/README.md）
 │   └── shared/                          # @miusk/shared（见 packages/shared/AGENTS.md）
 └── src/                                 # Ktor 后端源码与测试（见 src/AGENTS.md）
 ```

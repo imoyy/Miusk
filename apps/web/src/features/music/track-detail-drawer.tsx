@@ -32,7 +32,7 @@ import {
   SegmentedListItem,
 } from '@/components/ui/segmented-list'
 import { Skeleton } from '@/components/ui/skeleton'
-import { parseLyrics } from '@/features/player/lrc'
+import { parseLyrics } from '@miusk/lyrics'
 import { usePlayer } from '@/features/player/player-context'
 import {
   buildLyricsVariantLabels,
