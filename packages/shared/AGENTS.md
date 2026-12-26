@@ -24,6 +24,6 @@ packages/shared/
    - 不要在本包中引入 React、Ktor/Node 专属 API 或浏览器 DOM API，确保可同时在浏览器、SSR 与 Bun/Hono 中安全导入。
 3. **类型校验命令**（仓库根目录执行）：
 
-```powershell
-apps\web\node_modules\.bin\tsc -p packages/shared/tsconfig.json
+```bash
+apps/web/node_modules/.bin/tsc -p packages/shared/tsconfig.json
 ```

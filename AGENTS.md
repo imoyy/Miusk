@@ -18,18 +18,17 @@
 | **共享契约包**（`packages/shared`，`@miusk/shared`） | [packages/shared/AGENTS.md](packages/shared/AGENTS.md) | 与后端同步的 TS 类型、RBAC 判断函数、错误码与审计文案映射 |
 | **歌词引擎**（`packages/lyrics`，`@miusk/lyrics`） | [packages/lyrics/README.md](packages/lyrics/README.md) | 零业务依赖的 React 原生滚动逐字歌词渲染器、LRC/eLRC 解析与时间轴归一化 |
 
-## 本机环境现状与常用命令
+## 环境与常用命令
 
-- **操作系统 / Shell**：Windows，PowerShell 5.1（命令串联使用 `;`，不要使用 `&&` 或假定 POSIX 工具可用）。
-- **JDK / Gradle**：JDK 21（`C:\Users\Moyy\.jdks\jbr-21.0.13.1`；若 Shell 未配置 `JAVA_HOME`，执行 Gradle 前需手动设置）。
+- **JDK / Gradle**：JVM Toolchain 21（根目录通过 `./gradlew` 执行构建与测试）。
 - **Bun / 前端工作区**：Bun `1.5.0`（根目录 `package.json` 启用 Bun Workspaces，统一锁文件 `bun.lock`）。
   - `bun run dev:web`：启动 `apps/web`（默认 `0.0.0.0:3000`）
   - `bun run build:web`：构建 `apps/web`（client + SSR）并生成 `routeTree.gen.ts`
   - `bun run typecheck:web`：对 `@miusk/lyrics` 与 `@miusk/web` 执行类型校验
   - `bun run test:web`：运行 `@miusk/web` 与 `@miusk/lyrics` 测试
-  - `apps\web\node_modules\.bin\tsc -p packages/shared/tsconfig.json`：校验 `@miusk/shared` 类型
+  - `apps/web/node_modules/.bin/tsc -p packages/shared/tsconfig.json`：校验 `@miusk/shared` 类型
 - **IDE 运行配置**：`.idea/runConfigurations/` 已预置 `Web Dev` 与 `Miusk FullStack`（Compound：同时拉起 Ktor `EngineMain` 与 `Web Dev`）。
-- **Docker**：本机未安装 `docker` CLI；容器打包校验请使用 `.\gradlew.bat buildFatJar`。
+- **容器打包**：可通过 `./gradlew buildFatJar` 校验 Fat JAR 构建，或使用 `docker build` 构建容器镜像。
 
 ## 顶层目录结构
 

@@ -27,11 +27,11 @@
 
 当前导航与权限约定见 [navigation-ia.md](../../.agents/skills/miusk-admin-ui/references/navigation-ia.md)。实现页面时，按实际需要查阅 [visual-system.md](../../.agents/skills/miusk-admin-ui/references/visual-system.md) 与 [page-archetypes.md](../../.agents/skills/miusk-admin-ui/references/page-archetypes.md)。
 
-## 常用命令（Windows PowerShell 5.1）
+## 常用命令
 
 建议在仓库根目录执行：
 
-```powershell
+```bash
 bun run dev:web        # 启动 Vite 开发服务（0.0.0.0:3000）
 bun run build:web      # 生产构建（client + SSR）并生成 src/routeTree.gen.ts
 bun run typecheck:web  # 执行 tsc --noEmit

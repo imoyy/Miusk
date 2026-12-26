@@ -4,22 +4,16 @@
 
 本指南适用于 Ktor 后端源码与测试（`src/main`、`src/test`）以及根目录 Gradle / Docker 构建配置（`build.gradle.kts`、`settings.gradle.kts`、`gradle/libs.versions.toml`、`Dockerfile`、`docker-compose.yml`）。仓库全局约定见根目录 `AGENTS.md`。
 
-## 环境与常用命令（Windows PowerShell 5.1）
+## 常用命令
 
-- 命令串联使用 `;`，不要使用 `&&` 或假定 POSIX 工具可用。
-- Shell 未预设 `JAVA_HOME` 时，执行 Gradle 前需手动指定 JDK 21：
-
-```powershell
-$env:JAVA_HOME = "C:\Users\Moyy\.jdks\jbr-21.0.13.1"
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-
-.\gradlew.bat test --no-daemon         # 运行全量测试
-.\gradlew.bat buildFatJar --no-daemon  # 构建 Fat JAR: build/libs/miusk.jar
-.\gradlew.bat run                      # 本地启动服务（默认 0.0.0.0:8080）
+```bash
+./gradlew test --no-daemon         # 运行全量测试
+./gradlew buildFatJar --no-daemon  # 构建 Fat JAR: build/libs/miusk.jar
+./gradlew run                      # 本地启动服务（默认 0.0.0.0:8080）
 ```
 
 - 如接入 IntelliJ IDEA / JetBrains MCP，可直接通过 `EngineMain` 运行配置启动 Ktor（或用 `Miusk FullStack` 复合配置同时拉起前后端）。
-- 本机未安装 `docker` CLI，容器打包校验统一使用 `.\gradlew.bat buildFatJar`。
+- 容器打包校验可使用 `./gradlew buildFatJar` 或 `docker build`。
 
 ## 依赖管理与技术栈
 
